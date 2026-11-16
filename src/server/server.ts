@@ -12,7 +12,7 @@ import { gatewayTarget, isGatewayUrl, proxyToGateway, refuse } from "./proxy.ts"
 export interface ServerOptions {
   /** The built page: `index.html`, `runner.html` and the hashed files under `assets/`. */
   pageDir: string;
-  /** The shim bundle: `cli.browser.mjs` and `assets.json`. */
+  /** The shim bundle: `cli.browser.mjs`, `assets.json` and `version.json`. */
   bundleDir: string;
   /** The address to listen on, which must be a loopback address. */
   host: string;
@@ -36,6 +36,13 @@ const FORBIDDEN = 403;
 const METHOD_NOT_ALLOWED = 405;
 const SERVER_ERROR = 500;
 const OK = 200;
+
+/** The files of the shim bundle directory the server sends, each by its own name. */
+const BUNDLE_FILES: ReadonlySet<string> = new Set([
+  "cli.browser.mjs",
+  "assets.json",
+  "version.json",
+]);
 
 /** The content type of each file kind the server sends: text kinds carry their charset. */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -127,7 +134,7 @@ function route(url: string, options: Readonly<ServerOptions>): Resolved | undefi
   if (segments.length === 1 && first === "")
     return { dir: options.pageDir, segments: ["index.html"] };
   if (segments.length === 1 && first === "runner.html") return { dir: options.pageDir, segments };
-  if (segments.length === 1 && (first === "cli.browser.mjs" || first === "assets.json")) {
+  if (segments.length === 1 && BUNDLE_FILES.has(first ?? "")) {
     return { dir: options.bundleDir, segments };
   }
   if (first === "assets" && rest.length > 0 && rest.every((segment) => segment !== "")) {

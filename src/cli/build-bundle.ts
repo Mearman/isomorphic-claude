@@ -1,7 +1,7 @@
 /**
  * Builds the browser bundle from the installed Claude Code: `node src/cli/build-bundle.ts`.
  *
- * Finds the executable (`CLAUDE_BINARY`, `claude` on `PATH`, the Homebrew cask, `~/.local/share/claude/versions`), extracts its modules in memory, bundles them to `dist/cli.browser.mjs` and writes the text assets to `dist/assets.json`. Nothing of the program's source is printed, and nothing is written outside `dist/`.
+ * Finds the executable (`CLAUDE_BINARY`, `claude` on `PATH`, the Homebrew cask, `~/.local/share/claude/versions`), extracts its modules in memory, bundles them to `dist/cli.browser.mjs` and writes the text assets to `dist/assets.json` and the version to `dist/version.json`, which the page reads to name the build-time bundle. Nothing of the program's source is printed, and nothing is written outside `dist/`.
  */
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -66,6 +66,7 @@ async function main(): Promise<void> {
   mkdirSync(DIST, { recursive: true });
   writeFileSync(path.join(DIST, "cli.browser.mjs"), result.code);
   writeFileSync(path.join(DIST, "assets.json"), JSON.stringify(result.assets));
+  writeFileSync(path.join(DIST, "version.json"), JSON.stringify({ version }));
   console.log(
     `${String(result.warnings.length)} warnings, ${String(result.missing.length)} specifiers stubbed as missing${result.missing.length > 0 ? `: ${result.missing.join(", ")}` : ""}`,
   );
