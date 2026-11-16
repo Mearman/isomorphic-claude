@@ -11,7 +11,7 @@ export interface SmokeRunResult {
   readonly stdout: string;
 }
 
-/** What the page supplies: boots the bundle with the arguments and resolves when it exits. */
+/** What the page supplies: boots the bundle with the arguments and resolves when it exits, or when it has printed a version, since a browser has no empty event loop to end a process that returns without calling `process.exit`. */
 export type SmokeRun = (
   args: readonly string[],
   context: { readonly signal: AbortSignal },
@@ -58,6 +58,15 @@ export const SMOKE_TIMEOUT_MS = 20_000;
 const VERSION = /\b(\d+\.\d+\.\d+(?:-[\w.]+)?)\b/;
 
 /**
+ * The version a process printed on standard output.
+ * @param stdout - What the process wrote.
+ * @returns The first version number in it, or `undefined` when it printed none.
+ */
+export function printedVersion(stdout: string): string | undefined {
+  return VERSION.exec(stdout)?.[1];
+}
+
+/**
  * Boots the bundle with `--version` and checks that it printed a version and exited 0 in time.
  * @param options - The page's `run`, an optional expected version and the time limit.
  * @returns The version the bundle printed.
@@ -92,7 +101,7 @@ export async function smokeTest(options: SmokeOptions): Promise<string> {
   if (result.exit !== 0) {
     throw new SmokeExitError(`--version exited ${String(result.exit)}`);
   }
-  const version = VERSION.exec(result.stdout)?.[1];
+  const version = printedVersion(result.stdout);
   if (version === undefined) {
     throw new SmokeOutputError("--version printed no version");
   }

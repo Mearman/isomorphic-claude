@@ -50,7 +50,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.version) {
     process.stdout.write(build.VERSION + " (Claude Code)\\n");
-    process.exit(0);
+    return;
   }
   write({ type: "system", subtype: "init", session_id: "synthetic-session" });
   const reply = await complete(process.env.ANTHROPIC_BASE_URL, args.model, args.prompt);
