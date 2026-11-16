@@ -4,6 +4,7 @@ import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { createShimPack } from "./src/build/shim-pack.ts";
+import { gatewayRelay } from "./src/server/vite-plugin.ts";
 
 const PAGE_ROOT = resolve(import.meta.dirname, "src/page");
 const RUNNER_HTML = resolve(import.meta.dirname, "src/runner/runner.html");
@@ -70,7 +71,7 @@ function shimPack(): Plugin {
 /** The chat page and the frame that boots one CLI process per run, both built into `dist/page`. */
 export default defineConfig({
   root: PAGE_ROOT,
-  plugins: [runnerFrame(), shimPack(), vanillaExtractPlugin(), react()],
+  plugins: [gatewayRelay(), runnerFrame(), shimPack(), vanillaExtractPlugin(), react()],
   server: { host: "127.0.0.1" },
   build: {
     outDir: resolve(import.meta.dirname, "dist/page"),
