@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
-import { Field } from "./controls/Field.tsx";
+import { Field } from "../controls/Field.tsx";
 import * as styles from "./options.css.ts";
-import type { Options as OptionValues } from "./scenario.ts";
+import type { Options as OptionValues } from "../scenario.ts";
 
 /** The properties of an {@link Options} row. */
 export interface OptionsProps {

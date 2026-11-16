@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Options } from "./Options.tsx";
-import { defaultOptions } from "./scenario.ts";
+import { defaultOptions } from "../scenario.ts";
 
 afterEach(cleanup);
 

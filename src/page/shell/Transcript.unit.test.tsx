@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Turn } from "./state.ts";
+import type { Turn } from "../state.ts";
 import {
   assistant,
   delta,
@@ -12,7 +12,7 @@ import {
   messageStart,
   toolResult,
   toolUse,
-} from "./stream.fixtures.ts";
+} from "../stream.fixtures.ts";
 import { Transcript } from "./Transcript.tsx";
 
 afterEach(cleanup);

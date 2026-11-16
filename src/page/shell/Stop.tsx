@@ -1,5 +1,5 @@
 import { useEffect, type ReactElement } from "react";
-import { Button } from "./controls/Button.tsx";
+import { Button } from "../controls/Button.tsx";
 
 /** The properties of a {@link Stop}. */
 export interface StopProps {

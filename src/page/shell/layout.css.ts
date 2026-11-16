@@ -1,5 +1,5 @@
 import { globalStyle, keyframes, style } from "@vanilla-extract/css";
-import { vars } from "./tokens.css.ts";
+import { vars } from "../tokens.css.ts";
 
 globalStyle("*", { boxSizing: "border-box" });
 globalStyle("body", {

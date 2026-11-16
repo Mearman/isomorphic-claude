@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
-import { Disclosure } from "./controls/Disclosure.tsx";
+import { Disclosure } from "../controls/Disclosure.tsx";
 import * as styles from "./files.css.ts";
-import type { Turn } from "./state.ts";
+import type { Turn } from "../state.ts";
 
 /** The properties of a {@link RawOutput}. */
 export interface RawOutputProps {
