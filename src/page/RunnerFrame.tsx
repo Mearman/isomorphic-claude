@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactElement } from "react";
-import { frameMessageSchema, type FrameMessage } from "./protocol.ts";
+import { frameMessageSchema, type FrameMessage } from "../host/protocol.ts";
 import type { Run } from "./state.ts";
 
 /** The properties of a {@link RunnerFrame}. */

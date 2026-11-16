@@ -1,6 +1,7 @@
 import wasmUrl from "esbuild-wasm/esbuild.wasm?url";
 import type { EsbuildBuild } from "../../build/bundle.ts";
-import { shimPackSchema, withShimPack } from "../../latest/pack.ts";
+import { shimPackSchema } from "../../build/pack-types.ts";
+import { withShimPack } from "../../latest/pack.ts";
 
 let ready: Promise<EsbuildBuild> | undefined;
 

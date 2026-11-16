@@ -1,12 +1,12 @@
 /**
- * Makes the pack of files the in-browser build needs (`src/latest/pack.ts`): everything the shims, the Bun shim and the entry import, read from the repository the way the build-time bundle reads it.
+ * Makes the pack of files the in-browser build needs (`src/build/pack-types.ts`): everything the shims, the Bun shim and the entry import, read from the repository the way the build-time bundle reads it.
  */
 import { build } from "esbuild";
 import type { Plugin, PluginBuild } from "esbuild";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { PACK_ROOT } from "../latest/pack.ts";
-import type { ShimPack } from "../latest/pack.ts";
+import { PACK_ROOT } from "./pack-types.ts";
+import type { ShimPack } from "./pack-types.ts";
 import { NPM_ALIASES } from "./bundle.ts";
 
 /** The directories whose source files are entry points of the scan: each is imported by the entry or by a shim at run time. */

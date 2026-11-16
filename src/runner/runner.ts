@@ -3,7 +3,7 @@ import {
   scenarioSchema,
   type FrameMessage,
   type Output,
-} from "../page/protocol.ts";
+} from "../host/protocol.ts";
 import { consoleLine, describeError, exitOf, keptFiles, keptText } from "./dump.ts";
 import { z } from "zod";
 

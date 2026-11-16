@@ -8,7 +8,7 @@ import {
   type Loading,
   type Source,
 } from "./latest/source.ts";
-import type { Files, FrameMessage, Output, Scenario } from "./protocol.ts";
+import type { Files, FrameMessage, Output, Scenario } from "../host/protocol.ts";
 import {
   buildScenario,
   defaultLatest,
@@ -17,7 +17,7 @@ import {
   validateOptions,
   type LatestSettings,
   type Options,
-} from "./scenario.ts";
+} from "../host/scenario.ts";
 import { sessionIdOf } from "./output.ts";
 
 /** One message sent and what the CLI wrote in answer. */

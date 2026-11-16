@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import * as styles from "./files.css.ts";
-import type { Files } from "../protocol.ts";
+import type { Files } from "../../host/protocol.ts";
 
 /** The prefix of the paths the page shows: the CLI's working directory. */
 const WORK_PREFIX = "/work/";
