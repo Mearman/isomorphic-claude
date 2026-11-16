@@ -1,0 +1,13 @@
+{
+  "name": "providers-contract",
+  "description": "The contract between the Node shims and what backs them: the file system, process execution and host capabilities as async, Zod-validated, versioned operations, their wire protocol and a conformance suite every provider must pass. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}
