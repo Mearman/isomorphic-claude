@@ -1,0 +1,46 @@
+{
+  "name": "claude-browser",
+  "description": "Claude Code running in a browser tab: the chat page, the server that gives it cross-origin isolation, the build scripts and the end-to-end drivers. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "@vanilla-extract/css": "1.21.3",
+    "claude-runtime": "workspace:*",
+    "esbuild-wasm": "0.28.2",
+    "node-shims": "workspace:*",
+    "react": "19.3.1",
+    "react-aria-components": "1.22.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "10.6.6",
+    "@storybook/react-vite": "10.6.6",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.8",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vanilla-extract/vite-plugin": "5.2.6",
+    "@vitejs/plugin-react": "6.3.0",
+    "esbuild": "0.28.2",
+    "jsdom": "31.0.0",
+    "playwright-core": "1.65.0",
+    "storybook": "10.6.6",
+    "vite": "8.3.6"
+  },
+  "private": true,
+  "scripts": {
+    "build:bundle": "node src/cli/build-bundle.ts",
+    "build:page": "vite build",
+    "build:storybook": "storybook build -o storybook-static",
+    "dev": "vite",
+    "e2e": "node e2e/run.ts",
+    "e2e:fallback": "node e2e/fallback.ts",
+    "e2e:latest-fixture": "node e2e/latest-fixture.ts",
+    "e2e:latest-real": "node e2e/latest-real.ts",
+    "preview": "vite preview",
+    "start": "node src/cli/start-ui.ts",
+    "storybook": "storybook dev -p 6006 --host 127.0.0.1 --no-open"
+  },
+  "type": "module"
+}

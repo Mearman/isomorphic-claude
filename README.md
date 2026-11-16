@@ -17,9 +17,9 @@ CI never fetches, extracts or holds Claude Code.
 The shim is applied once, when the bundle is built, and runs in the browser:
 
 1. `pnpm run build:bundle` finds an installed Claude Code (`CLAUDE_BINARY`, then `claude` on the path, then the usual install directories), reads the module graph out of its Bun standalone executable (Mach-O and ELF), and bundles it with esbuild into `dist/cli.browser.mjs` and `dist/assets.json`.
-2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `packages/isomorphic-claude-code/src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
+2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `packages/node-shims/src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
 3. In the page, a runner frame sets `process` (arguments, environment, working directory) and a seed file tree, loads the bundle, and the CLI runs on the browser's own JavaScript engine. File access goes to an in-memory tree, programs run as small JavaScript implementations (a mini shell, a ripgrep subset, the coreutils), and model calls go out through `fetch` to the page's own origin.
-4. The server (`src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, and relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535.
+4. The server (`apps/browser/src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, and relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535.
 
 ### Latest mode
 
@@ -27,7 +27,7 @@ The page can instead build the newest published Claude Code in the browser: it r
 
 ## Layout
 
-The repository is a pnpm workspace of two parts. `packages/isomorphic-claude-code` is the library: the shims, the Bun shim, the entry, the bundle build, latest mode and the process host (the runner frame, the frame protocol, the scenario and the smoke frame), with the test helpers they share. It is private, like the repository, and imports nothing from the app; a lint rule fails the build if it does. The app at the root is the chat page (`src/page`), the server (`src/server`), the CLI scripts (`src/cli`), the browser harness and the end-to-end drivers (`e2e`), and it imports the library by package name (`isomorphic-claude-code/<directory>/<file>.ts`).
+The repository is a pnpm workspace with a bare root. `apps/browser` is Claude Code in a browser tab: the chat page (`src/page`), the server (`src/server`), the CLI scripts (`src/cli`), the browser harness and the end-to-end drivers (`e2e`). `packages/node-shims` is the Node API surface the CLI runs against (the shims, the Bun shim and the browser entry). `packages/claude-runtime` builds and runs the CLI on those shims: the bundle build, latest mode, the process host (the runner frame, the frame protocol, the scenario and the smoke frame) and the test helpers they share. The packages are private, like the repository, and import nothing from an app; a lint rule fails the build if one does. Apps import a package by name (`claude-runtime/<directory>/<file>.ts`). The root scripts (`pnpm run build:bundle`, `e2e`, `dev` and the rest) run the app's scripts of the same name.
 
 ## UI stack
 
@@ -43,12 +43,12 @@ Requires Node 22.18 or later, pnpm, and an installed Claude Code on the machine 
 
 ```
 pnpm install
-pnpm run build:bundle      # reads the installed Claude Code, writes dist/ (git-ignored)
-pnpm exec vite build       # writes dist/page
+pnpm run build:bundle      # reads the installed Claude Code, writes apps/browser/dist/ (git-ignored)
+pnpm run build:page        # writes apps/browser/dist/page
 pnpm start                 # ssh forward to a model gateway, then the page server; prints the URL, opens no browser
 ```
 
-`pnpm run dev` and `pnpm run preview` run the page under Vite with hot reload: a plugin in `src/server/vite-plugin.ts` gives it the isolation headers and the same guarded `/gw/<port>` relay, and serves the built bundle when it exists.
+`pnpm run dev` and `pnpm run preview` run the page under Vite with hot reload: a plugin in `apps/browser/src/server/vite-plugin.ts` gives it the isolation headers and the same guarded `/gw/<port>` relay, and serves the built bundle when it exists.
 
 `pnpm start --dry-run` prints the two commands it would run. The gateway is whatever answers on the forwarded port; the page's gateway-port field and model field choose it. Set the effort field to a level the model's chat template accepts.
 

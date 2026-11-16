@@ -1,0 +1,109 @@
+import { useCallback, useReducer, useRef, type ReactElement } from "react";
+import type { LatestLoader } from "./latest/loader.ts";
+import type { FrameMessage } from "claude-runtime/host/protocol.ts";
+import { RunnerFrame } from "./RunnerFrame.tsx";
+import { Composer } from "./shell/Composer.tsx";
+import { FileTree } from "./shell/FileTree.tsx";
+import { Header } from "./shell/Header.tsx";
+import { Options } from "./shell/Options.tsx";
+import { PageFrame } from "./shell/PageFrame.tsx";
+import { RawOutput } from "./shell/RawOutput.tsx";
+import { Stop } from "./shell/Stop.tsx";
+import { Transcript } from "./shell/Transcript.tsx";
+import { initialState, needsLatest, reduce } from "./state.ts";
+import { validateOptions, type LatestSettings } from "claude-runtime/host/scenario.ts";
+
+/** The properties of the {@link App}. */
+export interface AppProps {
+  /** Loads the newest Claude Code when the person turns Latest on; without it the page has no Latest control and always runs the build-time bundle. */
+  readonly loadLatest?: LatestLoader;
+}
+
+/** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. With Latest on, the first message waits for the newest Claude Code to load, and falls back to the build-time bundle if anything fails. */
+export function App({ loadLatest }: AppProps): ReactElement {
+  const [state, dispatch] = useReducer(reduce, undefined, initialState);
+  // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
+  const loadNumber = useRef(0);
+  const running = state.run !== null || state.loading !== null;
+  const onMessage = useCallback((message: FrameMessage) => {
+    dispatch({ type: "frame", message });
+  }, []);
+  const onStop = useCallback(() => {
+    loadNumber.current += 1;
+    dispatch({ type: "stop" });
+  }, []);
+  const send = (): void => {
+    const origin = window.location.origin;
+    if (loadLatest === undefined || !needsLatest(state) || !validateOptions(state.options).ok) {
+      dispatch({ type: "send", origin });
+
+      return;
+    }
+    loadNumber.current += 1;
+    const mine = loadNumber.current;
+    dispatch({ type: "latest-start" });
+    void loadLatest(
+      { registry: state.latest.registry, platform: state.latest.platform },
+      (progress) => {
+        if (loadNumber.current === mine) dispatch({ type: "latest-progress", progress });
+      },
+    ).then(
+      (result) => {
+        if (loadNumber.current !== mine) return;
+        dispatch({ type: "latest-done", result });
+        dispatch({ type: "send", origin });
+      },
+      (error: unknown) => {
+        if (loadNumber.current !== mine) return;
+        dispatch({
+          type: "latest-failed",
+          message: error instanceof Error ? error.message : String(error),
+        });
+      },
+    );
+  };
+
+  return (
+    <PageFrame
+      header={<Header status={state.status} running={running} source={state.source} />}
+      transcript={<Transcript turns={state.turns} running={running} />}
+      files={<FileTree files={state.files} />}
+      composer={
+        <>
+          <Composer
+            draft={state.draft}
+            running={running}
+            onDraft={(value) => {
+              dispatch({ type: "draft", value });
+            }}
+            onSend={send}
+            onReset={() => {
+              dispatch({ type: "reset" });
+            }}
+          >
+            <Stop running={running} onStop={onStop} />
+          </Composer>
+          <Options
+            options={state.options}
+            onChange={(key, value) => {
+              dispatch({ type: "option", key, value });
+            }}
+            {...(loadLatest === undefined
+              ? {}
+              : {
+                  latest: {
+                    settings: state.latest,
+                    onChange: (patch: Partial<LatestSettings>) => {
+                      dispatch({ type: "latest-setting", patch });
+                    },
+                  },
+                })}
+          />
+          <RawOutput turn={state.turns.at(-1)} />
+        </>
+      }
+    >
+      <RunnerFrame run={state.run} onMessage={onMessage} />
+    </PageFrame>
+  );
+}

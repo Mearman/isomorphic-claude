@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { cleanup, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Options } from "./Options.tsx";
+import { defaultLatest, defaultOptions } from "claude-runtime/host/scenario.ts";
+
+afterEach(cleanup);
+
+describe("Options", () => {
+  it("shows the four settings in inputs with the ids the end-to-end test drives", () => {
+    render(
+      <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
+    );
+
+    for (const [id, value] of [
+      ["gateway", "18081"],
+      ["model", "qwen3.8-27b"],
+      ["effort", "medium"],
+      ["limit", "15"],
+    ] as const) {
+      const element = document.getElementById(id);
+      expect(element).toBeInstanceOf(HTMLInputElement);
+      expect(element).toHaveProperty("value", value);
+    }
+  });
+
+  it("reports an edited setting by its key", async () => {
+    const onChange = vi.fn<(key: string, value: string) => void>();
+    render(<Options options={{ ...defaultOptions, gateway: "" }} onChange={onChange} />);
+    const gateway = document.getElementById("gateway");
+    if (gateway === null) throw new Error("no #gateway");
+    await userEvent.type(gateway, "9");
+
+    expect(onChange).toHaveBeenCalledWith("gateway", "9");
+  });
+
+  it("has no Latest control unless it is given one", () => {
+    render(
+      <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
+    );
+
+    expect(document.getElementById("latest")).toBeNull();
+  });
+
+  it("shows the Latest control in the row when given one", () => {
+    render(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        latest={{ settings: defaultLatest, onChange: vi.fn<(patch: object) => void>() }}
+      />,
+    );
+
+    expect(document.getElementById("latest")).not.toBeNull();
+    expect(document.getElementById("registry")).not.toBeNull();
+  });
+});
