@@ -1,0 +1,52 @@
+/**
+ * The real stages of latest mode, wired from the registry, download, build and smoke modules.
+ */
+import { buildInBrowser } from "./browser-build.ts";
+import type { BrowserBuildOptions } from "./browser-build.ts";
+import { downloadExecutable } from "./download.ts";
+import type { LoadSteps } from "./orchestrator.ts";
+import { fetchLatest } from "./registry.ts";
+import type { FetchLatestOptions } from "./registry.ts";
+import { smokeTest } from "./smoke.ts";
+import type { SmokeRun } from "./smoke.ts";
+
+/** Options of `createLatestSteps`. */
+export interface LatestStepsOptions {
+  /** The registry, platform and `fetch`, as `fetchLatest` takes them. */
+  readonly registry: FetchLatestOptions;
+  /** esbuild's `build`, as `buildInBrowser` takes it. */
+  readonly esbuild: BrowserBuildOptions["esbuild"];
+  /** Where the shims, entry and polyfills are, as `buildInBrowser` takes them. */
+  readonly layout: BrowserBuildOptions["layout"];
+  /** Boots a bundle in a throwaway frame, as `smokeTest` takes it. */
+  readonly run: SmokeRun;
+  /** The smoke test's time limit in milliseconds. */
+  readonly smokeTimeoutMs?: number;
+}
+
+/**
+ * Wires the real stage implementations for `loadClaudeCode`.
+ * @param options - The registry, esbuild, the layout and the page's smoke `run`.
+ * @returns The stages.
+ */
+export function createLatestSteps(options: LatestStepsOptions): LoadSteps {
+  return {
+    resolve: async () => fetchLatest(options.registry),
+    download: async (release, onProgress) =>
+      downloadExecutable({ fetch: options.registry.fetch, release, onProgress }),
+    build: async (binary, release, onStage) =>
+      buildInBrowser({
+        binary,
+        esbuild: options.esbuild,
+        layout: options.layout,
+        expectedVersion: release.version,
+        onStage,
+      }),
+    smoke: async (candidate) =>
+      smokeTest({
+        run: options.run,
+        expectedVersion: candidate.version,
+        ...(options.smokeTimeoutMs === undefined ? {} : { timeoutMs: options.smokeTimeoutMs }),
+      }),
+  };
+}
