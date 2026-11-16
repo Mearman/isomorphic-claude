@@ -1,0 +1,33 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Header } from "./Header.tsx";
+
+/** The page title and the status line of the newest run. */
+const meta = {
+  title: "Shell/Header",
+  component: Header,
+  args: { status: "idle", running: false },
+} satisfies Meta<typeof Header>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Nothing has run. */
+export const Idle: Story = {};
+
+/** A process is running, which marks the status with a pulsing dot. */
+export const Running: Story = { args: { status: "running", running: true } };
+
+/** The process exited cleanly. */
+export const ExitedZero: Story = { args: { status: "exit 0" } };
+
+/** The person stopped the run. */
+export const Stopped: Story = { args: { status: "stopped" } };
+
+/** The process failed and the first error is in the status. */
+export const Failed: Story = {
+  args: { status: "exit 1 (The gateway refused the connection)" },
+};
+
+/** The time limit passed with no exit. */
+export const TimedOut: Story = { args: { status: "no exit: the time limit passed" } };
