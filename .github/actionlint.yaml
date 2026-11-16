@@ -1,4 +1,4 @@
-# The runner-selection workflow falls back to a Blacksmith label that actionlint does not know.
+# The organisation's self-hosted runner fleet is one label that actionlint does not know.
 self-hosted-runner:
   labels:
-    - blacksmith-2vcpu-ubuntu-2404
+    - exadev-runners
