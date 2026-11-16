@@ -72,6 +72,7 @@
     "build:bundle": "node src/cli/build-bundle.ts",
     "build:page": "vite build",
     "build:storybook": "storybook build -o storybook-static",
+    "dev": "vite",
     "e2e": "node e2e/run.ts",
     "e2e:fallback": "node e2e/fallback.ts",
     "e2e:latest-fixture": "node e2e/latest-fixture.ts",
@@ -79,13 +80,12 @@
     "format:check": "prettier --check .",
     "lint": "eslint . --cache --cache-location .eslintcache --max-warnings 0",
     "prepare": "husky",
+    "preview": "vite preview",
     "start": "node src/cli/start-ui.ts",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --no-open",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test",
-    "dev": "vite",
-    "preview": "vite preview"
+    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test"
   },
   "type": "module"
 }
