@@ -1,6 +1,7 @@
 node_modules/
 # What the build writes from an installed Claude Code: never committed, never shared.
 dist/
+storybook-static/
 extract/
 .cache/
 *.tsbuildinfo

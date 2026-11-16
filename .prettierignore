@@ -2,3 +2,4 @@ pnpm-lock.yaml
 dist
 extract
 node_modules
+storybook-static
