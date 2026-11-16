@@ -1,8 +1,8 @@
-node_modules/
+node_modules
 # What the build writes from an installed Claude Code: never committed, never shared.
-dist/
-storybook-static/
-extract/
+dist
+storybook-static
+extract
 .cache/
 *.tsbuildinfo
 .eslintcache
