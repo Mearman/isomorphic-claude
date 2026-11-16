@@ -15,13 +15,18 @@ const SCANNED_DIRECTORIES = ["src/shims", "src/bun", "src/entry"];
 /** Marks a resolution the recording plugin asked for itself, which must not be recorded again. */
 const RECORDING = "recording";
 
-/** The source files under a directory that the browser build can import: TypeScript that is neither a test nor a declaration. */
-function sourcesIn(directory: string): string[] {
+/**
+ * The source files under a directory that the browser build can import: TypeScript that is neither a test, a declaration nor a hidden file.
+ * Hidden files are left out because a macOS tar writes an AppleDouble `._name.ts` beside each file, and that is not TypeScript.
+ */
+export function sourcesIn(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
     const full = path.join(directory, name);
     if (statSync(full).isDirectory()) return sourcesIn(full);
 
-    return name.endsWith(".ts") && !/\.(?:unit\.test|d)\.ts$/.test(name) ? [full] : [];
+    return !name.startsWith(".") && name.endsWith(".ts") && !/\.(?:unit\.test|d)\.ts$/.test(name)
+      ? [full]
+      : [];
   });
 }
 
