@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactElement } from "react";
 import { Disclosure } from "./controls/Disclosure.tsx";
 import type { Turn } from "./state.ts";
-import { parseOutput, type TranscriptItem } from "./transcript.ts";
+import { parseOutput, type TranscriptItem } from "./output.ts";
 import * as styles from "./transcript.css.ts";
 
 /** How close to the end, in pixels, the reader must be for new output to keep the end in view. */

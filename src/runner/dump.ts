@@ -16,6 +16,15 @@ export function exitOf(value: unknown): number | undefined {
   return rejected.success ? rejected.data.reason.__exit : undefined;
 }
 
+/** The text files among `files` that the page keeps. */
+export function keptText(files: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(files).filter(([path]) =>
+      KEPT_PREFIXES.some((prefix) => path.startsWith(prefix)),
+    ),
+  );
+}
+
 /** The files of the shim's virtual file system that the page keeps, decoded as text. */
 export function keptFiles(dump: Readonly<Record<string, Uint8Array>>): Record<string, string> {
   const decoder = new TextDecoder();
