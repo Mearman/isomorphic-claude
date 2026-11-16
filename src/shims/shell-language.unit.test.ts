@@ -122,6 +122,34 @@ describe("the shell against the real bash", () => {
       "printf 'one\\ntwo\\nthree\\n' > f.txt; sed -n '2p' f.txt; sed '1d' f.txt; sed -n '2,3p' f.txt; sed -n '$p' f.txt; sed -n '/tw/p' f.txt; sed 's/o/0/g' f.txt; sed -E 's/(t)(w)/\\2\\1/' f.txt; sed -n 's/e/E/p' f.txt; sed '2q' f.txt",
     ],
     ["sed on standard input", "echo 'a.b.c' | sed 's/\\./-/g'"],
+    [
+      "awk fields and sums",
+      "printf 'alpha 1\\nbeta 2\\ngamma 3\\n' > d.txt; awk '{print $2}' d.txt; awk '{s+=$2} END{print s, NR}' d.txt; awk 'NR==2' d.txt; awk '/a$/ {print NR\": \"$1}' d.txt",
+    ],
+    [
+      "awk field separator and variables",
+      "echo a:b:c | awk -F: '{print $2, NF}'; awk -v n=3 'BEGIN{for(i=1;i<=n;i++) s=s i; print s}'",
+    ],
+    [
+      "awk printf and arrays",
+      "awk 'BEGIN{printf \"%d %s %.2f\\n\", 3, \"x\", 2.5}'; printf 'a 1\\nb 2\\n' | awk '{a[$1]=$2} END{n=0; for(k in a) n+=a[k]; print n}'",
+    ],
+    [
+      "awk functions, conditions and assignment to fields",
+      "printf 'alpha 1\\nbeta 2\\n' > d.txt; awk 'function f(x){return x*2} {print f($2)}' d.txt; awk '$2>1 && $1!~/ga/' d.txt; awk '{ $2=$2*10; print }' d.txt",
+    ],
+    [
+      "awk string functions",
+      'awk \'BEGIN{n=split("a,b,c",p,","); print n, p[2]; print substr("hello",2,3), toupper("x"), index("abc","c"), length("abc")}\'; echo aaa | awk \'{gsub(/a/,"A"); print}\'',
+    ],
+    [
+      "awk loops and ranges",
+      "awk 'BEGIN{x=5; while(x>2){x--; if(x==3) continue; printf \"%d \", x}; print \"\"}'; printf '1\\n2\\n3\\n' | awk 'NR==1,NR==2{print NR}'",
+    ],
+    [
+      "awk arithmetic and comparison",
+      "echo '1 2 3' | awk '{print NF, $NF; print 7/2, 10%3, 2^3, 1e3; print (1==1) (\"a\"<\"b\")}'",
+    ],
     ["BASH_VERSION is set", '[ -n "$BASH_VERSION" ] && echo set'],
   ];
 
