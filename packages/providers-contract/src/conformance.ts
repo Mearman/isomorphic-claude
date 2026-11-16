@@ -1,0 +1,352 @@
+/**
+ * The conformance suite: the behaviour every provider must show, written once against the async interface. A provider's own test file calls `runConformance` with a factory for a fresh provider; the in-memory provider, the remote provider and the sandbox agent all run it, so they cannot drift apart.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isProviderError } from "./errors.ts";
+import type { ErrorCode } from "./errors.ts";
+import type { AsyncProvider } from "./provider.ts";
+
+/** A provider under test and the empty directory the suite may use freely. */
+export interface ConformanceTarget {
+  readonly provider: AsyncProvider;
+  /** An absolute path to an existing, empty directory. */
+  readonly root: string;
+  /** Called after each test, to stop servers and remove what the provider created outside its own file system. */
+  readonly close?: () => Promise<void>;
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** The code a promise rejects with, or a failure when it resolves or rejects with something else. */
+async function codeOf(promise: Readonly<Promise<unknown>>): Promise<ErrorCode> {
+  try {
+    await promise;
+  } catch (error) {
+    if (isProviderError(error)) return error.data.code;
+    throw error;
+  }
+  throw new Error("expected the call to fail");
+}
+
+/**
+ * Registers the suite under `describe(name)`. `create` is called before each test and must return a fresh, isolated target.
+ */
+export function runConformance(name: string, create: () => Promise<ConformanceTarget>): void {
+  describe(`${name} conforms to the provider contract`, () => {
+    let target: ConformanceTarget;
+    const at = (...parts: readonly string[]): string => `${target.root}/${parts.join("/")}`;
+
+    beforeEach(async () => {
+      target = await create();
+    });
+    afterEach(async () => {
+      await target.close?.();
+    });
+
+    const fs = (): AsyncProvider["fs"] => target.provider.fs;
+    const write = async (file: string, text: string): Promise<void> => {
+      await fs().writeFile({ path: file, data: encoder.encode(text), flag: "w" });
+    };
+    const read = async (file: string): Promise<string> =>
+      decoder.decode(await fs().readFile({ path: file }));
+
+    describe("files", () => {
+      it("reads back what it wrote, as bytes", async () => {
+        await fs().writeFile({ path: at("a.bin"), data: Uint8Array.of(0, 1, 254, 255), flag: "w" });
+
+        expect([...(await fs().readFile({ path: at("a.bin") }))]).toEqual([0, 1, 254, 255]);
+      });
+
+      it("truncates on w, appends on a and refuses to overwrite on wx", async () => {
+        await write(at("f"), "one");
+        await write(at("f"), "two");
+        await fs().writeFile({ path: at("f"), data: encoder.encode("+3"), flag: "a" });
+
+        expect(await read(at("f"))).toBe("two+3");
+        expect(
+          await codeOf(fs().writeFile({ path: at("f"), data: Uint8Array.of(), flag: "wx" })),
+        ).toBe("EEXIST");
+      });
+
+      it("reports a missing file as ENOENT naming the call and the path", async () => {
+        const error = await fs()
+          .readFile({ path: at("missing") })
+          .then(
+            () => undefined,
+            (caught: unknown) => caught,
+          );
+
+        expect(isProviderError(error) && error.data).toMatchObject({
+          code: "ENOENT",
+          path: at("missing"),
+        });
+      });
+
+      it("reads a directory as EISDIR and writes under a file as ENOTDIR", async () => {
+        await fs().mkdir({ path: at("d"), recursive: false });
+        await write(at("f"), "x");
+
+        expect(await codeOf(fs().readFile({ path: at("d") }))).toBe("EISDIR");
+        expect(
+          await codeOf(fs().writeFile({ path: at("f", "g"), data: Uint8Array.of(), flag: "w" })),
+        ).toBe("ENOTDIR");
+      });
+
+      it("sets the size and times, and the permission bits it was given", async () => {
+        await fs().writeFile({
+          path: at("f"),
+          data: encoder.encode("hello"),
+          flag: "w",
+          mode: 0o640,
+        });
+        const before = await fs().stat({ path: at("f"), follow: true });
+        await fs().chmod({ path: at("f"), mode: 0o600 });
+        await fs().utimes({ path: at("f"), atimeMs: 1_000_000, mtimeMs: 2_000_000 });
+        const after = await fs().stat({ path: at("f"), follow: true });
+
+        expect(before).toMatchObject({ type: "file", size: 5 });
+        expect(after.mode & 0o777).toBe(0o600);
+        expect(after.mtimeMs).toBe(2_000_000);
+      });
+
+      it("truncates and extends with zero bytes", async () => {
+        await write(at("f"), "abcdef");
+        await fs().truncate({ path: at("f"), length: 3 });
+        expect(await read(at("f"))).toBe("abc");
+        await fs().truncate({ path: at("f"), length: 5 });
+
+        expect([...(await fs().readFile({ path: at("f") }))]).toEqual([97, 98, 99, 0, 0]);
+      });
+    });
+
+    describe("directories", () => {
+      it("creates a directory, lists it with types and removes it", async () => {
+        await fs().mkdir({ path: at("d"), recursive: false });
+        await write(at("d", "f"), "x");
+        await fs().mkdir({ path: at("d", "sub"), recursive: false });
+        const entries = await fs().readdir({ path: at("d") });
+
+        expect([...entries].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+          { name: "f", type: "file" },
+          { name: "sub", type: "directory" },
+        ]);
+        expect(await codeOf(fs().rmdir({ path: at("d") }))).toBe("ENOTEMPTY");
+      });
+
+      it("makes missing parents with recursive and returns the first it created", async () => {
+        await fs().mkdir({ path: at("a"), recursive: false });
+        const first = await fs().mkdir({ path: at("a", "b", "c"), recursive: true });
+
+        expect(first).toBe(at("a", "b"));
+        expect(await fs().mkdir({ path: at("a", "b", "c"), recursive: true })).toBeUndefined();
+        expect(await codeOf(fs().mkdir({ path: at("a", "b"), recursive: false }))).toBe("EEXIST");
+        expect(await codeOf(fs().mkdir({ path: at("x", "y"), recursive: false }))).toBe("ENOENT");
+      });
+
+      it("removes a tree with rm recursive, tolerates a missing path with force and refuses a directory without recursive", async () => {
+        await fs().mkdir({ path: at("t", "u"), recursive: true });
+        await write(at("t", "u", "f"), "x");
+
+        expect(await codeOf(fs().rm({ path: at("t"), recursive: false, force: false }))).toBe(
+          "EISDIR",
+        );
+        await fs().rm({ path: at("t"), recursive: true, force: false });
+        await fs().rm({ path: at("t"), recursive: true, force: true });
+
+        expect(await codeOf(fs().stat({ path: at("t"), follow: true }))).toBe("ENOENT");
+        expect(await codeOf(fs().rm({ path: at("t"), recursive: true, force: false }))).toBe(
+          "ENOENT",
+        );
+      });
+
+      it("makes a unique directory from a prefix", async () => {
+        const one = await fs().mkdtemp({ prefix: at("tmp-") });
+        const two = await fs().mkdtemp({ prefix: at("tmp-") });
+
+        expect(one).not.toBe(two);
+        expect(one.startsWith(at("tmp-"))).toBe(true);
+        expect((await fs().stat({ path: one, follow: true })).type).toBe("directory");
+      });
+    });
+
+    describe("moving and linking", () => {
+      it("renames a file and a directory, and copies a file", async () => {
+        await write(at("a"), "x");
+        await fs().rename({ from: at("a"), to: at("b") });
+        await fs().copyFile({ from: at("b"), to: at("c") });
+        await fs().mkdir({ path: at("d"), recursive: false });
+        await write(at("d", "f"), "y");
+        await fs().rename({ from: at("d"), to: at("e") });
+
+        expect(await codeOf(fs().readFile({ path: at("a") }))).toBe("ENOENT");
+        expect([await read(at("b")), await read(at("c")), await read(at("e", "f"))]).toEqual([
+          "x",
+          "x",
+          "y",
+        ]);
+      });
+
+      it("unlinks a file and refuses to unlink a directory", async () => {
+        await write(at("f"), "x");
+        await fs().mkdir({ path: at("d"), recursive: false });
+        await fs().unlink({ path: at("f") });
+
+        expect(await codeOf(fs().stat({ path: at("f"), follow: true }))).toBe("ENOENT");
+        expect(["EISDIR", "EPERM"]).toContain(await codeOf(fs().unlink({ path: at("d") })));
+      });
+
+      it("makes a symlink that stat follows and lstat does not, and resolves it with realpath", async () => {
+        await write(at("real"), "content");
+        await fs().symlink({ target: at("real"), path: at("link") });
+
+        expect((await fs().stat({ path: at("link"), follow: true })).type).toBe("file");
+        expect((await fs().stat({ path: at("link"), follow: false })).type).toBe("symlink");
+        expect(await fs().readlink({ path: at("link") })).toBe(at("real"));
+        expect(await read(at("link"))).toBe("content");
+        expect(await fs().realpath({ path: at("link") })).toBe(
+          await fs().realpath({ path: at("real") }),
+        );
+      });
+
+      it("reports a symlink loop as ELOOP", async () => {
+        await fs().symlink({ target: at("two"), path: at("one") });
+        await fs().symlink({ target: at("one"), path: at("two") });
+
+        expect(await codeOf(fs().stat({ path: at("one"), follow: true }))).toBe("ELOOP");
+      });
+    });
+
+    describe("descriptors", () => {
+      it("reads and writes at positions and at the current offset", async () => {
+        await write(at("f"), "0123456789");
+        const fd = await fs().open({ path: at("f"), flags: "r+" });
+        const first = await fs().read({ fd, length: 4, position: null });
+        const second = await fs().read({ fd, length: 3, position: null });
+        const fixed = await fs().read({ fd, length: 2, position: 8 });
+        await fs().write({ fd, data: encoder.encode("AB"), position: 0 });
+        await fs().close({ fd });
+
+        expect([decoder.decode(first), decoder.decode(second), decoder.decode(fixed)]).toEqual([
+          "0123",
+          "456",
+          "89",
+        ]);
+        expect(await read(at("f"))).toBe("AB23456789");
+      });
+
+      it("creates with w, appends with a and reports the size through fstat", async () => {
+        const fd = await fs().open({ path: at("n"), flags: "w+" });
+        expect(await fs().write({ fd, data: encoder.encode("abc"), position: null })).toBe(3);
+        expect((await fs().fstat({ fd })).size).toBe(3);
+        await fs().ftruncate({ fd, length: 1 });
+        await fs().close({ fd });
+        const appender = await fs().open({ path: at("n"), flags: "a" });
+        await fs().write({ fd: appender, data: encoder.encode("Z"), position: null });
+        await fs().close({ fd: appender });
+
+        expect(await read(at("n"))).toBe("aZ");
+      });
+
+      it("refuses a closed or unknown descriptor with EBADF and a missing file with ENOENT", async () => {
+        const fd = await fs().open({ path: at("g"), flags: "w" });
+        await fs().close({ fd });
+
+        expect(await codeOf(fs().read({ fd, length: 1, position: null }))).toBe("EBADF");
+        expect(await codeOf(fs().close({ fd }))).toBe("EBADF");
+        expect(await codeOf(fs().open({ path: at("missing"), flags: "r" }))).toBe("ENOENT");
+      });
+    });
+
+    describe("programs", () => {
+      const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LC_ALL: "C" };
+      const shell = async (
+        line: string,
+        extra: { stdin?: Uint8Array<ArrayBuffer>; env?: Record<string, string> } = {},
+      ) =>
+        target.provider.exec.run({
+          command: { kind: "shell", line },
+          cwd: target.root,
+          env: { ...env, ...extra.env },
+          ...(extra.stdin === undefined ? {} : { stdin: extra.stdin }),
+          stdout: { kind: "capture" },
+          stderr: { kind: "capture" },
+        });
+
+      it("captures standard output and the exit status of a shell command line", async () => {
+        const result = await shell("echo hello; echo oops >&2; exit 3");
+
+        expect(decoder.decode(result.stdout)).toBe("hello\n");
+        expect(decoder.decode(result.stderr)).toBe("oops\n");
+        expect(result).toMatchObject({ status: 3, signal: null });
+      });
+
+      it("passes the environment and the working directory", async () => {
+        const result = await shell('echo "$GREETING"; pwd', { env: { GREETING: "hi there" } });
+        const [greeting, directory] = decoder.decode(result.stdout).split("\n");
+
+        expect(greeting).toBe("hi there");
+        expect(await fs().realpath({ path: directory ?? "" })).toBe(
+          await fs().realpath({ path: target.root }),
+        );
+      });
+
+      it("feeds standard input", async () => {
+        const result = await shell("cat", { stdin: encoder.encode("from stdin\n") });
+
+        expect(decoder.decode(result.stdout)).toBe("from stdin\n");
+      });
+
+      it("runs a program with its arguments and no shell", async () => {
+        const result = await target.provider.exec.run({
+          command: { kind: "program", file: "echo", args: ["a b", "$HOME"] },
+          cwd: target.root,
+          env,
+          stdout: { kind: "capture" },
+          stderr: { kind: "capture" },
+        });
+
+        expect(decoder.decode(result.stdout)).toBe("a b $HOME\n");
+      });
+
+      it("writes an output channel to a file of its own file system, and drops one it discards", async () => {
+        const result = await target.provider.exec.run({
+          command: { kind: "shell", line: "echo to-file; echo dropped >&2" },
+          cwd: target.root,
+          env,
+          stdout: { kind: "file", path: at("out.txt"), append: false },
+          stderr: { kind: "discard" },
+        });
+
+        expect(result).toMatchObject({ status: 0 });
+        expect(result.stdout.length).toBe(0);
+        expect(await read(at("out.txt"))).toBe("to-file\n");
+      });
+
+      it("sees the files of the provider's file system", async () => {
+        await write(at("data.txt"), "line one\nline two\n");
+        const result = await shell("wc -l < data.txt; cat data.txt | head -n 1");
+
+        expect(decoder.decode(result.stdout).replaceAll(/\s+/g, " ").trim()).toBe("2 line one");
+      });
+
+      it("reports an unknown program as status 127", async () => {
+        const result = await shell("no-such-program-anywhere");
+
+        expect(result.status).toBe(127);
+      });
+    });
+
+    describe("the host", () => {
+      it("describes itself with absolute directories and a positive core count", async () => {
+        const info = await target.provider.process.info({});
+
+        expect(info.homedir.startsWith("/")).toBe(true);
+        expect(info.tmpdir.startsWith("/")).toBe(true);
+        expect(info.cwd.startsWith("/")).toBe(true);
+        expect(info.cpuCount).toBeGreaterThan(0);
+        expect(info.username).not.toBe("");
+      });
+    });
+  });
+}
