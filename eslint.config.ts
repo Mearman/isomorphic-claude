@@ -35,6 +35,11 @@ export default defineConfig([
     rules: { "exadev/prefer-options-object-param": "off" },
   },
   {
+    // process.ts builds and installs globals onto a host object it is handed (the page's global object, or a stand-in in tests): setting properties on that parameter is the function's contract.
+    files: ["src/shims/process.ts"],
+    rules: { "no-param-reassign": ["error", { props: false }] },
+  },
+  {
     // The page loads in a browser: Node's globals do not exist there, and a component written against one would build and then fail on the page.
     files: ["src/page/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
