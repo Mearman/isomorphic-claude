@@ -122,12 +122,14 @@ function receive(state: State, message: FrameMessage): State {
     : { ...updated, status: finalStatus(message.exit, message.errors), run: null };
 }
 
-/** Ends the run in flight. The frame goes with it, and the files from the last update stay. */
+/** Ends the run in flight. The frame goes with it, and the files from the last update stay. A session the stopped run itself began is dropped: the CLI had not saved a turn to resume, so the next message starts a new conversation. */
 function stop(state: State): State {
   if (state.run === null) return state;
+  const resumed = state.run.scenario.args.includes("--resume");
 
   return {
     ...state,
+    sessionId: resumed ? state.sessionId : null,
     turns: state.turns.map((turn, index) =>
       index === state.turns.length - 1 ? { ...turn, stopped: true } : turn,
     ),

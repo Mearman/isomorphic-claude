@@ -110,6 +110,21 @@ describe("reduce", () => {
     expect(state.turns[0]?.stopped).toBe(true);
   });
 
+  it("drops the session a stopped first message began, so the next message does not resume it", () => {
+    const stopped = apply(initialState(), send, progress(lines(init)), { type: "stop" });
+    const next = apply(stopped, { type: "draft", value: "again" }, send);
+
+    expect(stopped.sessionId).toBeNull();
+    expect(next.run?.scenario.args).not.toContain("--resume");
+  });
+
+  it("keeps the session of an earlier message when a later one is stopped", () => {
+    const answered = apply(initialState(), send, progress(lines(init)), finish(lines(init), 0));
+    const stopped = apply(answered, { type: "draft", value: "more" }, send, { type: "stop" });
+
+    expect(stopped.sessionId).toBe("sess-1");
+  });
+
   it("ignores a frame message once the run has ended", () => {
     const stopped = apply(initialState(), send, { type: "stop" });
 
