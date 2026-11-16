@@ -54,6 +54,11 @@ export default defineConfig([
     rules: { "max-params": "off", "max-lines": "off" },
   },
   {
+    // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, PATH, HOME) by design, and this repository has no turbo pipeline to declare it in.
+    files: ["src/build/**/*.ts", "src/bun/**/*.ts", "src/cli/**/*.ts"],
+    rules: { "turbo/no-undeclared-env-vars": "off" },
+  },
+  {
     // The page loads in a browser: Node's globals do not exist there, and a component written against one would build and then fail on the page.
     files: ["src/page/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
