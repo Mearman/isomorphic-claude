@@ -1,0 +1,40 @@
+import { ESLint } from "eslint";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
+const LIBRARY_FILE = path.join(ROOT, "packages/claude-runtime/src/host/protocol.ts");
+
+/** The ids of the rules the repository's own lint configuration reports for `code` written as a file of a package. */
+async function rulesReportedFor(code: string, file: string): Promise<(string | null)[]> {
+  const eslint = new ESLint({ cwd: ROOT });
+  const [result] = await eslint.lintText(code, { filePath: file });
+
+  return result?.messages.map((message) => message.ruleId) ?? [];
+}
+
+describe("the package boundary", () => {
+  it.each([
+    ["the page", "../../../../apps/browser/src/page/App.tsx"],
+    ["the server", "../../../../apps/browser/src/server/server.ts"],
+    ["the CLI scripts", "../../../../apps/browser/src/cli/plan.ts"],
+    ["an e2e driver", "../../../../apps/browser/e2e/driver.ts"],
+    ["the app by package name", "claude-browser/src/page/App.tsx"],
+  ])("fails a package file that imports %s", async (_name, specifier) => {
+    const rules = await rulesReportedFor(
+      `import "${specifier}";\nexport const probe = 1;\n`,
+      LIBRARY_FILE,
+    );
+
+    expect(rules).toContain("no-restricted-imports");
+  });
+
+  it("accepts the same file when it imports another package", async () => {
+    const rules = await rulesReportedFor(
+      `import { z } from "zod";\nexport const probe = z.string();\n`,
+      LIBRARY_FILE,
+    );
+
+    expect(rules).not.toContain("no-restricted-imports");
+  });
+});

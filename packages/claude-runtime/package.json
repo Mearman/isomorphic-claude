@@ -1,0 +1,18 @@
+{
+  "name": "claude-runtime",
+  "description": "Running Claude Code's JavaScript on the shims: the bundle build, latest mode, the process host (runner, protocol, scenario, smoke frame) and the test helpers they share. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.3",
+    "node-shims": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "exports": {
+    "./*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "private": true,
+  "type": "module"
+}
