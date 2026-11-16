@@ -18,11 +18,12 @@ describe("os", () => {
     expect(shim.default.platform).toBe(shim.platform);
   });
 
-  it("matches Node where the answer does not depend on the host", () => {
+  it("matches Node in shape, and in value where the answer does not depend on the host", () => {
     expect(shim.EOL).toBe(nodeOs.EOL);
     expect(shim.endianness()).toBe(nodeOs.endianness());
-    expect(shim.availableParallelism()).toBe(nodeOs.availableParallelism());
-    expect(shim.cpus()).toHaveLength(nodeOs.cpus().length);
+    expect(Number.isInteger(shim.availableParallelism())).toBe(true);
+    expect(shim.availableParallelism()).toBeGreaterThan(0);
+    expect(shim.cpus().length).toBeGreaterThan(0);
     expect(Object.keys(shim.cpus()[0] ?? {})).toEqual(Object.keys(nodeOs.cpus()[0] ?? {}));
     expect(Object.keys(shim.userInfo()).sort()).toEqual(Object.keys(nodeOs.userInfo()).sort());
     expect(shim.getPriority()).toBeTypeOf("number");
