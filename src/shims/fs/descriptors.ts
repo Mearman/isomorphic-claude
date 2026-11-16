@@ -47,16 +47,9 @@ export function fdRead(fd: number): Uint8Array {
   return file.node.data;
 }
 
-/** Writes bytes at the descriptor's position (or at the end for an append descriptor); descriptors 1 and 2 write to the process's output streams. */
-export function fdWrite(fd: number, bytes: Uint8Array): void {
-  if (fd === STDOUT_FD || fd === STDERR_FD) {
-    (fd === STDOUT_FD ? globalThis.process.stdout : globalThis.process.stderr).write(
-      decoder.decode(bytes),
-    );
-
-    return;
-  }
-  const file = fdGet(fd);
+/** Writes bytes into the open file that `resolve` yields, at its position (or at the end for an append file). */
+function writeToFile(resolve: () => OpenFile, bytes: Uint8Array): void {
+  const file = resolve();
   if (file.node.type !== "file") throw mkErr("EISDIR", "write", file.path);
   const previous = file.node.data;
   const at = file.append ? previous.length : file.pos;
@@ -66,4 +59,30 @@ export function fdWrite(fd: number, bytes: Uint8Array): void {
   file.node.data = merged;
   file.pos = at + bytes.length;
   file.node.mtimeMs = now();
+}
+
+/** Writes bytes at the descriptor's position (or at the end for an append descriptor); descriptors 1 and 2 write to the process's output streams. */
+export function fdWrite(fd: number, bytes: Uint8Array): void {
+  if (fd === STDOUT_FD || fd === STDERR_FD) {
+    (fd === STDOUT_FD ? globalThis.process.stdout : globalThis.process.stderr).write(
+      decoder.decode(bytes),
+    );
+
+    return;
+  }
+  writeToFile(() => fdGet(fd), bytes);
+}
+
+/** A writer onto the file behind a descriptor that keeps working after the descriptor is closed, as a child process's inherited copy of a descriptor does. An unopened descriptor fails with EBADF now. */
+export function fdDuplicateWriter(fd: number): (bytes: Uint8Array) => void {
+  if (fd === STDOUT_FD || fd === STDERR_FD) {
+    return (bytes) => {
+      fdWrite(fd, bytes);
+    };
+  }
+  const file = fdGet(fd);
+
+  return (bytes) => {
+    writeToFile(() => file, bytes);
+  };
 }

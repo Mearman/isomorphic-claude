@@ -7,6 +7,7 @@ import type { Listener } from "./events.ts";
 import { hostLog } from "./host-log.ts";
 import type { RunOptions } from "./child_process/shell.ts";
 import { runProgram } from "./child_process/shell.ts";
+import { fdDuplicateWriter } from "./fs/descriptors.ts";
 import { Readable, Writable } from "./stream.ts";
 
 /** A standard stream setting: only "pipe" (and its default and "overlapped") creates a stream, as in Node. */
@@ -171,6 +172,13 @@ function isPiped(stdio: SpawnOptions["stdio"], index: number): boolean {
   );
 }
 
+/** The file descriptor the standard stream at `index` is directed to, or undefined when it is not given as one. The CLI's Bash tool starts its shell with output descriptors of a file and reads the file afterwards. */
+function descriptorOf(stdio: SpawnOptions["stdio"], index: number): number | undefined {
+  const setting = isStdioList(stdio) ? stdio[index] : stdio;
+
+  return typeof setting === "number" ? setting : undefined;
+}
+
 /** The text of a chunk written to a child's standard input. */
 function chunkText(chunk: unknown): string {
   if (typeof chunk === "string") return chunk;
@@ -220,6 +228,11 @@ export function spawn(
     stderr: isPiped(options.stdio, 2) ? new TracedReadable(`cp${String(pid)} stderr`) : null,
     stdin: isPiped(options.stdio, 0) ? stdin : null,
   });
+  // The parent may close its descriptors as soon as the spawn call returns, while the program runs later: the child keeps its own copy of each, as on a real system.
+  const outFd = descriptorOf(options.stdio, 1);
+  const errFd = descriptorOf(options.stdio, 2);
+  const outFile = outFd === undefined ? undefined : fdDuplicateWriter(outFd);
+  const errFile = errFd === undefined ? undefined : fdDuplicateWriter(errFd);
   globalThis.process.nextTick(() => {
     child.emit("spawn");
     setTimeout(() => {
@@ -227,10 +240,12 @@ export function spawn(
       try {
         code = runProgram(command, args, options, {
           out: (text) => {
-            child.stdout?.push(Buffer.from(encoder.encode(text)));
+            if (outFile) outFile(encoder.encode(text));
+            else child.stdout?.push(Buffer.from(encoder.encode(text)));
           },
           err: (text) => {
-            child.stderr?.push(Buffer.from(encoder.encode(text)));
+            if (errFile) errFile(encoder.encode(text));
+            else child.stderr?.push(Buffer.from(encoder.encode(text)));
           },
           stdinText: () => inputText,
         });
