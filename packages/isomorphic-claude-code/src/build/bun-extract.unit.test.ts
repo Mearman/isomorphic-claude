@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { extractBunGraph } from "./bun-extract.ts";
 import { findClaudeCandidates } from "./find-claude.ts";
 
-const REPOSITORY = path.resolve(import.meta.dirname, "..", "..");
+/** The repository the package lives in: the snapshot sits beside it, not beside the package. */
+const REPOSITORY = path.resolve(import.meta.dirname, "..", "..", "..", "..");
 const MANIFEST_NAME = path.join(
   "browser-claude-code-snapshot-2026-11-16",
   "extract-manifest.sha256",

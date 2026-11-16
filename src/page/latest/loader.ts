@@ -1,13 +1,17 @@
 import { z } from "zod";
-import { openOpfsCache, createMemoryCache } from "../../latest/cache.ts";
-import type { BundleCache } from "../../latest/cache.ts";
-import { loadClaudeCode } from "../../latest/orchestrator.ts";
-import type { LoadProgress, LoadResult, Loaded } from "../../latest/orchestrator.ts";
-import { packLayout } from "../../latest/pack.ts";
-import type { PlatformOption } from "../../latest/registry.ts";
-import { createLatestSteps } from "../../latest/steps.ts";
+import { openOpfsCache, createMemoryCache } from "isomorphic-claude-code/latest/cache.ts";
+import type { BundleCache } from "isomorphic-claude-code/latest/cache.ts";
+import { loadClaudeCode } from "isomorphic-claude-code/latest/orchestrator.ts";
+import type {
+  LoadProgress,
+  LoadResult,
+  Loaded,
+} from "isomorphic-claude-code/latest/orchestrator.ts";
+import { packLayout } from "isomorphic-claude-code/latest/pack.ts";
+import type { PlatformOption } from "isomorphic-claude-code/latest/registry.ts";
+import { createLatestSteps } from "isomorphic-claude-code/latest/steps.ts";
 import { pageEsbuild } from "./esbuild.ts";
-import { createSmokeRun } from "../../host/smoke-frame.ts";
+import { createSmokeRun } from "isomorphic-claude-code/host/smoke-frame.ts";
 
 /** What the loader is asked for. */
 export interface LatestRequest {

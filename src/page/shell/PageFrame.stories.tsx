@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactElement } from "react";
 import { fn } from "storybook/test";
-import { STARTING_FILES, defaultOptions } from "../../host/scenario.ts";
+import { STARTING_FILES, defaultOptions } from "isomorphic-claude-code/host/scenario.ts";
 import type { Turn } from "../state.ts";
 import {
   failedTurn,

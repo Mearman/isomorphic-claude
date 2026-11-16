@@ -10,7 +10,11 @@ export default defineConfig({
   // The page's styles are .css.ts files, which only this plugin can load.
   plugins: [vanillaExtractPlugin()],
   test: {
-    include: ["src/**/*.unit.test.ts", "src/**/*.unit.test.tsx"],
+    include: [
+      "src/**/*.unit.test.ts",
+      "src/**/*.unit.test.tsx",
+      "packages/*/src/**/*.unit.test.ts",
+    ],
     environment: "node",
     testTimeout: TEST_TIMEOUT_MS,
   },

@@ -20,5 +20,5 @@
     "types": ["node", "vite/client"],
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "e2e", ".storybook/*.ts", "*.ts"]
+  "include": ["src", "packages", "e2e", ".storybook/*.ts", "*.ts"]
 }

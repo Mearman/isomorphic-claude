@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { LoadProgress, LoadResult } from "../../latest/orchestrator.ts";
+import type { LoadProgress, LoadResult } from "isomorphic-claude-code/latest/orchestrator.ts";
 import {
   applyProgress,
   describeLoading,

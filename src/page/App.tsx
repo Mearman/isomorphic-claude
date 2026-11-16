@@ -1,6 +1,6 @@
 import { useCallback, useReducer, useRef, type ReactElement } from "react";
 import type { LatestLoader } from "./latest/loader.ts";
-import type { FrameMessage } from "../host/protocol.ts";
+import type { FrameMessage } from "isomorphic-claude-code/host/protocol.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
@@ -11,7 +11,7 @@ import { RawOutput } from "./shell/RawOutput.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
 import { initialState, needsLatest, reduce } from "./state.ts";
-import { validateOptions, type LatestSettings } from "../host/scenario.ts";
+import { validateOptions, type LatestSettings } from "isomorphic-claude-code/host/scenario.ts";
 
 /** The properties of the {@link App}. */
 export interface AppProps {

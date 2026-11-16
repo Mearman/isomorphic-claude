@@ -1,5 +1,6 @@
-# A single package. The settings below are the ones the fleet applies to every install: pnpm resolves each dependency to the newest release at least seven days old, except the organisation's own packages, and runs no dependency's lifecycle script unless it is listed here.
-packages: []
+# The app at the root and the library it consumes under packages/. The settings below are the ones the fleet applies to every install: pnpm resolves each dependency to the newest release at least seven days old, except the organisation's own packages, and runs no dependency's lifecycle script unless it is listed here.
+packages:
+  - packages/*
 
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:

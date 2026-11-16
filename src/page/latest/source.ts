@@ -1,8 +1,8 @@
 /**
  * What the page shows about latest mode: which bundle a message runs on, and how far the loading of the newest Claude Code has got. Pure, so the state's transitions and the wording are tested without a browser.
  */
-import type { LatestStage } from "../../latest/errors.ts";
-import type { LoadProgress, LoadResult } from "../../latest/orchestrator.ts";
+import type { LatestStage } from "isomorphic-claude-code/latest/errors.ts";
+import type { LoadProgress, LoadResult } from "isomorphic-claude-code/latest/orchestrator.ts";
 
 /** The bundle the page runs messages on. */
 export type Source =

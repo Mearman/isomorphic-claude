@@ -8,13 +8,15 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundleBrowser } from "../build/bundle.ts";
-import { BunExtractError, extractBunGraph } from "../build/bun-extract.ts";
-import type { BunGraph } from "../build/bun-extract.ts";
-import { claudeVersion, findClaudeCandidates } from "../build/find-claude.ts";
+import { bundleBrowser } from "isomorphic-claude-code/build/bundle.ts";
+import { BunExtractError, extractBunGraph } from "isomorphic-claude-code/build/bun-extract.ts";
+import type { BunGraph } from "isomorphic-claude-code/build/bun-extract.ts";
+import { claudeVersion, findClaudeCandidates } from "isomorphic-claude-code/build/find-claude.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST = path.join(ROOT, "dist");
+/** The library the bundle is built from: the shims, the entry and the packages they import. */
+const LIBRARY = path.join(ROOT, "packages", "isomorphic-claude-code");
 const FAILED = 1;
 const MAX_ERROR_LINES = 20;
 
@@ -58,9 +60,9 @@ async function main(): Promise<void> {
   );
   const result = await bundleBrowser({
     modules: graph.modules,
-    shimDir: path.join(ROOT, "src", "shims"),
-    entryPoint: path.join(ROOT, "src", "entry", "browser-entry.ts"),
-    packageDir: ROOT,
+    shimDir: path.join(LIBRARY, "src", "shims"),
+    entryPoint: path.join(LIBRARY, "src", "entry", "browser-entry.ts"),
+    packageDir: LIBRARY,
     build,
   });
   mkdirSync(DIST, { recursive: true });

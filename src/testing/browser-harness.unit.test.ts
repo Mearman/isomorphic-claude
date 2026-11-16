@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultCacheRoots, resolveChromium, startHarness } from "./browser-harness.ts";
 import type { Harness } from "./browser-harness.ts";
-import { call } from "./http-client.ts";
+import { call } from "isomorphic-claude-code/testing/http-client.ts";
 
 /** Whether something accepts connections on a loopback port. */
 async function isListening(port: number): Promise<boolean> {

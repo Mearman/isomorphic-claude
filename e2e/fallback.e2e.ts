@@ -1,7 +1,7 @@
 import { startHarness, type Harness } from "../src/testing/browser-harness.ts";
-import { startFakeRegistry } from "../src/testing/fake-registry.ts";
-import type { RegistryFault } from "../src/testing/fake-registry.ts";
-import { TEXT_REPLY, type MockMessages } from "../src/testing/mock-server.ts";
+import { startFakeRegistry } from "isomorphic-claude-code/testing/fake-registry.ts";
+import type { RegistryFault } from "isomorphic-claude-code/testing/fake-registry.ts";
+import { TEXT_REPLY, type MockMessages } from "isomorphic-claude-code/testing/mock-server.ts";
 import { enableLatest, sendAndFinish, type Outcome } from "./driver.ts";
 
 /** A failure the fake registry is made to produce, and the stage the page must name for it. */
