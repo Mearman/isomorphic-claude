@@ -59,6 +59,18 @@ export default defineConfig([
     rules: { "turbo/no-undeclared-env-vars": "off" },
   },
   {
+    // Latest mode runs in the browser: Node's built-in modules and globals do not exist there, so nothing but the tests may reach for them.
+    files: ["src/latest/**/*.ts"],
+    ignores: ["**/*.unit.test.ts"],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["node:*"], message: "src/latest runs in the browser." }] },
+      ],
+    },
+  },
+  {
     // The page loads in a browser: Node's globals do not exist there, and a component written against one would build and then fail on the page.
     files: ["src/page/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
