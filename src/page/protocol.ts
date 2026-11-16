@@ -44,7 +44,7 @@ const toolUseBlockSchema = z.looseObject({
   type: z.literal("tool_use"),
   id: z.string(),
   name: z.string(),
-  input: z.unknown(),
+  input: z.unknown().optional(),
 });
 
 /** A block of an assistant message that the page shows: text or a tool call. Other blocks, such as thinking, are not shown. */
@@ -57,7 +57,7 @@ export const assistantBlockSchema = z.discriminatedUnion("type", [
 export const toolResultSchema = z.looseObject({
   type: z.literal("tool_result"),
   tool_use_id: z.string(),
-  content: z.unknown(),
+  content: z.unknown().optional(),
   is_error: z.boolean().optional(),
 });
 
@@ -80,7 +80,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   z.looseObject({
     type: z.literal("result"),
     is_error: z.boolean().optional(),
-    result: z.unknown(),
+    result: z.unknown().optional(),
     subtype: z.string().optional(),
     duration_ms: z.number().optional(),
     num_turns: z.number().optional(),

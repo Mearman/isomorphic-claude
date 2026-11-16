@@ -4,7 +4,7 @@ import {
   type FrameMessage,
   type Output,
 } from "../page/protocol.ts";
-import { consoleLine, describeError, exitOf, keptFiles } from "./dump.ts";
+import { consoleLine, describeError, exitOf, keptFiles, keptText } from "./dump.ts";
 import { z } from "zod";
 
 declare global {
@@ -111,4 +111,15 @@ async function main(): Promise<void> {
   post({ type: "done", out, exit: window.__EXIT ?? null, files: workFiles(), errors });
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  // The process never started (the assets could not be read, the scenario was malformed): the page is told, with the files it sent unchanged, so the run does not hang.
+  post({
+    type: "done",
+    out: window.__OUT ?? { stdout: "", stderr: "" },
+    exit: null,
+    files: keptText(window.__VFS ?? {}),
+    errors: [`runner: ${describeError(error, IMPORT_LIMIT)}`],
+  });
+}

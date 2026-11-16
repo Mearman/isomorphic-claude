@@ -6,7 +6,7 @@ import {
   validateOptions,
   type Options,
 } from "./scenario.ts";
-import { sessionIdOf } from "./transcript.ts";
+import { sessionIdOf } from "./output.ts";
 
 /** One message sent and what the CLI wrote in answer. */
 export interface Turn {
