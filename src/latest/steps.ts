@@ -4,7 +4,7 @@
 import { buildInBrowser } from "./browser-build.ts";
 import type { BrowserBuildOptions } from "./browser-build.ts";
 import { downloadExecutable } from "./download.ts";
-import type { LoadSteps } from "./orchestrator.ts";
+import type { Loaded, LoadSteps } from "./orchestrator.ts";
 import { fetchLatest } from "./registry.ts";
 import type { FetchLatestOptions } from "./registry.ts";
 import { smokeTest } from "./smoke.ts";
@@ -18,8 +18,8 @@ export interface LatestStepsOptions {
   readonly esbuild: BrowserBuildOptions["esbuild"];
   /** Where the shims, entry and polyfills are, as `buildInBrowser` takes them. */
   readonly layout: BrowserBuildOptions["layout"];
-  /** Boots a bundle in a throwaway frame, as `smokeTest` takes it. */
-  readonly run: SmokeRun;
+  /** Makes the `SmokeRun` that boots a candidate bundle in a throwaway frame: the run needs the candidate's text, which `smokeTest` itself does not carry. */
+  readonly run: (candidate: Loaded) => SmokeRun;
   /** The smoke test's time limit in milliseconds. */
   readonly smokeTimeoutMs?: number;
 }
@@ -44,7 +44,7 @@ export function createLatestSteps(options: LatestStepsOptions): LoadSteps {
       }),
     smoke: async (candidate) =>
       smokeTest({
-        run: options.run,
+        run: options.run(candidate),
         expectedVersion: candidate.version,
         ...(options.smokeTimeoutMs === undefined ? {} : { timeoutMs: options.smokeTimeoutMs }),
       }),

@@ -48,31 +48,21 @@ async function registryFor(
 /** Loads the latest Claude Code from a fake registry with the given fault, booting bundles for real in this process. */
 async function load(fault: RegistryFault, options: LoadCase = {}): Promise<LoadResult> {
   const registry = await registryFor(fault, options.registry);
-  let latestBundle = "";
   const steps = createLatestSteps({
     registry: { fetch, registry: registry.url },
     esbuild: build,
     layout: fixture.layout,
-    // The smoke test boots whatever bundle the build step produced: the orchestrator hands it over through the candidate.
-    run: async (args, context) => {
+    run: (candidate) => async (args, context) => {
       smokeRuns += 1;
 
-      return fixture.run(latestBundle)(args, context);
+      return fixture.run(candidate.bundle)(args, context);
     },
   });
-  const smoke = steps.smoke;
 
   return loadClaudeCode({
     latest: true,
     fallback: async () => Promise.resolve(BUILD_TIME),
-    steps: {
-      ...steps,
-      smoke: async (candidate) => {
-        latestBundle = candidate.bundle;
-
-        return smoke(candidate);
-      },
-    },
+    steps,
     ...(options.cache === undefined ? {} : { cache: options.cache }),
     ...(options.progress === undefined
       ? {}
