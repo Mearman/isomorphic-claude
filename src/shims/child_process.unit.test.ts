@@ -687,7 +687,7 @@ describe("execFile and exec", () => {
   /** Calls the given form and resolves with the callback's arguments. */
   async function called(
     start: (done: (...results: readonly unknown[]) => void) => unknown,
-  ): Promise<unknown[]> {
+  ): Promise<readonly unknown[]> {
     return new Promise((resolve) => {
       start((...results) => {
         resolve(results);

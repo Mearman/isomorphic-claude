@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import * as childProcess from "./child_process.ts";
+import * as fs from "./fs.ts";
+import { registry as netRegistry } from "./netstubs.ts";
+import type { NodeModuleName } from "./registry.ts";
+import "./registry.ts";
+
+/** Every module name the bundle may require at run time, as the table must serve them. A name added to `NodeModules` and not listed here fails the exhaustiveness check below. */
+const NAMES = {
+  fs: true,
+  "fs/promises": true,
+  path: true,
+  "path/posix": true,
+  events: true,
+  util: true,
+  stream: true,
+  buffer: true,
+  assert: true,
+  os: true,
+  tty: true,
+  crypto: true,
+  child_process: true,
+  perf_hooks: true,
+  timers: true,
+  worker_threads: true,
+  async_hooks: true,
+  vm: true,
+  module: true,
+  readline: true,
+  "stream/promises": true,
+  "timers/promises": true,
+  "stream/web": true,
+  "stream/consumers": true,
+  "util/types": true,
+  url: true,
+} satisfies Record<NodeModuleName, true>;
+
+describe("the registry of built-in modules", () => {
+  it("resolves every name the bundle may require", () => {
+    const modules = new Map(Object.entries(globalThis.__NODE_MODULES ?? {}));
+    for (const name of Object.keys(NAMES)) {
+      expect(modules.get(name), name).toBeDefined();
+      expect(modules.get(name), name).not.toBeNull();
+    }
+    expect([...modules.keys()].sort()).toEqual(Object.keys(NAMES).sort());
+  });
+
+  it("serves the functions of the shims under the names of the built-ins", () => {
+    const modules = globalThis.__NODE_MODULES;
+    expect(modules?.fs.readFileSync).toBe(fs.readFileSync);
+    expect(modules?.fs.promises).toBe(fs.promises);
+    expect(modules?.["fs/promises"]).toBe(fs.promises);
+    expect(modules?.child_process.spawn).toBe(childProcess.spawn);
+    expect(modules?.path).toBe(modules?.["path/posix"]);
+    expect(modules?.path.join("/a", "b")).toBe("/a/b");
+    expect(modules?.crypto.createHash("sha1").update("a").digest("hex")).toHaveLength(40);
+    expect(modules?.events).toBeTypeOf("function");
+  });
+
+  it("gives each module the members of its default export as well as its namespace", () => {
+    const modules = globalThis.__NODE_MODULES;
+    expect(Object.keys(modules?.fs ?? {})).toEqual(
+      expect.arrayContaining(["readFileSync", "promises", "default"]),
+    );
+    expect(modules?.os.homedir).toBeTypeOf("function");
+    expect(modules?.url.fileURLToPath).toBeTypeOf("function");
+    expect(modules?.stream.Readable).toBeTypeOf("function");
+    expect(modules?.fs).not.toBe(fs);
+  });
+
+  it("serves the network stubs by name through __NODE_STUB", () => {
+    const stub = globalThis.__NODE_STUB;
+    for (const [name, served] of Object.entries(netRegistry)) {
+      expect(stub?.(name), name).toBe(served);
+    }
+  });
+
+  it("answers any other name with a module whose functions throw, naming the member", () => {
+    const missing = globalThis.__NODE_STUB?.("cluster");
+    expect(missing).toBeDefined();
+    expect(Reflect.get(missing ?? {}, "__esModule")).toBe(false);
+    expect(Reflect.get(missing ?? {}, "then")).toBeUndefined();
+    const member: unknown = Reflect.get(missing ?? {}, "fork");
+    if (typeof member !== "function")
+      throw new Error("a member of a throwing module is a function");
+    expect(() => {
+      Reflect.apply(member, undefined, []);
+    }).toThrow("cluster.fork is not available in the browser shim");
+  });
+});
