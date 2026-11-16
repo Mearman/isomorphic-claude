@@ -17,13 +17,17 @@ CI never fetches, extracts or holds Claude Code.
 The shim is applied once, when the bundle is built, and runs in the browser:
 
 1. `pnpm run build:bundle` finds an installed Claude Code (`CLAUDE_BINARY`, then `claude` on the path, then the usual install directories), reads the module graph out of its Bun standalone executable (Mach-O and ELF), and bundles it with esbuild into `dist/cli.browser.mjs` and `dist/assets.json`.
-2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
+2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `packages/isomorphic-claude-code/src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
 3. In the page, a runner frame sets `process` (arguments, environment, working directory) and a seed file tree, loads the bundle, and the CLI runs on the browser's own JavaScript engine. File access goes to an in-memory tree, programs run as small JavaScript implementations (a mini shell, a ripgrep subset, the coreutils), and model calls go out through `fetch` to the page's own origin.
 4. The server (`src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, and relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535.
 
 ### Latest mode
 
 The page can instead build the newest published Claude Code in the browser: it reads the registry's `latest`, downloads the platform package, streams the tarball, extracts the module graph, bundles it with esbuild-wasm, smoke tests it and uses it only if the smoke test passes. Any failure at any stage falls back to the bundle built at build time, and the page says which one is running and why. The download is large (the platform packages are on the order of 160 MB compressed), so latest mode is opt-in.
+
+## Layout
+
+The repository is a pnpm workspace of two parts. `packages/isomorphic-claude-code` is the library: the shims, the Bun shim, the entry, the bundle build, latest mode and the process host (the runner frame, the frame protocol, the scenario and the smoke frame), with the test helpers they share. It is private, like the repository, and imports nothing from the app; a lint rule fails the build if it does. The app at the root is the chat page (`src/page`), the server (`src/server`), the CLI scripts (`src/cli`), the browser harness and the end-to-end drivers (`e2e`), and it imports the library by package name (`isomorphic-claude-code/<directory>/<file>.ts`).
 
 ## UI stack
 
