@@ -1,4 +1,5 @@
 import type { Loaded } from "../../latest/orchestrator.ts";
+import { printedVersion } from "../../latest/smoke.ts";
 import type { SmokeRun } from "../../latest/smoke.ts";
 import { frameMessageSchema } from "../protocol.ts";
 import { buildSmokeScenario } from "../scenario.ts";
@@ -7,7 +8,7 @@ import { buildSmokeScenario } from "../scenario.ts";
 const RUNNER_URL = "/runner.html";
 
 /**
- * The smoke run of a candidate bundle: boots it in a throwaway runner frame with the given arguments and resolves with the exit code and standard output of the process it ran.
+ * The smoke run of a candidate bundle: boots it in a throwaway runner frame with the given arguments and resolves with the exit code and standard output of the process it ran, or with exit 0 as soon as the process has printed a version.
  * The frame is added to the page's body and removed, and the bundle's blob URL revoked, when the process ends, the signal aborts or the run fails.
  * @param candidate - The bundle and assets to boot.
  * @returns The `SmokeRun` for `smokeTest`. It rejects when the process did not exit (the bundle threw while loading or the frame's time limit passed), naming the first error the frame reported.
@@ -36,7 +37,17 @@ export function createSmokeRun(candidate: Loaded): SmokeRun {
       const onMessage = (event: MessageEvent<unknown>): void => {
         if (event.source !== frame.contentWindow) return;
         const message = frameMessageSchema.safeParse(event.data);
-        if (!message.success || message.data.type !== "done") return;
+        if (!message.success) return;
+        if (message.data.type === "progress") {
+          // The real CLI prints its version and returns from `main` without calling `process.exit`, and a browser has no empty event loop to end the process, so the version on standard output is the end of the run: a process that has printed it and not failed has exited cleanly.
+          const { stdout } = message.data.out;
+          if (printedVersion(stdout) !== undefined)
+            finish(() => {
+              resolve({ exit: 0, stdout });
+            });
+
+          return;
+        }
         const { exit, out, errors } = message.data;
         finish(() => {
           if (exit === null) {

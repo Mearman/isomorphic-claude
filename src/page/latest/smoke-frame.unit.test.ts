@@ -55,7 +55,24 @@ describe("createSmokeRun", () => {
     expect(revoked).toEqual(["blob:test/candidate"]);
   });
 
-  it("ignores messages that are not from its frame, and progress", async () => {
+  it("resolves as a clean exit once the process has printed a version without exiting", async () => {
+    const pending = createSmokeRun(candidate)(["--version"], {
+      signal: new AbortController().signal,
+    });
+    const frame = frameOf();
+    fromFrame(frame, { type: "progress", out: { stdout: "", stderr: "" }, files: {} });
+    fromFrame(frame, {
+      type: "progress",
+      out: { stdout: "2.1.325 (Claude Code)\n", stderr: "" },
+      files: {},
+    });
+
+    await expect(pending).resolves.toEqual({ exit: 0, stdout: "2.1.325 (Claude Code)\n" });
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(revoked).toEqual(["blob:test/candidate"]);
+  });
+
+  it("ignores messages that are not from its frame, and progress that printed no version", async () => {
     const pending = createSmokeRun(candidate)(["--version"], {
       signal: new AbortController().signal,
     });
