@@ -11,15 +11,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  determine-runner:
-    uses: ./.github/workflows/determine-runner.yml
-
   commitlint:
     name: Commitlint
     # The local commit-msg hook can be bypassed (a merge through the web UI, a tool that runs no hooks), so this checks every commit of a pull request against the same rules. Commits on main already passed it on their pull request.
     if: github.event_name == 'pull_request'
-    needs: determine-runner
-    runs-on: ${{ fromJson(needs.determine-runner.outputs.selected-runner) }}
+    runs-on: exadev-runners
     timeout-minutes: 10
     permissions:
       contents: read
@@ -41,8 +37,7 @@ jobs:
     env:
       ACTIONLINT_VERSION: "1.7.12"
       ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-    needs: determine-runner
-    runs-on: ${{ fromJson(needs.determine-runner.outputs.selected-runner) }}
+    runs-on: exadev-runners
     timeout-minutes: 5
     permissions:
       contents: read
@@ -58,12 +53,11 @@ jobs:
   # No job here fetches, extracts or holds Claude Code: the bundle is built from an installed copy on a machine that has one, never in CI.
   verify:
     name: Verify (${{ matrix.check }})
-    needs: determine-runner
     strategy:
       fail-fast: false
       matrix:
         check: [typecheck, lint, format:check, test]
-    runs-on: ${{ fromJson(needs.determine-runner.outputs.selected-runner) }}
+    runs-on: exadev-runners
     timeout-minutes: 15
     permissions:
       contents: read
@@ -81,8 +75,8 @@ jobs:
   required-checks:
     name: Required Checks
     if: always()
-    needs: [determine-runner, commitlint, actionlint, verify]
-    runs-on: ${{ fromJson(needs.determine-runner.outputs.selected-runner) }}
+    needs: [commitlint, actionlint, verify]
+    runs-on: exadev-runners
     timeout-minutes: 5
     steps:
       - name: All required jobs passed
