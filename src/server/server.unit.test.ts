@@ -35,6 +35,7 @@ beforeAll(async () => {
   await writeFile(path.join(pageDir, "private.txt"), "not served");
   await writeFile(path.join(bundleDir, "cli.browser.mjs"), "export default 1;");
   await writeFile(path.join(bundleDir, "assets.json"), "{}");
+  await writeFile(path.join(bundleDir, "version.json"), '{"version":"1.2.3"}');
   await writeFile(path.join(workspace, "outside.txt"), "outside");
   await writeFile(path.join(workspace, "page-secret.txt"), "sibling with the same prefix");
   await symlink(path.join(workspace, "outside.txt"), path.join(pageDir, "assets", "link.txt"));
@@ -65,6 +66,7 @@ describe("static files", () => {
     ["/assets/blob.bin", "application/octet-stream", "bin"],
     ["/cli.browser.mjs", "text/javascript; charset=utf-8", "export default 1;"],
     ["/assets.json", "application/json; charset=utf-8", "{}"],
+    ["/version.json", "application/json; charset=utf-8", '{"version":"1.2.3"}'],
   ];
 
   it.each(cases)(
