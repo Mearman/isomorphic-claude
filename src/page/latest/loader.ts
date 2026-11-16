@@ -37,19 +37,18 @@ async function readServed(path: string): Promise<Response> {
   return response;
 }
 
-/** The build-time bundle, its assets and its version, from the files the server serves. */
+/** The build-time bundle's version and assets, read from the files the server serves. The bundle's text is left empty: a message that runs on the build-time bundle has its frame import it from the server, so reading tens of megabytes into the page to hand them nowhere would only delay the run. */
 async function loadBuildTime(): Promise<Loaded> {
-  const [version, bundle, assets] = await Promise.all([
+  const [version, assets] = await Promise.all([
     readServed("/version.json").then(async (response) =>
       versionSchema.parse(await response.json()),
     ),
-    readServed("/cli.browser.mjs").then(async (response) => response.text()),
     readServed("/assets.json").then(async (response) =>
       z.record(z.string(), z.string()).parse(await response.json()),
     ),
   ]);
 
-  return { version: version.version, bundle, assets };
+  return { version: version.version, bundle: "", assets };
 }
 
 /** The cache in the origin's private file system, or one in memory when the browser has none or refuses it. */

@@ -109,6 +109,11 @@ export function sourceOf(result: LoadResult): {
   };
 }
 
+/** The first line of a message: a failure's message may carry the stack of the frame it came from, which does not belong in one line of the chrome. */
+function firstLine(message: string): string {
+  return message.split("\n", 1)[0] ?? message;
+}
+
 /**
  * The persistent line of the page chrome.
  * @param source - The bundle messages run on.
@@ -121,7 +126,7 @@ export function describeSource(source: Source): string {
     case "latest":
       return `running latest ${source.version}${source.fromCache ? " (from cache)" : ""}`;
     case "fallback":
-      return `fell back to build-time ${source.version}: ${source.stage}: ${source.message}`;
+      return `fell back to build-time ${source.version}: ${source.stage}: ${firstLine(source.message)}`;
     default:
       return source satisfies never;
   }

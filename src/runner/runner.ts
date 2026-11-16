@@ -88,16 +88,19 @@ async function main(): Promise<void> {
   const ticker = setInterval(() => {
     post({ type: "progress", out, files: workFiles() });
   }, PROGRESS_INTERVAL_MS);
+  let loaded = true;
   try {
     await import(/* @vite-ignore */ scenario.bundleUrl ?? CLI_BUNDLE);
   } catch (error) {
-    if (!onExit(error)) errors.push(`import: ${describeError(error, IMPORT_LIMIT)}`);
+    // A module that throws while it evaluates never started: nothing is left to run, so there is no time limit to wait out.
+    loaded = onExit(error);
+    if (!loaded) errors.push(`import: ${describeError(error, IMPORT_LIMIT)}`);
   }
   const limit = scenario.timeoutMs > 0 ? scenario.timeoutMs : FALLBACK_TIMEOUT_MS;
   const started = performance.now();
   await new Promise<void>((resolve) => {
     const poll = setInterval(() => {
-      if (window.__EXIT !== undefined || performance.now() - started >= limit) {
+      if (!loaded || window.__EXIT !== undefined || performance.now() - started >= limit) {
         clearInterval(poll);
         resolve();
       }
