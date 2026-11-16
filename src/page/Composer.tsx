@@ -1,0 +1,58 @@
+import { useEffect, useRef, type ReactElement } from "react";
+import { Button } from "./controls/Button.tsx";
+import { TextAreaField } from "./controls/Field.tsx";
+import * as styles from "./composer.css.ts";
+
+/** The properties of a {@link Composer}. */
+export interface ComposerProps {
+  readonly draft: string;
+  /** Whether a process is running, which disables sending and starting a new chat. */
+  readonly running: boolean;
+  readonly onDraft: (value: string) => void;
+  readonly onSend: () => void;
+  readonly onReset: () => void;
+  /** Shown beside Send while a process runs: the control that stops it. */
+  readonly children?: ReactElement | null;
+}
+
+/** The prompt box with Send and New chat. Enter sends and Shift+Enter adds a line. */
+export function Composer({
+  draft,
+  running,
+  onDraft,
+  onSend,
+  onReset,
+  children,
+}: ComposerProps): ReactElement {
+  const prompt = useRef<HTMLTextAreaElement>(null);
+  const wasRunning = useRef(running);
+  useEffect(() => {
+    if (wasRunning.current && !running) prompt.current?.focus();
+    wasRunning.current = running;
+  }, [running]);
+
+  return (
+    <div className={styles.box}>
+      <TextAreaField
+        inputId="prompt"
+        inputRef={prompt}
+        aria-label="Prompt"
+        placeholder="Ask Claude Code to read, search or change the files. Enter sends, Shift+Enter adds a line."
+        value={draft}
+        onChange={onDraft}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          if (!running) onSend();
+        }}
+      />
+      <Button id="run" variant="primary" isDisabled={running} onPress={onSend}>
+        Send
+      </Button>
+      {children}
+      <Button id="reset" isDisabled={running} onPress={onReset}>
+        New chat
+      </Button>
+    </div>
+  );
+}

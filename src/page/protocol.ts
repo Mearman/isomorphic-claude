@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+/** The files of the CLI's virtual file system that the page keeps between messages: path to text content. */
+export const filesSchema = z.record(z.string(), z.string());
+
+/** Files of the virtual file system, path to text. */
+export type Files = z.infer<typeof filesSchema>;
+
+/** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the time it may take. */
+export const scenarioSchema = z.object({
+  args: z.array(z.string()),
+  env: z.record(z.string(), z.string()),
+  files: filesSchema,
+  cwd: z.string(),
+  timeoutMs: z.number(),
+});
+
+/** The scenario the page hands to a runner frame. */
+export type Scenario = z.infer<typeof scenarioSchema>;
+
+/** What the CLI has written so far to its standard output and standard error. */
+export const outputSchema = z.object({ stdout: z.string(), stderr: z.string() });
+
+/** The CLI's output so far. */
+export type Output = z.infer<typeof outputSchema>;
+
+/** The messages a runner frame posts to the page: progress while the process runs, then one final outcome. */
+export const frameMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("progress"), out: outputSchema, files: filesSchema }),
+  z.object({
+    type: z.literal("done"),
+    out: outputSchema,
+    exit: z.number().nullable(),
+    files: filesSchema,
+    errors: z.array(z.string()),
+  }),
+]);
+
+/** A message from a runner frame. */
+export type FrameMessage = z.infer<typeof frameMessageSchema>;
+
+const textBlockSchema = z.looseObject({ type: z.literal("text"), text: z.string() });
+const toolUseBlockSchema = z.looseObject({
+  type: z.literal("tool_use"),
+  id: z.string(),
+  name: z.string(),
+  input: z.unknown(),
+});
+
+/** A block of an assistant message that the page shows: text or a tool call. Other blocks, such as thinking, are not shown. */
+export const assistantBlockSchema = z.discriminatedUnion("type", [
+  textBlockSchema,
+  toolUseBlockSchema,
+]);
+
+/** A block of a user message that answers a tool call. */
+export const toolResultSchema = z.looseObject({
+  type: z.literal("tool_result"),
+  tool_use_id: z.string(),
+  content: z.unknown(),
+  is_error: z.boolean().optional(),
+});
+
+const contentSchema = z.union([z.string(), z.array(z.unknown())]);
+
+/** The lines of the CLI's stream-json output that the page reads. A line of any other type is ignored. */
+export const streamEventSchema = z.discriminatedUnion("type", [
+  z.looseObject({
+    type: z.literal("stream_event"),
+    event: z.looseObject({
+      type: z.string(),
+      delta: z.looseObject({ type: z.string(), text: z.string().optional() }).optional(),
+    }),
+  }),
+  z.looseObject({
+    type: z.literal("assistant"),
+    message: z.looseObject({ content: z.array(z.unknown()) }),
+  }),
+  z.looseObject({ type: z.literal("user"), message: z.looseObject({ content: contentSchema }) }),
+  z.looseObject({
+    type: z.literal("result"),
+    is_error: z.boolean().optional(),
+    result: z.unknown(),
+    subtype: z.string().optional(),
+    duration_ms: z.number().optional(),
+    num_turns: z.number().optional(),
+  }),
+]);
+
+/** One recognised line of stream-json output. */
+export type StreamEvent = z.infer<typeof streamEventSchema>;
+
+/** The session identifier any line of stream-json output may carry. */
+export const sessionLineSchema = z.looseObject({ session_id: z.string() });
+
+declare global {
+  interface Window {
+    /** Set by the page on itself before a runner frame loads: the frame reads it through `window.parent`. */
+    __SCENARIO?: Scenario;
+  }
+}
