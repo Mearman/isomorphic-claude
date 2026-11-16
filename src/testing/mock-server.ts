@@ -1,0 +1,434 @@
+import http from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { text } from "node:stream/consumers";
+import { z } from "zod";
+
+/** Which scripted conversation the mock plays: a single text reply, or a walk through tool calls. */
+export type MockScript = "text" | "tools";
+
+/** The options of `startMockMessages`; each has a default. */
+export interface MockOptions {
+  /** `"text"` answers every request with text; `"tools"` walks the scripted tool calls first. Defaults to `"text"`. */
+  script?: MockScript;
+  /** How long to hold back the first reply to a request that carries tools, in milliseconds. Defaults to none. */
+  delayFirstReplyMs?: number;
+  /** The loopback port to listen on; 0 picks a free one. Defaults to 0. */
+  port?: number;
+  /** The directory the scripted tool calls work in. Defaults to `/work`. */
+  workDir?: string;
+}
+
+/** What the mock records of each request it receives, for a test to assert on. */
+export interface RequestSummary {
+  method: string;
+  url: string;
+  toolCount: number;
+  messageCount: number;
+  /** The last few messages, as a compact line: role, then each block's type and a snippet. */
+  shape: string;
+  /** The content of the last message's first tool result, cut short, when it has one. */
+  result?: string;
+  /** Whether that tool result was an error. */
+  resultIsError?: boolean;
+}
+
+/** A running mock: its port, the requests it has seen so far and how to stop it. */
+export interface MockMessages {
+  port: number;
+  requests: readonly RequestSummary[];
+  close: () => Promise<void>;
+}
+
+/** The text a request that carries tools is answered with in the text script, and after the tool steps in the tools script. */
+export const TEXT_REPLY = "scripted-reply-ok";
+export const TOOLS_DONE_REPLY = "scripted-tools-done";
+
+/** The reply to a request that carries no tools, such as a title request. */
+const PLAIN_REPLY = "x";
+
+const LOOPBACK = "127.0.0.1";
+const OK = 200;
+const NO_CONTENT = 204;
+const INPUT_TOKENS = 10;
+const OUTPUT_TOKENS = 5;
+const SHAPE_MESSAGES = 4;
+const SHAPE_TEXT = 60;
+const SHAPE_RESULT = 120;
+const RESULT_LENGTH = 160;
+
+/** A content block of a request message, as far as the summary reads it. */
+const blockSchema = z.looseObject({
+  type: z.string(),
+  text: z.string().optional(),
+  content: z.unknown().optional(),
+  is_error: z.boolean().optional(),
+});
+
+/** The parts of a Messages request the mock reads. */
+const requestSchema = z.looseObject({
+  model: z.string().optional(),
+  stream: z.boolean().optional(),
+  tools: z.array(z.unknown()).optional(),
+  messages: z
+    .array(
+      z.looseObject({
+        role: z.string(),
+        content: z.union([z.string(), z.array(blockSchema)]),
+      }),
+    )
+    .optional(),
+});
+
+type MessagesRequest = z.output<typeof requestSchema>;
+type Block = z.output<typeof blockSchema>;
+
+/** A block of a scripted reply. */
+type ReplyBlock =
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: Record<string, string> };
+
+/** One scripted tool call. */
+interface Step {
+  tool: string;
+  input: Record<string, string>;
+}
+
+/** The tool calls of the tools script, in order: they turn a.txt from "alpha" to "omega", search for it, and write b.txt. */
+function stepsIn(workDir: string): readonly Step[] {
+  return [
+    { tool: "Read", input: { file_path: `${workDir}/a.txt` } },
+    {
+      tool: "Edit",
+      input: { file_path: `${workDir}/a.txt`, old_string: "alpha", new_string: "omega" },
+    },
+    { tool: "Grep", input: { pattern: "omega", path: workDir, output_mode: "content" } },
+    {
+      tool: "Bash",
+      input: { command: `echo shim-ok > ${workDir}/b.txt`, description: "write b.txt" },
+    },
+  ];
+}
+
+/** The request body as the mock understands it: an unparseable or unexpected body counts as an empty one. */
+function parseRequest(raw: string): MessagesRequest {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  const parsed = requestSchema.safeParse(json);
+
+  return parsed.success ? parsed.data : {};
+}
+
+/** The blocks of a message: a string is one text block. */
+function blocksOf(content: string | readonly Block[]): readonly Block[] {
+  return typeof content === "string" ? [{ type: "text", text: content }] : content;
+}
+
+/** How many tool results the conversation already holds, which says how far the script has got. */
+function toolResultCount(request: MessagesRequest): number {
+  return (request.messages ?? []).reduce(
+    (total, message) =>
+      total + blocksOf(message.content).filter((block) => block.type === "tool_result").length,
+    0,
+  );
+}
+
+/** A compact description of one block, for the request summary. */
+function describeBlock(block: Block): string {
+  if (block.type === "tool_result") {
+    const content = JSON.stringify(block.content).slice(0, SHAPE_RESULT);
+
+    return `tool_result(${content}${block.is_error === true ? " ERROR" : ""})`;
+  }
+  if (block.type === "text") {
+    return `text(${(block.text ?? "").slice(0, SHAPE_TEXT).replaceAll("\n", " ")})`;
+  }
+
+  return block.type;
+}
+
+/** The summary the mock records of a request. */
+function summarise(method: string, url: string, request: MessagesRequest): RequestSummary {
+  const messages = request.messages ?? [];
+  const shape = messages
+    .slice(-SHAPE_MESSAGES)
+    .map((message) => `${message.role}:${blocksOf(message.content).map(describeBlock).join("+")}`)
+    .join(" | ");
+  const last = messages.at(-1);
+  const result = last
+    ? blocksOf(last.content).find((block) => block.type === "tool_result")
+    : undefined;
+
+  return {
+    method,
+    url,
+    toolCount: request.tools?.length ?? 0,
+    messageCount: messages.length,
+    shape,
+    ...(result === undefined
+      ? {}
+      : {
+          result: JSON.stringify(result.content).slice(0, RESULT_LENGTH),
+          resultIsError: result.is_error === true,
+        }),
+  };
+}
+
+/** One server-sent event of a streamed reply. */
+type StreamEvent = readonly [name: string, data: object];
+
+/** The events of a streamed reply that holds `blocks`. */
+function streamEvents(
+  id: string,
+  model: string,
+  blocks: readonly ReplyBlock[],
+  stopReason: string,
+): readonly StreamEvent[] {
+  const events: StreamEvent[] = [
+    [
+      "message_start",
+      {
+        type: "message_start",
+        message: {
+          id,
+          type: "message",
+          role: "assistant",
+          model,
+          content: [],
+          stop_reason: null,
+          usage: { input_tokens: INPUT_TOKENS, output_tokens: 1 },
+        },
+      },
+    ],
+  ];
+  blocks.forEach((block, index) => {
+    if (block.type === "text") {
+      events.push(
+        [
+          "content_block_start",
+          {
+            type: "content_block_start",
+            index,
+            content_block: { type: "text", text: "" },
+          },
+        ],
+        [
+          "content_block_delta",
+          {
+            type: "content_block_delta",
+            index,
+            delta: { type: "text_delta", text: block.text },
+          },
+        ],
+      );
+    } else {
+      events.push(
+        [
+          "content_block_start",
+          {
+            type: "content_block_start",
+            index,
+            content_block: { type: "tool_use", id: block.id, name: block.name, input: {} },
+          },
+        ],
+        [
+          "content_block_delta",
+          {
+            type: "content_block_delta",
+            index,
+            delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) },
+          },
+        ],
+      );
+    }
+    events.push(["content_block_stop", { type: "content_block_stop", index }]);
+  });
+  events.push(
+    [
+      "message_delta",
+      {
+        type: "message_delta",
+        delta: { stop_reason: stopReason, stop_sequence: null },
+        usage: { output_tokens: OUTPUT_TOKENS },
+      },
+    ],
+    ["message_stop", { type: "message_stop" }],
+  );
+
+  return events;
+}
+
+/** Headers every reply carries, so a page on another origin can call the mock directly. */
+const CORS = { "access-control-allow-origin": "*" };
+
+/** A scripted reply: the message id, its blocks and why it stopped. */
+interface Reply {
+  id: string;
+  blocks: readonly ReplyBlock[];
+  stopReason: string;
+}
+
+/** Answers a Messages request with `blocks`, as server-sent events when the request asked to stream and as one JSON message otherwise. */
+function sendMessage(response: ServerResponse, request: MessagesRequest, reply: Reply): void {
+  const { id, blocks, stopReason } = reply;
+  const model = request.model ?? "mock";
+  if (request.stream === true) {
+    response.writeHead(OK, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      ...CORS,
+    });
+    for (const [name, data] of streamEvents(id, model, blocks, stopReason)) {
+      response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+    response.end();
+
+    return;
+  }
+  response.writeHead(OK, { "content-type": "application/json", ...CORS });
+  response.end(
+    JSON.stringify({
+      id,
+      type: "message",
+      role: "assistant",
+      model,
+      content: blocks,
+      stop_reason: stopReason,
+      stop_sequence: null,
+      usage: { input_tokens: INPUT_TOKENS, output_tokens: OUTPUT_TOKENS },
+    }),
+  );
+}
+
+/** Answers with JSON. */
+function sendJson(response: ServerResponse, body: object): void {
+  response.writeHead(OK, { "content-type": "application/json", ...CORS });
+  response.end(JSON.stringify(body));
+}
+
+/**
+ * Starts a deterministic stand-in for the Anthropic Messages API on loopback, with no model behind it.
+ * A request without tools is answered `x`. With tools, the `"text"` script answers `scripted-reply-ok`, and the `"tools"` script first walks a Read, Edit, Grep and Bash tool call over `<workDir>/a.txt` and `<workDir>/b.txt` (one per tool result the conversation already holds), then answers `scripted-tools-done`.
+ * Both the streamed (server-sent events) and the plain JSON form are spoken, `/v1/messages/count_tokens` is answered, and `delayFirstReplyMs` holds back only the first reply to a request that carries tools.
+ * `requests` grows with each request received; `close` stops the server and any pending delayed reply.
+ */
+export async function startMockMessages(
+  options: Readonly<MockOptions> = {},
+): Promise<MockMessages> {
+  const script = options.script ?? "text";
+  const steps = stepsIn(options.workDir ?? "/work");
+  const requests: RequestSummary[] = [];
+  const timers = new Set<NodeJS.Timeout>();
+  let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
+  let messageCount = 0;
+
+  /** Chooses the reply for a Messages request. */
+  const answer = (response: ServerResponse, request: MessagesRequest): void => {
+    messageCount += 1;
+    const id = `msg_mock${String(messageCount)}`;
+    const hasTools = (request.tools?.length ?? 0) > 0;
+    if (!hasTools) {
+      sendMessage(response, request, {
+        id,
+        blocks: [{ type: "text", text: PLAIN_REPLY }],
+        stopReason: "end_turn",
+      });
+
+      return;
+    }
+    const done = toolResultCount(request);
+    const step = script === "tools" ? steps[done] : undefined;
+    if (step !== undefined) {
+      sendMessage(response, request, {
+        id,
+        blocks: [
+          { type: "tool_use", id: `toolu_mock${String(done)}`, name: step.tool, input: step.input },
+        ],
+        stopReason: "tool_use",
+      });
+
+      return;
+    }
+    const reply = script === "tools" ? TOOLS_DONE_REPLY : TEXT_REPLY;
+    sendMessage(response, request, {
+      id,
+      blocks: [{ type: "text", text: reply }],
+      stopReason: "end_turn",
+    });
+  };
+
+  const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const method = request.method ?? "GET";
+    const url = request.url ?? "/";
+    if (method === "OPTIONS") {
+      response.writeHead(NO_CONTENT, {
+        ...CORS,
+        "access-control-allow-headers": "*",
+        "access-control-allow-methods": "*",
+        "access-control-allow-private-network": "true",
+      });
+      response.end();
+
+      return;
+    }
+    const body = parseRequest(await text(request));
+    requests.push(summarise(method, url, body));
+    if (url.startsWith("/v1/messages/count_tokens")) {
+      sendJson(response, { input_tokens: INPUT_TOKENS });
+
+      return;
+    }
+    if (!url.startsWith("/v1/messages")) {
+      sendJson(response, {});
+
+      return;
+    }
+    if (delayPending && (body.tools?.length ?? 0) > 0) {
+      delayPending = false;
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        answer(response, body);
+      }, options.delayFirstReplyMs);
+      timers.add(timer);
+
+      return;
+    }
+    answer(response, body);
+  };
+
+  const server = http.createServer((request, response) => {
+    handle(request, response).catch(() => {
+      response.destroy();
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 0, LOOPBACK, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("the mock server has no TCP address");
+  }
+
+  return {
+    port: address.port,
+    requests,
+    close: async () => {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+    },
+  };
+}
