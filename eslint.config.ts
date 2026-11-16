@@ -25,6 +25,11 @@ export default defineConfig([
   },
   ...exadev,
   {
+    // A test's literals are its data: naming each would hide the case being checked.
+    files: ["**/*.unit.test.{ts,tsx}", "e2e/**/*.ts"],
+    rules: { "@typescript-eslint/no-magic-numbers": "off" },
+  },
+  {
     // The page loads in a browser: Node's globals do not exist there, and a component written against one would build and then fail on the page.
     files: ["src/page/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
