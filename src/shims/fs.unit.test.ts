@@ -85,6 +85,42 @@ function outcome(call: () => unknown): unknown {
   }
 }
 
+/** A directory entry as Node and the shim both return it. */
+interface Entry {
+  name: string;
+  isDirectory: () => boolean;
+  isFile: () => boolean;
+}
+
+function isEntry(value: unknown): value is Entry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "isDirectory" in value &&
+    typeof value.isDirectory === "function" &&
+    "isFile" in value &&
+    typeof value.isFile === "function"
+  );
+}
+
+/** Node's `fs` as an `Api`: its overloaded readers are narrowed to the one form the scenarios use. */
+const nodeApi: Api = {
+  ...nodeFs,
+  readFileSync: (target, options) =>
+    options === undefined ? nodeFs.readFileSync(target) : nodeFs.readFileSync(target, options),
+  readdirSync: (target, options) =>
+    options === undefined ? nodeFs.readdirSync(target) : nodeFs.readdirSync(target, options),
+  promises: {
+    ...nodeFs.promises,
+    readFile: async (target, options) =>
+      options === undefined
+        ? nodeFs.promises.readFile(target)
+        : nodeFs.promises.readFile(target, options),
+  },
+};
+
 const cases: Case[] = [
   {
     name: "write, append, read and stat",
@@ -118,13 +154,7 @@ const cases: Case[] = [
       const typed = api
         .readdirSync(dir, { withFileTypes: true })
         .map((entry) =>
-          entry instanceof Object && "name" in entry && "isDirectory" in entry && "isFile" in entry
-            ? [
-                entry.name,
-                Reflect.apply(Reflect.get(entry, "isDirectory"), entry, []),
-                Reflect.apply(Reflect.get(entry, "isFile"), entry, []),
-              ]
-            : "not an entry",
+          isEntry(entry) ? [entry.name, entry.isDirectory(), entry.isFile()] : "not an entry",
         );
       api.unlinkSync(join(dir, "f"));
       api.rmdirSync(join(dir, "x", "y"));
@@ -237,7 +267,7 @@ afterAll(() => {
 describe("fs against node:fs", () => {
   for (const { name, run } of cases) {
     it(`gives the same result for: ${name}`, () => {
-      expect(run(fs, shimBase(), nodePath.join)).toEqual(run(nodeFs, realBase(), nodePath.join));
+      expect(run(fs, shimBase(), nodePath.join)).toEqual(run(nodeApi, realBase(), nodePath.join));
     });
   }
 
@@ -256,7 +286,7 @@ describe("fs against node:fs", () => {
 
       return [text, stats.size, code, String(await api.promises.readdir(base))];
     };
-    expect(await scenario(fs, shimBase())).toEqual(await scenario(nodeFs, realBase()));
+    expect(await scenario(fs, shimBase())).toEqual(await scenario(nodeApi, realBase()));
   });
 
   it("gives the same result through the callback forms", async () => {
@@ -271,7 +301,7 @@ describe("fs against node:fs", () => {
           });
         });
       });
-    expect(await scenario(fs, shimBase())).toEqual(await scenario(nodeFs, realBase()));
+    expect(await scenario(fs, shimBase())).toEqual(await scenario(nodeApi, realBase()));
   });
 
   it("writes through createWriteStream and reads back through createReadStream", async () => {
@@ -295,7 +325,7 @@ describe("fs against node:fs", () => {
         });
       });
     };
-    expect(await scenario(fs, shimBase())).toBe(await scenario(nodeFs, realBase()));
+    expect(await scenario(fs, shimBase())).toBe(await scenario(nodeApi, realBase()));
   });
 });
 
