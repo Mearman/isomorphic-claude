@@ -1,0 +1,9 @@
+# A single package. The settings below are the ones the fleet applies to every install: pnpm resolves each dependency to the newest release at least seven days old, except the organisation's own packages, and runs no dependency's lifecycle script unless it is listed here.
+packages: []
+
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - "@exadev/*"
+
+allowBuilds:
+  esbuild: true

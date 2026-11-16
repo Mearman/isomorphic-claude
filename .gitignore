@@ -1,0 +1,11 @@
+node_modules/
+# What the build writes from an installed Claude Code: never committed, never shared.
+dist/
+extract/
+.cache/
+*.tsbuildinfo
+.eslintcache
+coverage/
+test-results/
+.env
+.env.*
