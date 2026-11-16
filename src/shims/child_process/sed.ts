@@ -55,7 +55,11 @@ function delimited(text: string, start: number, delimiter: string): [string, num
   return [out, index + 1];
 }
 
-function parseAddress(text: string, start: number, extended: boolean): [Address | undefined, number] {
+function parseAddress(
+  text: string,
+  start: number,
+  extended: boolean,
+): [Address | undefined, number] {
   const first = text[start] ?? "";
   if (first === "$") return [{ kind: "last" }, start + 1];
   if (/\d/.test(first)) {
@@ -93,7 +97,8 @@ function parseScript(script: string, extended: boolean): Command[] {
     const [from, afterFrom] = parseAddress(script, index, extended);
     let to: Address | undefined;
     index = afterFrom;
-    if (from !== undefined && script[index] === ",") [to, index] = parseAddress(script, index + 1, extended);
+    if (from !== undefined && script[index] === ",")
+      [to, index] = parseAddress(script, index + 1, extended);
     while (script[index] === " ") index++;
     const name = script[index] ?? "";
     index++;

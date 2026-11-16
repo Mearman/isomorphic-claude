@@ -471,7 +471,8 @@ function wcLine(text: string, flags: ReadonlySet<string>, label: string | undefi
 const wc: Program = (context) => {
   const flags = new Set<string>();
   for (const argument of context.args) {
-    if (/^-[lwmc]+$/.test(argument)) for (const flag of argument.slice(1).split("")) flags.add(flag);
+    if (/^-[lwmc]+$/.test(argument))
+      for (const flag of argument.slice(1).split("")) flags.add(flag);
   }
   const files = operands(context.args);
   if (files.length === 0) {
@@ -500,7 +501,9 @@ const readlink: Program = (context) => {
   const [target] = operands(context.args);
   if (target === undefined) return SHELL_ERROR_STATUS;
   try {
-    context.out(`${context.args.includes("-f") ? context.abs(target) : fs.readlinkSync(context.abs(target))}\n`);
+    context.out(
+      `${context.args.includes("-f") ? context.abs(target) : fs.readlinkSync(context.abs(target))}\n`,
+    );
 
     return 0;
   } catch {
