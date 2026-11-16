@@ -1,5 +1,5 @@
 import { globalStyle, style, styleVariants } from "@vanilla-extract/css";
-import { vars } from "./tokens.css.ts";
+import { vars } from "../tokens.css.ts";
 
 export const output = style({ minHeight: "160px", overflow: "auto", padding: "4px 2px 12px" });
 export const turn = style({ marginBottom: "18px" });

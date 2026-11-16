@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
-import "./layout.css.ts";
+import "./shell/layout.css.ts";
 import "./tokens.css.ts";
 
 const root = document.getElementById("root");

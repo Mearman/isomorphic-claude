@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactElement } from "react";
-import { Button } from "./controls/Button.tsx";
-import { TextAreaField } from "./controls/Field.tsx";
+import { Button } from "../controls/Button.tsx";
+import { TextAreaField } from "../controls/Field.tsx";
 import * as styles from "./composer.css.ts";
 
 /** The properties of a {@link Composer}. */

@@ -1,5 +1,5 @@
 import { style } from "@vanilla-extract/css";
-import { vars } from "./tokens.css.ts";
+import { vars } from "../tokens.css.ts";
 
 export const file = style({
   background: vars.color.panel,
