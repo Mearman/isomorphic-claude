@@ -1,0 +1,305 @@
+/**
+ * The subset of Bun's global that Claude Code calls, as plain TypeScript over Node's built-in modules (which the browser bundle resolves to the shims) and small npm packages. Installing it defines `globalThis.Bun`; any member that is not implemented is a function that throws an error naming it, so a call to a missing member fails loudly.
+ */
+import { Buffer } from "buffer";
+import { spawn as nodeSpawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import type { Readable } from "node:stream";
+import { isDeepStrictEqual } from "node:util";
+import semver from "semver";
+import sliceAnsi from "slice-ansi";
+import stringWidth from "string-width";
+import stripAnsi from "strip-ansi";
+import wrapAnsi from "wrap-ansi";
+import YAML from "yaml";
+
+/** The version of Bun the shim claims to be. */
+export const BUN_VERSION = "1.4.4";
+
+const DEFAULT_YAML_INDENT = 2;
+
+/** Options of `Bun.which`. */
+export interface WhichOptions {
+  /** The search path; defaults to the process's `PATH`. */
+  readonly PATH?: string;
+}
+
+/** How one of a spawned process's standard streams is connected. */
+export type StdioMode = "inherit" | "pipe" | undefined;
+
+/** Options of `Bun.spawn`. */
+export interface SpawnOptions {
+  readonly cmd?: readonly string[];
+  readonly cwd?: string;
+  readonly env?: Record<string, string | undefined>;
+  readonly stdin?: StdioMode;
+  readonly stdout?: StdioMode;
+  readonly stderr?: StdioMode;
+}
+
+/** A process started by `Bun.spawn`. */
+export interface Subprocess {
+  readonly pid: number | undefined;
+  /** Resolves with the exit code once the process has closed. */
+  readonly exited: Promise<number>;
+  /** The exit code, or null while the process runs. */
+  readonly exitCode: number | null;
+  kill: (signal?: NodeJS.Signals | number) => boolean;
+  readonly stdout: ReadableStream<Uint8Array> | null;
+  readonly stderr: ReadableStream<Uint8Array> | null;
+  readonly stdin: { write: (data: string | Uint8Array) => boolean; end: () => void } | null;
+}
+
+/** The result of `Bun.file`. */
+export interface BunFile {
+  readonly name: string;
+  text: () => Promise<string>;
+  arrayBuffer: () => Promise<ArrayBuffer>;
+  exists: () => Promise<boolean>;
+}
+
+/** The implemented members of the global. */
+export interface BunApi {
+  readonly version: string;
+  stringWidth: (text: string, options?: Parameters<typeof stringWidth>[1]) => number;
+  stripANSI: (text: string) => string;
+  sliceAnsi: (text: string, start: number | undefined, end?: number) => string;
+  wrapAnsi: (text: string, columns: number, options?: Parameters<typeof wrapAnsi>[2]) => string;
+  readonly semver: {
+    satisfies: (version: string, range: string) => boolean;
+    order: (a: string, b: string) => number;
+  };
+  hash: (data: string | Uint8Array, seed?: number) => bigint;
+  which: (command: string, options?: WhichOptions) => string | null;
+  deepEquals: (a: unknown, b: unknown) => boolean;
+  sleepSync: (milliseconds: number) => void;
+  gc: () => void;
+  spawn: (command: readonly string[] | SpawnOptions, options?: SpawnOptions) => Subprocess;
+  file: (filePath: string) => BunFile;
+  readonly unsafe: Record<string, never>;
+  readonly YAML: {
+    parse: (text: string) => unknown;
+    stringify: (value: unknown, replacer: unknown, indent?: number) => string;
+  };
+  readonly stdin: { stream: () => ReadableStream<Uint8Array>; text: () => Promise<string> };
+  readonly isStandaloneExecutable: boolean;
+  readonly main: string | undefined;
+}
+
+/** Looks `command` up in the directories of `options.PATH` (default: the process's), returning the first executable regular file. */
+function which(command: string, options: WhichOptions = {}): string | null {
+  const directories = (options.PATH ?? process.env["PATH"] ?? "").split(path.delimiter);
+  for (const directory of directories) {
+    const candidate = path.join(directory, command);
+    try {
+      accessSync(candidate, constants.X_OK);
+      if (statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // Not here: try the next directory, as a shell does.
+    }
+  }
+
+  return null;
+}
+
+/** Bun.hash is a 64-bit non-cryptographic hash; callers use it for cache keys, so any stable 64-bit value will do. */
+function hash(data: string | Uint8Array, seed = 0): bigint {
+  const digest = createHash("sha1")
+    .update(String(seed))
+    .update(typeof data === "string" ? data : Buffer.from(data))
+    .digest();
+
+  return Buffer.from(digest).readBigUInt64LE(0);
+}
+
+/** A web stream over a Node readable, or null when the process did not pipe it. */
+function toWebStream(readable: Readable | null): ReadableStream<Uint8Array> | null {
+  if (readable === null) {
+    return null;
+  }
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      readable.on("data", (chunk: Uint8Array) => {
+        controller.enqueue(new Uint8Array(chunk));
+      });
+      readable.on("end", () => {
+        controller.close();
+      });
+    },
+  });
+}
+
+/** How a Bun stdio mode maps to Node's. */
+function stdio(mode: StdioMode): "inherit" | "pipe" {
+  return mode === "inherit" ? "inherit" : "pipe";
+}
+
+/** Whether a `Bun.spawn` first argument is the argument vector rather than an options object. */
+function isArgv(command: readonly string[] | SpawnOptions): command is readonly string[] {
+  return Array.isArray(command);
+}
+
+/** Starts a process the way `Bun.spawn` does: `spawn([cmd, ...args], options)` or `spawn({ cmd, ...options })`. */
+function spawn(command: readonly string[] | SpawnOptions, options: SpawnOptions = {}): Subprocess {
+  const merged = isArgv(command) ? options : { ...command, ...options };
+  const argv = isArgv(command) ? command : command.cmd;
+  const [program, ...args] = argv ?? [];
+  if (program === undefined) {
+    throw new TypeError("Bun.spawn needs a command");
+  }
+  const child = nodeSpawn(program, args, {
+    cwd: merged.cwd,
+    env: merged.env,
+    stdio: [stdio(merged.stdin), stdio(merged.stdout), stdio(merged.stderr)],
+  });
+  const exited = new Promise<number>((resolve) => {
+    child.on("close", (code: number | null) => {
+      resolve(code ?? 1);
+    });
+  });
+  const input = child.stdin;
+
+  return {
+    pid: child.pid,
+    exited,
+    kill: (signal) => child.kill(signal),
+    stdout: toWebStream(child.stdout),
+    stderr: toWebStream(child.stderr),
+    stdin:
+      input === null
+        ? null
+        : {
+            write: (data) => input.write(data),
+            end: () => {
+              input.end();
+            },
+          },
+    get exitCode() {
+      return child.exitCode;
+    },
+  };
+}
+
+/** A lazily read file, with the reading members of Bun's `BunFile`. */
+function file(filePath: string): BunFile {
+  return {
+    name: filePath,
+    text: async () => Promise.resolve(readFileSync(filePath, "utf8")),
+    arrayBuffer: async () => Promise.resolve(new Uint8Array(readFileSync(filePath)).buffer),
+    exists: async () => Promise.resolve(exists(filePath)),
+  };
+}
+
+/** Blocks the thread for `milliseconds` by spinning, as `Bun.sleepSync` does for its caller. */
+function sleepSync(milliseconds: number): void {
+  const end = performance.now() + milliseconds;
+  while (performance.now() < end) {
+    // Spin: there is no blocking wait in a browser.
+  }
+}
+
+/** Parses YAML text into a value of unknown shape. */
+function parseYaml(text: string): unknown {
+  const parsed: unknown = YAML.parse(text);
+
+  return parsed;
+}
+
+/** Whether a file or directory exists at `filePath`. */
+function exists(filePath: string): boolean {
+  try {
+    statSync(filePath);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The implemented members. */
+function createImplementation(): BunApi {
+  return {
+    version: BUN_VERSION,
+    stringWidth: (text, options) => stringWidth(text, options),
+    stripANSI: (text) => stripAnsi(text),
+    sliceAnsi: (text, start, end) => sliceAnsi(text, start ?? 0, end),
+    wrapAnsi: (text, columns, options) => wrapAnsi(text, columns, options),
+    semver: {
+      satisfies: (version, range) => semver.satisfies(version, range),
+      order: (a, b) => semver.compare(a, b),
+    },
+    hash,
+    which,
+    deepEquals: (a, b) => isDeepStrictEqual(a, b),
+    sleepSync,
+    gc: () => undefined,
+    spawn,
+    file,
+    unsafe: {},
+    YAML: {
+      parse: (text) => parseYaml(text),
+      stringify: (value, _replacer, indent) =>
+        YAML.stringify(value, {
+          indent: typeof indent === "number" ? indent : DEFAULT_YAML_INDENT,
+        }),
+    },
+    stdin: {
+      stream: () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.close();
+          },
+        }),
+      text: async () => Promise.resolve(""),
+    },
+    isStandaloneExecutable: false,
+    main: process.argv[1],
+  };
+}
+
+/** Property names a runtime probes on any object and expects to be absent rather than a function. */
+const PROBED = new Set<string | symbol>([
+  "then",
+  "toJSON",
+  "$$typeof",
+  "asymmetricMatch",
+  "nodeType",
+]);
+
+/**
+ * Creates the `Bun` global: the implemented members as `BunApi` describes, and for every other property name a function that throws `Bun.<name> is not available in the browser shim`.
+ * @returns A new global object; `installBunShim` assigns one to `globalThis.Bun`.
+ */
+export function createBunGlobal(): BunApi {
+  const implemented = createImplementation();
+
+  return new Proxy(implemented, {
+    get(target, property, receiver): unknown {
+      if (property in target || PROBED.has(property) || typeof property === "symbol") {
+        return Reflect.get(target, property, receiver);
+      }
+
+      return (): never => {
+        throw new Error(`Bun.${property} is not available in the browser shim`);
+      };
+    },
+  });
+}
+
+/**
+ * Defines `globalThis.Bun` as `createBunGlobal()`.
+ * @returns The installed global.
+ */
+export function installBunShim(): BunApi {
+  const bun = createBunGlobal();
+  Reflect.set(globalThis, "Bun", bun);
+
+  return bun;
+}
+
+installBunShim();
