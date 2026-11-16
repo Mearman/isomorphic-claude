@@ -232,6 +232,16 @@ describe("coreutils, git, ps and tmux stubs", () => {
     expect(run("wc", ["t.txt"], base).stdout).toBe("3 4 19 t.txt\n");
   });
 
+  it("describes files with od, stat and file", () => {
+    const base = vfsDirectory({ "s.txt": "x\n", "e.txt": "" });
+    expect(run("od", ["-An", "-tx1", "s.txt"], base).stdout).toBe(" 78 0a\n");
+    expect(run("od", ["-c", "s.txt"], base).stdout).toBe("0000000   x  \\n\n0000002\n");
+    expect(run("stat", ["-c", "%s %n", "s.txt"], base).stdout).toBe("2 s.txt\n");
+    expect(run("file", ["s.txt"], base).stdout).toBe("s.txt: ASCII text\n");
+    expect(run("file", ["-b", "e.txt"], base).stdout).toBe("empty\n");
+    expect(run("file", ["--mime-type", "s.txt"], base).stdout).toBe("s.txt: text/plain\n");
+  });
+
   it("answers true, false and : by status", () => {
     const base = vfsDirectory();
     expect([

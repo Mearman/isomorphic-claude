@@ -55,7 +55,11 @@ export default defineConfig([
   },
   {
     // The shell interpreter is built from radixes, ASCII codes, exit statuses (126, 127, 255) and token lengths that are the language's own constants: naming each would hide what the parser or formatter is doing.
-    files: ["src/shims/child_process/shell/**/*.ts", "src/shims/child_process/coreutils.ts"],
+    files: [
+      "src/shims/child_process/shell/**/*.ts",
+      "src/shims/child_process/coreutils.ts",
+      "src/shims/child_process/awk.ts",
+    ],
     rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },
   {

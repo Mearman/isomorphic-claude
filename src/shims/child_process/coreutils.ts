@@ -5,6 +5,7 @@ import * as fs from "../fs.ts";
 import { formatPrintf } from "./shell/printf.ts";
 import { decodeAnsiC } from "./shell/expansion.ts";
 import { rg } from "./ripgrep.ts";
+import { awk } from "./awk.ts";
 import { sed } from "./sed.ts";
 import type { Program, ProgramContext } from "./types.ts";
 
@@ -497,6 +498,156 @@ const wc: Program = (context) => {
   return status;
 };
 
+const byteWidth = (radix: number): number => (radix === 16 ? 3 : 4);
+const wordWidth = (radix: number): number => (radix === 16 ? 5 : radix === 8 ? 7 : 6);
+
+const od: Program = (context) => {
+  const formats: string[] = [];
+  let addresses = true;
+  let limit = Number.POSITIVE_INFINITY;
+  const args = context.args;
+  for (let index = 0; index < args.length; index++) {
+    const argument = args[index] ?? "";
+    if (argument === "-An" || (argument === "-A" && args[++index] === "n")) addresses = false;
+    else if (argument === "-c") formats.push("c");
+    else if (argument === "-N") limit = Number(args[++index] ?? "0");
+    else if (argument.startsWith("-t"))
+      formats.push(argument.length > 2 ? argument.slice(2) : (args[++index] ?? "o2"));
+    else if (argument === "-x") formats.push("x2");
+    else if (argument === "-b") formats.push("o1");
+  }
+  const file = operands(
+    args.filter(
+      (argument, index) =>
+        !(
+          args[index - 1] === "-N" ||
+          args[index - 1] === "-t" ||
+          args[index - 1] === "-A" ||
+          argument === "n"
+        ),
+    ),
+  )[0];
+  const bytes = Array.from(new TextEncoder().encode(textOf(context, file))).slice(0, limit);
+  const kind = formats[0] ?? "o2";
+  const named: Record<number, string> = {
+    0: "\\0",
+    7: "\\a",
+    8: "\\b",
+    9: "\\t",
+    10: "\\n",
+    11: "\\v",
+    12: "\\f",
+    13: "\\r",
+  };
+  const size = kind === "c" ? 1 : Number(kind.slice(1) || "1") || 1;
+  const radix = kind.startsWith("x") ? 16 : kind.startsWith("o") ? 8 : 10;
+  const width = kind === "c" ? 4 : size === 1 ? byteWidth(radix) : wordWidth(radix);
+  const perLine = 16;
+  let output = "";
+  for (let offset = 0; offset < bytes.length; offset += perLine) {
+    const chunk = bytes.slice(offset, offset + perLine);
+    const cells: string[] = [];
+    for (let at = 0; at < chunk.length; at += size) {
+      let value = 0;
+      for (let part = 0; part < size; part++) value += (chunk[at + part] ?? 0) * 256 ** part;
+      const cell =
+        kind === "c"
+          ? (named[value] ??
+            (value >= 32 && value < 127
+              ? String.fromCharCode(value)
+              : value.toString(8).padStart(3, "0")))
+          : value
+              .toString(radix)
+              .padStart(radix === 16 ? size * 2 : radix === 8 ? Math.ceil(size * 2.67) : 0, "0");
+      cells.push(` ${cell.padStart(width - 1)}`);
+    }
+    output += `${addresses ? offset.toString(8).padStart(7, "0") : ""}${cells.join("")}\n`;
+  }
+  context.out(addresses ? `${output}${bytes.length.toString(8).padStart(7, "0")}\n` : output);
+
+  return 0;
+};
+
+const modeString = (mode: number, directory: boolean): string =>
+  `${directory ? "d" : "-"}${[0o400, 0o200, 0o100, 0o40, 0o20, 0o10, 0o4, 0o2, 0o1]
+    .map((bit, index) => ((mode & bit) === 0 ? "-" : ("rwx"[index % 3] ?? "-")))
+    .join("")}`;
+
+const stat: Program = (context) => {
+  const formatIndex = context.args.findIndex(
+    (argument) => argument === "-c" || argument === "--format",
+  );
+  const format = formatIndex < 0 ? undefined : context.args[formatIndex + 1];
+  const files = operands(
+    context.args.filter((_argument, index) => index !== formatIndex + 1 || formatIndex < 0),
+  );
+  let status = 0;
+  for (const file of files) {
+    try {
+      const info = fs.statSync(context.abs(file));
+      const directory = info.isDirectory();
+      const fields: Record<string, string> = {
+        n: file,
+        s: String(info.size),
+        a: (info.mode & 0o777).toString(8),
+        A: modeString(info.mode, directory),
+        F: directory ? "directory" : info.size === 0 ? "regular empty file" : "regular file",
+        u: "0",
+        g: "0",
+        U: "user",
+        G: "user",
+        Y: String(Math.floor(info.mtimeMs / 1000)),
+      };
+      context.out(
+        format === undefined
+          ? `  File: ${file}\n  Size: ${String(info.size)}\tType: ${fields["F"] ?? ""}\n`
+          : `${format.replace(/%([a-zA-Z%])/g, (_whole, key: string) => (key === "%" ? "%" : (fields[key] ?? "")))}\n`,
+      );
+    } catch {
+      context.err(`stat: cannot statx '${file}': No such file or directory\n`);
+      status = SHELL_ERROR_STATUS;
+    }
+  }
+
+  return status;
+};
+
+const file: Program = (context) => {
+  const brief = context.args.includes("-b");
+  const mime = context.args.includes("--mime-type") || context.args.includes("-i");
+  let status = 0;
+  for (const target of operands(context.args)) {
+    let description: string;
+    try {
+      const info = fs.statSync(context.abs(target));
+      if (info.isDirectory()) description = mime ? "inode/directory" : "directory";
+      else {
+        const text = fs.readFileSync(context.abs(target), "utf8");
+        const binary = text.includes("\u0000");
+        const script = /^#!\s*(\S+)/.exec(text);
+        if (info.size === 0) description = mime ? "inode/x-empty" : "empty";
+        else if (binary) description = mime ? "application/octet-stream" : "data";
+        else if (script !== null)
+          description = mime
+            ? "text/x-shellscript"
+            : `${script[1]?.split("/").pop() ?? "script"} script, ASCII text executable`;
+        else
+          description = mime
+            ? "text/plain"
+            : /[^\p{ASCII}]/u.test(text)
+              ? "Unicode text, UTF-8 text"
+              : "ASCII text";
+      }
+    } catch {
+      description = `cannot open \`${target}' (No such file or directory)`;
+      status = SHELL_ERROR_STATUS;
+    }
+    context.out(brief ? `${description}\n` : `${target}: ${description}\n`);
+  }
+
+  return status;
+};
+
 const readlink: Program = (context) => {
   const [target] = operands(context.args);
   if (target === undefined) return SHELL_ERROR_STATUS;
@@ -579,6 +730,11 @@ export const programs = new Map<string, Program>([
   ["date", date],
   ["wc", wc],
   ["sed", sed],
+  ["awk", awk],
+  ["gawk", awk],
+  ["od", od],
+  ["stat", stat],
+  ["file", file],
   ["readlink", readlink],
   ["env", env],
   ["git", git],
