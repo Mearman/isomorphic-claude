@@ -1,0 +1,427 @@
+import nodeFs from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import nodePath from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import fs, { Dirent, Stats } from "./fs.ts";
+import fsPromises from "./fs-promises.ts";
+
+/** What both file systems are driven through: only the calls the scenarios make, loosely typed so that Node's and the shim's overloads both satisfy it. */
+interface Api {
+  readFileSync: (target: string, options?: "utf8") => unknown;
+  writeFileSync: (target: string, data: string) => void;
+  appendFileSync: (target: string, data: string) => void;
+  mkdirSync: (target: string, options?: { recursive: boolean }) => unknown;
+  readdirSync: (target: string, options?: { withFileTypes: true }) => unknown[];
+  statSync: (target: string) => {
+    isFile: () => boolean;
+    isDirectory: () => boolean;
+    isSymbolicLink: () => boolean;
+    size: number;
+    mode: number;
+    mtimeMs: number;
+  };
+  lstatSync: (target: string) => { isSymbolicLink: () => boolean; isFile: () => boolean };
+  existsSync: (target: string) => boolean;
+  unlinkSync: (target: string) => void;
+  rmdirSync: (target: string) => void;
+  rmSync: (target: string, options?: { recursive?: boolean; force?: boolean }) => void;
+  renameSync: (from: string, to: string) => void;
+  copyFileSync: (from: string, to: string) => void;
+  utimesSync: (target: string, atime: number, mtime: number) => void;
+  symlinkSync: (target: string, link: string) => void;
+  readlinkSync: (target: string) => string;
+  realpathSync: (target: string) => string;
+  mkdtempSync: (prefix: string) => string;
+  openSync: (target: string, flags: string) => number;
+  closeSync: (fd: number) => void;
+  writeSync: (fd: number, data: string) => number;
+  readSync: (
+    fd: number,
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+  ) => number;
+  promises: {
+    writeFile: (target: string, data: string) => Promise<void>;
+    readFile: (target: string, options?: "utf8") => Promise<unknown>;
+    stat: (target: string) => Promise<{ size: number }>;
+    readdir: (target: string) => Promise<unknown>;
+  };
+  writeFile: (target: string, data: string, done: (error: Error | null) => void) => void;
+  readFile: (
+    target: string,
+    options: "utf8",
+    done: (error: Error | null, data?: unknown) => void,
+  ) => void;
+  stat: (target: string, done: (error: Error | null, stats?: { size: number }) => void) => void;
+  createWriteStream: (target: string) => {
+    write: (data: string) => unknown;
+    end: (data?: string) => unknown;
+    on: (event: string, listener: () => void) => unknown;
+  };
+  createReadStream: (target: string) => {
+    on: (event: string, listener: (chunk?: unknown) => void) => unknown;
+  };
+}
+
+interface Case {
+  name: string;
+  run: (api: Api, base: string, join: (...parts: readonly string[]) => string) => unknown;
+}
+
+/** The outcome of a call that may throw: the code and syscall of the failure, which Node and the shim must agree on. */
+function outcome(call: () => unknown): unknown {
+  try {
+    call();
+
+    return "no error";
+  } catch (error) {
+    if (error instanceof Error && "code" in error && "syscall" in error)
+      return [error.code, error.syscall];
+
+    throw error;
+  }
+}
+
+const cases: Case[] = [
+  {
+    name: "write, append, read and stat",
+    run: (api, base, join) => {
+      const file = join(base, "a.txt");
+      api.writeFileSync(file, "hello\n");
+      api.appendFileSync(file, "world");
+      const stats = api.statSync(file);
+      const link = api.lstatSync(file);
+
+      return [
+        api.readFileSync(file, "utf8"),
+        Buffer.from(String(api.readFileSync(file, "utf8"))).length,
+        stats.isFile(),
+        stats.isDirectory(),
+        stats.size,
+        stats.mode & 0o700,
+        link.isSymbolicLink(),
+        api.existsSync(file),
+        api.existsSync(`${file}x`),
+      ];
+    },
+  },
+  {
+    name: "mkdir recursive, readdir with types, rmdir, unlink and rm",
+    run: (api, base, join) => {
+      const dir = join(base, "d");
+      const first = api.mkdirSync(join(dir, "x", "y"), { recursive: true });
+      api.writeFileSync(join(dir, "f"), "1");
+      const names = api.readdirSync(dir);
+      const typed = api
+        .readdirSync(dir, { withFileTypes: true })
+        .map((entry) =>
+          entry instanceof Object && "name" in entry && "isDirectory" in entry && "isFile" in entry
+            ? [
+                entry.name,
+                Reflect.apply(Reflect.get(entry, "isDirectory"), entry, []),
+                Reflect.apply(Reflect.get(entry, "isFile"), entry, []),
+              ]
+            : "not an entry",
+        );
+      api.unlinkSync(join(dir, "f"));
+      api.rmdirSync(join(dir, "x", "y"));
+      api.rmSync(dir, { recursive: true });
+
+      return [typeof first, names, typed, api.existsSync(dir)];
+    },
+  },
+  {
+    name: "error codes and syscalls",
+    run: (api, base, join) => {
+      const missing = join(base, "nope");
+      const results: Record<string, unknown> = {};
+      results["read missing"] = outcome(() => api.readFileSync(missing));
+      results["stat missing"] = outcome(() => api.statSync(missing));
+      api.mkdirSync(join(base, "e"));
+      api.writeFileSync(join(base, "e", "f"), "x");
+      results["mkdir exists"] = outcome(() => api.mkdirSync(join(base, "e")));
+      results["rmdir non-empty"] = outcome(() => {
+        api.rmdirSync(join(base, "e"));
+      });
+      results["read dir"] = outcome(() => api.readFileSync(join(base, "e")));
+      results["readdir file"] = outcome(() => api.readdirSync(join(base, "e", "f")));
+      results["mkdir under file"] = outcome(() => api.mkdirSync(join(base, "e", "f", "g")));
+      results["rename missing"] = outcome(() => {
+        api.renameSync(missing, join(base, "other"));
+      });
+
+      return results;
+    },
+  },
+  {
+    name: "open, write, read at a position and close",
+    run: (api, base, join) => {
+      const file = join(base, "fd.bin");
+      const writer = api.openSync(file, "w");
+      api.writeSync(writer, "abcdef");
+      api.closeSync(writer);
+      const reader = api.openSync(file, "r");
+      const buffer = Buffer.alloc(4);
+      const count = api.readSync(reader, buffer, 0, 4, 1);
+      api.closeSync(reader);
+
+      return [count, buffer.toString()];
+    },
+  },
+  {
+    name: "utimes, rename, copy, mkdtemp and realpath",
+    run: (api, base, join) => {
+      const file = join(base, "t.txt");
+      api.writeFileSync(file, "x");
+      api.utimesSync(file, 1000, 2000);
+      const modified = api.statSync(file).mtimeMs;
+      api.renameSync(file, join(base, "u.txt"));
+      api.copyFileSync(join(base, "u.txt"), join(base, "v.txt"));
+      const temporary = api.mkdtempSync(join(base, "p-"));
+
+      return [
+        modified,
+        api.existsSync(file),
+        api.existsSync(join(base, "u.txt")),
+        api.readFileSync(join(base, "v.txt"), "utf8"),
+        nodePath.basename(temporary).startsWith("p-"),
+        nodePath.relative(api.realpathSync(base), api.realpathSync(join(base, "u.txt"))),
+      ];
+    },
+  },
+  {
+    name: "symlinks are followed by stat and not by lstat",
+    run: (api, base, join) => {
+      api.writeFileSync(join(base, "target.txt"), "linked");
+      api.symlinkSync("target.txt", join(base, "link.txt"));
+
+      return [
+        api.readFileSync(join(base, "link.txt"), "utf8"),
+        api.lstatSync(join(base, "link.txt")).isSymbolicLink(),
+        api.statSync(join(base, "link.txt")).isFile(),
+        api.readlinkSync(join(base, "link.txt")),
+        nodePath.relative(api.realpathSync(base), api.realpathSync(join(base, "link.txt"))),
+        outcome(() => {
+          api.symlinkSync("x", join(base, "link.txt"));
+        }),
+      ];
+    },
+  },
+];
+
+/** Runs `run` against the shim in a fresh directory of its tree. */
+let counter = 0;
+function shimBase(): string {
+  counter += 1;
+  const base = `/vfs-case-${String(counter)}`;
+  fs.mkdirSync(base, { recursive: true });
+
+  return base;
+}
+
+const realBases: string[] = [];
+function realBase(): string {
+  const base = mkdtempSync(nodePath.join(tmpdir(), "fs-shim-"));
+  realBases.push(base);
+
+  return base;
+}
+
+afterAll(() => {
+  for (const base of realBases) rmSync(base, { recursive: true, force: true });
+});
+
+describe("fs against node:fs", () => {
+  for (const { name, run } of cases) {
+    it(`gives the same result for: ${name}`, () => {
+      expect(run(fs, shimBase(), nodePath.join)).toEqual(run(nodeFs, realBase(), nodePath.join));
+    });
+  }
+
+  it("gives the same result through the promise forms", async () => {
+    const scenario = async (api: Api, base: string): Promise<unknown> => {
+      const file = nodePath.join(base, "p.txt");
+      await api.promises.writeFile(file, "pp");
+      const text = await api.promises.readFile(file, "utf8");
+      const stats = await api.promises.stat(file);
+      let code: unknown;
+      try {
+        await api.promises.readFile(nodePath.join(base, "none"));
+      } catch (error) {
+        code = error instanceof Error && "code" in error ? error.code : undefined;
+      }
+
+      return [text, stats.size, code, String(await api.promises.readdir(base))];
+    };
+    expect(await scenario(fs, shimBase())).toEqual(await scenario(nodeFs, realBase()));
+  });
+
+  it("gives the same result through the callback forms", async () => {
+    const scenario = async (api: Api, base: string): Promise<unknown> =>
+      new Promise((resolve) => {
+        const file = nodePath.join(base, "cb.txt");
+        api.writeFile(file, "cb", (first) => {
+          api.readFile(file, "utf8", (second, text) => {
+            api.stat(file, (third, stats) => {
+              resolve([first, second, text, third, stats?.size]);
+            });
+          });
+        });
+      });
+    expect(await scenario(fs, shimBase())).toEqual(await scenario(nodeFs, realBase()));
+  });
+
+  it("writes through createWriteStream and reads back through createReadStream", async () => {
+    const scenario = async (api: Api, base: string): Promise<string> => {
+      const file = nodePath.join(base, "s.txt");
+      const writer = api.createWriteStream(file);
+      writer.write("one ");
+      await new Promise<void>((resolve) => {
+        writer.on("close", resolve);
+        writer.end("two");
+      });
+
+      return new Promise((resolve) => {
+        let text = "";
+        const reader = api.createReadStream(file);
+        reader.on("data", (chunk) => {
+          text += String(chunk);
+        });
+        reader.on("close", () => {
+          resolve(text);
+        });
+      });
+    };
+    expect(await scenario(fs, shimBase())).toBe(await scenario(nodeFs, realBase()));
+  });
+});
+
+describe("fs behaviour of the shim", () => {
+  it("returns undefined for a missing path with throwIfNoEntry false", () => {
+    const base = shimBase();
+    expect(fs.statSync(`${base}/none`, { throwIfNoEntry: false })).toBeUndefined();
+    expect(fs.lstatSync(`${base}/none`, { throwIfNoEntry: false })).toBeUndefined();
+    expect(() => fs.statSync(`${base}/none`)).toThrow(/ENOENT/);
+  });
+
+  it("makes a Stats of directory entries from the same class", () => {
+    const base = shimBase();
+    fs.writeFileSync(`${base}/f`, "x");
+    const [entry] = fs.readdirSync(base, { withFileTypes: true });
+    expect(entry).toBeInstanceOf(Stats);
+    expect(Dirent).toBe(Stats);
+    expect(entry?.name).toBe("f");
+    expect(entry?.parentPath).toBe(base);
+  });
+
+  it("reports open as the failing syscall of a missing file", () => {
+    const base = shimBase();
+    try {
+      fs.readFileSync(`${base}/none`);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({
+        code: "ENOENT",
+        syscall: "open",
+        path: `${base}/none`,
+        errno: -2,
+      });
+      expect(String(error)).toContain(", open '");
+    }
+  });
+
+  it("fails to unlink a directory with EISDIR", () => {
+    const base = shimBase();
+    fs.mkdirSync(`${base}/dir`);
+    expect(() => {
+      fs.unlinkSync(`${base}/dir`);
+    }).toThrow(/EISDIR/);
+  });
+
+  it("opens a directory for reading but fails to read it", () => {
+    const base = shimBase();
+    const fd = fs.openSync(base, "r");
+    expect(() => fs.readSync(fd, Buffer.alloc(1))).toThrow(/EISDIR/);
+    fs.closeSync(fd);
+    expect(() => {
+      fs.closeSync(fd);
+    }).not.toThrow();
+    expect(() => fs.fstatSync(fd)).toThrow(/EBADF/);
+  });
+
+  it("appends through an append descriptor and truncates through a descriptor", () => {
+    const base = shimBase();
+    fs.writeFileSync(`${base}/log`, "ab");
+    const fd = fs.openSync(`${base}/log`, "a");
+    fs.writeSync(fd, "cd");
+    fs.ftruncateSync(fd, 3);
+    fs.closeSync(fd);
+    expect(fs.readFileSync(`${base}/log`, "utf8")).toBe("abc");
+  });
+
+  it("dumps every file of the tree and installs the dump on globalThis", () => {
+    const base = shimBase();
+    fs.writeFileSync(`${base}/dumped.txt`, "d");
+    const dumped = fs.dump();
+    expect(new TextDecoder().decode(dumped[`${base}/dumped.txt`])).toBe("d");
+    expect(globalThis.__VFS_DUMP).toBe(fs.dump);
+  });
+
+  it("seeds files and their parent directories", () => {
+    const base = shimBase();
+    fs.seed({ [`${base}/s/a/b.txt`]: "seeded", [`${base}/s/bytes`]: new Uint8Array([1, 2]) });
+    expect(fs.readFileSync(`${base}/s/a/b.txt`, "utf8")).toBe("seeded");
+    expect(fs.readFileSync(`${base}/s/bytes`)).toEqual(Buffer.from([1, 2]));
+  });
+
+  it("removes a missing path quietly only with force", () => {
+    const base = shimBase();
+    expect(() => {
+      fs.rmSync(`${base}/none`);
+    }).toThrow(/ENOENT/);
+    expect(() => {
+      fs.rmSync(`${base}/none`, { force: true });
+    }).not.toThrow();
+    fs.mkdirSync(`${base}/d`);
+    expect(() => {
+      fs.rmSync(`${base}/d`);
+    }).toThrow(/EISDIR/);
+  });
+
+  it("keeps stat results distinct per node with stable inode numbers", () => {
+    const base = shimBase();
+    fs.writeFileSync(`${base}/one`, "1");
+    fs.writeFileSync(`${base}/two`, "2");
+    expect(fs.statSync(`${base}/one`).ino).toBe(fs.statSync(`${base}/one`).ino);
+    expect(fs.statSync(`${base}/one`).ino).not.toBe(fs.statSync(`${base}/two`).ino);
+  });
+
+  it("reads and writes through a file handle", async () => {
+    const base = shimBase();
+    const handle = await fsPromises.open(`${base}/h.txt`, "w");
+    await handle.write("handle");
+    await handle.close();
+    const reader = await fsPromises.open(`${base}/h.txt`, "r");
+    expect(String(await reader.readFile("utf8"))).toBe("handle");
+    expect(String(await fsPromises.readFile(reader, "utf8"))).toBe("handle");
+    expect((await reader.stat()).size).toBe(6);
+    await reader.close();
+  });
+
+  it("exposes the same promise functions as fs.promises", () => {
+    expect(fs.promises.readFile).toBeTypeOf("function");
+    expect(fsPromises).toBe(fs.promises);
+    expect(fs.watch().close).toBeTypeOf("function");
+    expect(fs.constants.O_APPEND).toBe(0o2000);
+    expect(fs.realpathSync.native).toBe(fs.realpathSync);
+  });
+
+  it("throws a TypeError when a callback form has no callback", () => {
+    expect(() => {
+      Reflect.apply(fs.stat, undefined, ["/"]);
+    }).toThrow(TypeError);
+  });
+});
