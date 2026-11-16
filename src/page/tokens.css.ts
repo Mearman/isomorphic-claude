@@ -62,3 +62,13 @@ globalStyle(":root", {
   colorScheme: "light dark",
   "@media": { "(prefers-color-scheme: dark)": { vars: assignVars(vars.color, dark) } },
 });
+
+/** A theme chosen on purpose, with a `data-theme` attribute on the root, wins over the browser's colour scheme. Storybook sets it; the page does not. */
+globalStyle(':root[data-theme="light"]', {
+  colorScheme: "light",
+  vars: assignVars(vars.color, light),
+});
+globalStyle(':root[data-theme="dark"]', {
+  colorScheme: "dark",
+  vars: assignVars(vars.color, dark),
+});
