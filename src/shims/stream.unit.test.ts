@@ -1,0 +1,337 @@
+import nodeStream from "node:stream";
+import { describe, expect, it } from "vitest";
+import * as shim from "./stream.ts";
+
+/** Where a script records what it saw. */
+interface Log {
+  push: (...items: readonly unknown[]) => number;
+}
+
+type Impl = typeof shim | typeof nodeStream;
+
+/** Runs a script against a stream implementation and returns the log of what the streams did, so the shim can be compared with Node's. */
+type Script = (stream: Impl, log: Readonly<Log>) => Promise<void>;
+
+async function run(script: Script, stream: Impl): Promise<unknown[]> {
+  const log: unknown[] = [];
+  await script(stream, log);
+
+  return log;
+}
+
+/** Checks that the shim and Node log the same thing for a script. */
+async function expectSameAsNode(script: Script): Promise<void> {
+  const [mine, node] = await Promise.all([run(script, shim), run(script, nodeStream)]);
+  expect(mine).toEqual(node);
+}
+
+/** Resolves on the next macrotask, after every pending microtask. */
+async function settle(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+describe("Readable", () => {
+  it("emits data, end and close in order as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const readable = new stream.Readable({ read: () => undefined });
+      readable.on("data", (chunk: unknown) => log.push(["data", String(chunk)]));
+      readable.on("end", () => log.push("end"));
+      readable.on("close", () => log.push("close"));
+      readable.push("a");
+      readable.push("b");
+      readable.push(null);
+      await settle();
+    });
+  });
+
+  it("decodes chunks with setEncoding and keeps objects in object mode", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const text = new stream.Readable({ read: () => undefined });
+      text.setEncoding("utf8");
+      text.on("data", (chunk: unknown) => log.push(typeof chunk, chunk));
+      text.push("héllo");
+      text.push(null);
+      const objects = stream.Readable.from([{ a: 1 }, { b: 2 }]);
+      objects.on("data", (chunk: unknown) => log.push(chunk));
+      await settle();
+    });
+  });
+
+  it("iterates asynchronously until the end", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const readable = new stream.Readable({ read: () => undefined });
+      setTimeout(() => {
+        readable.push("1");
+        readable.push("2");
+        readable.push(null);
+      }, 1);
+      let text = "";
+      for await (const chunk of readable) text += String(chunk);
+      log.push(text);
+    });
+  });
+
+  it("stops the async iteration when the stream errors", async () => {
+    const readable = new shim.Readable({ read: () => undefined });
+    setTimeout(() => {
+      readable.push("x");
+    }, 1);
+    setTimeout(() => {
+      readable.destroy(new Error("boom"));
+    }, 5);
+    const seen: string[] = [];
+    for await (const chunk of readable) seen.push(String(chunk));
+    expect(seen).toEqual(["x"]);
+  });
+
+  it("holds chunks while paused and delivers them on resume", async () => {
+    const readable = new shim.Readable({ read: () => undefined });
+    const seen: string[] = [];
+    readable.pause();
+    readable.on("data", (chunk: unknown) => seen.push(String(chunk)));
+    readable.push("a");
+    await settle();
+    expect(seen).toEqual([]);
+    readable.resume();
+    await settle();
+    expect(seen).toEqual(["a"]);
+  });
+
+  it("returns buffered chunks from read() and null when empty", () => {
+    const readable = new shim.Readable({ read: () => undefined });
+    readable.push("a");
+    expect(String(readable.read())).toBe("a");
+    expect(readable.read()).toBeNull();
+  });
+
+  it("asks the read option for more while flowing and not ended", async () => {
+    let reads = 0;
+    const readable = new shim.Readable({
+      read() {
+        reads += 1;
+        if (reads === 1) this.push("x");
+        else this.push(null);
+      },
+    });
+    const seen: string[] = [];
+    readable.on("data", (chunk: unknown) => seen.push(String(chunk)));
+    await settle();
+    expect(seen).toEqual(["x"]);
+    expect(reads).toBe(2);
+  });
+});
+
+describe("Writable", () => {
+  it("consumes writes in order and emits finish then close as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const writable = new stream.Writable({
+        write(chunk: unknown, _encoding: string, callback: () => void) {
+          log.push(["write", String(chunk)]);
+          callback();
+        },
+      });
+      writable.on("finish", () => log.push("finish"));
+      writable.on("close", () => log.push("close"));
+      writable.write("x");
+      writable.end("y");
+      await settle();
+    });
+  });
+
+  it("calls the callback of end on finish", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const writable = new stream.Writable({
+        write(_chunk: unknown, _encoding: string, callback: () => void) {
+          callback();
+        },
+      });
+      writable.end(() => {
+        log.push("ended");
+      });
+      await settle();
+    });
+  });
+
+  it("runs the final option before finish", async () => {
+    const log: string[] = [];
+    const writable = new shim.Writable({
+      final(callback) {
+        log.push("final");
+        callback();
+      },
+    });
+    writable.on("finish", () => log.push("finish"));
+    writable.end();
+    await settle();
+    expect(log).toEqual(["final", "finish"]);
+    expect(writable.writable).toBe(false);
+  });
+
+  it("emits error when a write callback fails", async () => {
+    const failure = new Error("bad write");
+    const writable = new shim.Writable({
+      write(_chunk, _encoding, callback) {
+        callback(failure);
+      },
+    });
+    const errors: Error[] = [];
+    writable.on("error", (error: Error) => errors.push(error));
+    writable.write("x");
+    await settle();
+    expect(errors).toEqual([failure]);
+  });
+});
+
+describe("Transform and PassThrough", () => {
+  it("transforms and flushes as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const transform = new stream.Transform({
+        transform(
+          chunk: unknown,
+          _encoding: string,
+          callback: (error: null, data: string) => void,
+        ) {
+          callback(null, String(chunk).toUpperCase());
+        },
+        flush(callback: (error: null, data: string) => void) {
+          callback(null, "!");
+        },
+      });
+      transform.on("data", (chunk: unknown) => log.push(["data", String(chunk)]));
+      transform.on("end", () => log.push("end"));
+      transform.write("ab");
+      transform.end("cd");
+      await settle();
+    });
+  });
+
+  it("passes chunks through unchanged", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const passThrough = new stream.PassThrough();
+      passThrough.on("data", (chunk: unknown) => log.push(String(chunk)));
+      passThrough.write("one");
+      passThrough.end("two");
+      await settle();
+    });
+  });
+});
+
+describe("pipe, pipeline and finished", () => {
+  it("pipes a readable through a transform into a writable", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const source = new stream.Readable({ read: () => undefined });
+      const upper = new stream.Transform({
+        transform(
+          chunk: unknown,
+          _encoding: string,
+          callback: (error: null, data: string) => void,
+        ) {
+          callback(null, String(chunk).toUpperCase());
+        },
+      });
+      const sink = new stream.Writable({
+        write(chunk: unknown, _encoding: string, callback: () => void) {
+          log.push(String(chunk));
+          callback();
+        },
+      });
+      const done = new Promise<void>((resolve, reject) => {
+        const callback = (error?: Error | null): void => {
+          if (error) reject(error);
+          else resolve();
+        };
+        // Reflect.apply because the two pipeline signatures have no common call form.
+        Reflect.apply(stream.pipeline, stream, [source, upper, sink, callback]);
+      });
+      source.push("ab");
+      source.push("cd");
+      source.push(null);
+      await done;
+      log.push("done");
+    });
+  });
+
+  it("reports the error of an earlier stream to the pipeline callback", async () => {
+    const source = new shim.Readable({ read: () => undefined });
+    const sink = new shim.PassThrough();
+    const failure = new Error("source failed");
+    const result = new Promise<Error | null | undefined>((resolve) => {
+      shim.pipeline(source, sink, resolve);
+    });
+    source.emit("error", failure);
+    sink.end();
+    expect(await result).toBe(failure);
+  });
+
+  it("calls finished once, with the error of a destroyed stream", async () => {
+    const failure = new Error("gone");
+    const readable = new shim.Readable({ read: () => undefined });
+    const calls: unknown[] = [];
+    shim.finished(readable, (error) => {
+      calls.push(error);
+    });
+    readable.on("error", () => undefined);
+    readable.destroy(failure);
+    await settle();
+    expect(calls).toEqual([failure]);
+  });
+
+  it("calls finished without an error after a clean end", async () => {
+    const writable = new shim.Writable();
+    const calls: unknown[] = [];
+    shim.finished(writable, {}, (error) => {
+      calls.push(error);
+    });
+    writable.end();
+    await settle();
+    expect(calls).toEqual([undefined]);
+  });
+
+  it("resolves and rejects the promise forms", async () => {
+    const source = shim.Readable.from(["a", "b"]);
+    const chunks: unknown[] = [];
+    const sink = new shim.Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(String(chunk));
+        callback();
+      },
+    });
+    await shim.promises.pipeline(source, sink);
+    expect(chunks).toEqual(["a", "b"]);
+    const broken = new shim.Readable({ read: () => undefined });
+    const finishing = shim.promises.finished(broken);
+    broken.on("error", () => undefined);
+    broken.destroy(new Error("nope"));
+    await expect(finishing).rejects.toThrow("nope");
+  });
+});
+
+describe("destroy", () => {
+  it("emits error then close in a microtask and only once", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const readable = new stream.Readable({ read: () => undefined });
+      readable.on("error", (error: Error) => log.push(["error", error.message]));
+      readable.on("close", () => log.push("close"));
+      readable.destroy(new Error("x"));
+      readable.destroy(new Error("y"));
+      log.push(readable.destroyed);
+      await settle();
+    });
+  });
+});
+
+describe("module surface", () => {
+  it("exposes the classes and helpers on the default export too", () => {
+    expect(shim.default.Readable).toBe(shim.Readable);
+    expect(shim.default.pipeline).toBe(shim.pipeline);
+    expect(shim.default.promises).toBe(shim.promises);
+    expect(shim.default.Stream).toBe(shim.Stream);
+    expect(shim.isDisturbed()).toBe(false);
+    expect(shim._isArrayBufferView(new Uint8Array(1))).toBe(true);
+    expect(shim._uint8ArrayToBuffer(new Uint8Array([1, 2])).length).toBe(2);
+    expect(shim.isReadable(new shim.Readable())).toBe(true);
+    expect(shim.isReadable(null)).toBe(false);
+  });
+});
