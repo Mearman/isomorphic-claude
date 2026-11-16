@@ -1,0 +1,216 @@
+import { setTimeout } from "node:timers/promises";
+import { afterEach, describe, expect, it } from "vitest";
+import { call } from "./http-client.ts";
+import { startMockMessages } from "./mock-server.ts";
+import type { MockMessages } from "./mock-server.ts";
+
+const started: MockMessages[] = [];
+
+/** Starts a mock that is closed after the test. */
+async function mock(options: Parameters<typeof startMockMessages>[0]): Promise<MockMessages> {
+  const running = await startMockMessages(options);
+  started.push(running);
+
+  return running;
+}
+
+const CLOSE_GRACE_MS = 50;
+
+const TOOLS = [{ name: "Read" }];
+
+/** A Messages request body. */
+function body(messages: readonly unknown[], extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({ model: "m", messages, tools: TOOLS, ...extra });
+}
+
+/** Sends a Messages request and returns the parsed JSON message. */
+async function ask(port: number, messages: readonly unknown[]): Promise<Record<string, unknown>> {
+  const answer = await call({ port, path: "/v1/messages", method: "POST", body: body(messages) });
+  expect(answer.status).toBe(200);
+  const parsed: unknown = JSON.parse(answer.body);
+  if (typeof parsed !== "object" || parsed === null) throw new Error("not an object");
+
+  return Object.fromEntries(Object.entries(parsed));
+}
+
+/** A user turn followed by `count` assistant tool calls and their results. */
+function conversation(count: number): unknown[] {
+  const messages: unknown[] = [{ role: "user", content: "go" }];
+  for (let index = 0; index < count; index += 1) {
+    messages.push(
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", id: `t${String(index)}`, name: "X", input: {} }],
+      },
+      {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: `t${String(index)}`, content: "r" }],
+      },
+    );
+  }
+
+  return messages;
+}
+
+afterEach(async () => {
+  await Promise.all(started.splice(0).map(async (running) => running.close()));
+});
+
+describe("startMockMessages", () => {
+  it("answers scripted-reply-ok when tools are present in the text script, and x without tools", async () => {
+    const { port } = await mock({ script: "text" });
+    expect((await ask(port, conversation(2)))["content"]).toEqual([
+      { type: "text", text: "scripted-reply-ok" },
+    ]);
+    const plain = await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(JSON.parse(plain.body)).toMatchObject({ content: [{ type: "text", text: "x" }] });
+  });
+
+  it("walks Read, Edit, Grep and Bash over the work files, then answers scripted-tools-done", async () => {
+    const { port } = await mock({ script: "tools" });
+    const messages = await Promise.all(
+      [0, 1, 2, 3, 4].map(async (done) => ask(port, conversation(done))),
+    );
+    expect(messages.map((message) => message["stop_reason"])).toEqual([
+      "tool_use",
+      "tool_use",
+      "tool_use",
+      "tool_use",
+      "end_turn",
+    ]);
+    const blocks = messages.map((message) => message["content"]);
+    expect(blocks).toEqual([
+      [{ type: "tool_use", id: "toolu_mock0", name: "Read", input: { file_path: "/work/a.txt" } }],
+      [
+        {
+          type: "tool_use",
+          id: "toolu_mock1",
+          name: "Edit",
+          input: { file_path: "/work/a.txt", old_string: "alpha", new_string: "omega" },
+        },
+      ],
+      [
+        {
+          type: "tool_use",
+          id: "toolu_mock2",
+          name: "Grep",
+          input: { pattern: "omega", path: "/work", output_mode: "content" },
+        },
+      ],
+      [
+        {
+          type: "tool_use",
+          id: "toolu_mock3",
+          name: "Bash",
+          input: { command: "echo shim-ok > /work/b.txt", description: "write b.txt" },
+        },
+      ],
+      [{ type: "text", text: "scripted-tools-done" }],
+    ]);
+  });
+
+  it("works in the directory it is given", async () => {
+    const { port } = await mock({ script: "tools", workDir: "/elsewhere" });
+    const message = await ask(port, conversation(0));
+    expect(JSON.stringify(message["content"])).toContain("/elsewhere/a.txt");
+  });
+
+  it("streams the message as server-sent events in the Messages order", async () => {
+    const { port } = await mock({ script: "tools" });
+    const answer = await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body(conversation(0), { stream: true }),
+    });
+    expect(answer.headers["content-type"]).toBe("text/event-stream");
+    const events = answer.body
+      .split("\n\n")
+      .filter((chunk) => chunk !== "")
+      .map((chunk) => {
+        const [event, data] = chunk.split("\n");
+
+        return {
+          event: event?.replace("event: ", ""),
+          data: JSON.parse(data?.replace("data: ", "") ?? "") as unknown,
+        };
+      });
+    expect(events.map((entry) => entry.event)).toEqual([
+      "message_start",
+      "content_block_start",
+      "content_block_delta",
+      "content_block_stop",
+      "message_delta",
+      "message_stop",
+    ]);
+    expect(events[2]?.data).toMatchObject({
+      delta: { type: "input_json_delta", partial_json: '{"file_path":"/work/a.txt"}' },
+    });
+    expect(events[4]?.data).toMatchObject({ delta: { stop_reason: "tool_use" } });
+  });
+
+  it("answers count_tokens, and OPTIONS for a page on another origin", async () => {
+    const { port } = await mock({});
+    const count = await call({
+      port,
+      path: "/v1/messages/count_tokens",
+      method: "POST",
+      body: "{}",
+    });
+    expect(JSON.parse(count.body)).toEqual({ input_tokens: 10 });
+    const options = await call({ port, path: "/v1/messages", method: "OPTIONS" });
+    expect(options.status).toBe(204);
+    expect(options.headers["access-control-allow-origin"]).toBe("*");
+  });
+
+  it("holds back the first reply to a request with tools, and only that one", async () => {
+    const delay = 300;
+    const { port } = await mock({ script: "text", delayFirstReplyMs: delay });
+    const timed = async (): Promise<number> => {
+      const start = performance.now();
+      await ask(port, conversation(0));
+
+      return performance.now() - start;
+    };
+    const first = await timed();
+    const second = await timed();
+    expect(first).toBeGreaterThanOrEqual(delay - 20);
+    expect(second).toBeLessThan(delay / 2);
+  });
+
+  it("records a summary of each request", async () => {
+    const { port, requests } = await mock({ script: "tools" });
+    await ask(port, conversation(1));
+    await call({ port, path: "/v1/messages/count_tokens", method: "POST", body: "not json" });
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      url: "/v1/messages",
+      toolCount: 1,
+      messageCount: 3,
+      result: '"r"',
+      resultIsError: false,
+    });
+    expect(requests[0]?.shape).toContain("assistant:tool_use | user:tool_result");
+    expect(requests[1]).toMatchObject({ toolCount: 0, messageCount: 0 });
+  });
+
+  it("closes while a delayed reply is pending", async () => {
+    const running = await startMockMessages({ delayFirstReplyMs: 60_000 });
+    const pending = call({
+      port: running.port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body([]),
+    });
+    pending.catch(() => undefined);
+    await setTimeout(CLOSE_GRACE_MS);
+    await running.close();
+    await expect(pending).rejects.toThrow();
+  });
+});
