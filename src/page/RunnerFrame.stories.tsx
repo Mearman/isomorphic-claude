@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { STARTING_FILES } from "../host/scenario.ts";
+import { STARTING_FILES } from "isomorphic-claude-code/host/scenario.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 
 /** Hosts one CLI process in a hidden frame. It draws nothing, so these stories show what it hosts through the document: Storybook serves an inert page at the frame's address, where the app serves the process. */

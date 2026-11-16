@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunnerFrame } from "./RunnerFrame.tsx";
-import { STARTING_FILES } from "../host/scenario.ts";
+import { STARTING_FILES } from "isomorphic-claude-code/host/scenario.ts";
 import type { Run } from "./state.ts";
 
 const created: string[] = [];

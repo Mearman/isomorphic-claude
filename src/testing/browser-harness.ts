@@ -7,9 +7,13 @@ import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
 import { ISOLATION_HEADERS } from "../server/isolation.ts";
 import { createServer } from "../server/server.ts";
-import { closeServer, listenOnFreePort } from "./http-client.ts";
-import { startMockMessages } from "./mock-server.ts";
-import type { MockMessages, MockOptions, MockScript } from "./mock-server.ts";
+import { closeServer, listenOnFreePort } from "isomorphic-claude-code/testing/http-client.ts";
+import { startMockMessages } from "isomorphic-claude-code/testing/mock-server.ts";
+import type {
+  MockMessages,
+  MockOptions,
+  MockScript,
+} from "isomorphic-claude-code/testing/mock-server.ts";
 
 /** One mock to start: a script name, or the mock's full options. */
 export type MockSpec = MockScript | Omit<MockOptions, "port">;

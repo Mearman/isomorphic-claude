@@ -3,18 +3,20 @@ import { resolve } from "node:path";
 import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { createShimPack } from "./src/build/shim-pack.ts";
+import { createShimPack } from "isomorphic-claude-code/build/shim-pack.ts";
 import { gatewayRelay } from "./src/server/vite-plugin.ts";
 
 const PAGE_ROOT = resolve(import.meta.dirname, "src/page");
-const RUNNER_HTML = resolve(import.meta.dirname, "src/runner/runner.html");
-const RUNNER_SCRIPT = resolve(import.meta.dirname, "src/runner/runner.ts");
+/** The library the page is built from. */
+const LIBRARY_ROOT = resolve(import.meta.dirname, "packages/isomorphic-claude-code");
+const RUNNER_HTML = resolve(LIBRARY_ROOT, "src/runner/runner.html");
+const RUNNER_SCRIPT = resolve(LIBRARY_ROOT, "src/runner/runner.ts");
 /** Where the runner frame is served: next to the page, so the page's `/runner.html` finds it. */
 const RUNNER_URL = "/runner.html";
 const RUNNER_ENTRY = resolve(PAGE_ROOT, "runner.html");
 
 /**
- * Serves `src/runner/runner.html` as `/runner.html` beside the page. Vite names an HTML entry by its path under the root,
+ * Serves `packages/isomorphic-claude-code/src/runner/runner.html` as `/runner.html` beside the page. Vite names an HTML entry by its path under the root,
  * which a file outside `src/page` cannot have, so the build reads the file as if it sat in the root and the dev server answers the URL itself.
  */
 function runnerFrame(): Plugin {
@@ -24,7 +26,9 @@ function runnerFrame(): Plugin {
       return id === RUNNER_ENTRY ? id : undefined;
     },
     load(id) {
-      return id === RUNNER_ENTRY ? readFileSync(RUNNER_HTML, "utf8") : undefined;
+      return id === RUNNER_ENTRY
+        ? readFileSync(RUNNER_HTML, "utf8").replace("../runner/runner.ts", RUNNER_SCRIPT)
+        : undefined;
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
@@ -63,7 +67,7 @@ function shimPack(): Plugin {
     async load(id) {
       if (id !== `${VIRTUAL_PREFIX}${SHIM_PACK_ID}`) return undefined;
 
-      return `export default ${JSON.stringify(await createShimPack(import.meta.dirname))};`;
+      return `export default ${JSON.stringify(await createShimPack(LIBRARY_ROOT))};`;
     },
   };
 }

@@ -3,7 +3,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { call, closeServer, listenOnFreePort } from "../testing/http-client.ts";
+import { call, closeServer, listenOnFreePort } from "isomorphic-claude-code/testing/http-client.ts";
 import { ISOLATION_HEADERS } from "./isolation.ts";
 import { contentTypeOf, createServer, isLoopbackHost, startServer } from "./server.ts";
 import type { RunningServer } from "./server.ts";

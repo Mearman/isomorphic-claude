@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { LoadResult } from "../latest/orchestrator.ts";
-import type { FrameMessage } from "../host/protocol.ts";
-import { STARTING_FILES } from "../host/scenario.ts";
+import type { LoadResult } from "isomorphic-claude-code/latest/orchestrator.ts";
+import type { FrameMessage } from "isomorphic-claude-code/host/protocol.ts";
+import { STARTING_FILES } from "isomorphic-claude-code/host/scenario.ts";
 import { assistant, init, lines } from "./stream.fixtures.ts";
 import {
   DEFAULT_DRAFT,

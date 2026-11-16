@@ -2,7 +2,7 @@ import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import { text } from "node:stream/consumers";
 import { afterEach, describe, expect, it } from "vitest";
-import { call, closeServer, listenOnFreePort } from "../testing/http-client.ts";
+import { call, closeServer, listenOnFreePort } from "isomorphic-claude-code/testing/http-client.ts";
 import { gatewayTarget, isGatewayUrl, proxyToGateway, refuse } from "./proxy.ts";
 
 const open: http.Server[] = [];

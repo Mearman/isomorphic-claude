@@ -1,11 +1,11 @@
 import { startHarness } from "../src/testing/browser-harness.ts";
-import { startFakeRegistry } from "../src/testing/fake-registry.ts";
-import { TEXT_REPLY } from "../src/testing/mock-server.ts";
+import { startFakeRegistry } from "isomorphic-claude-code/testing/fake-registry.ts";
+import { TEXT_REPLY } from "isomorphic-claude-code/testing/mock-server.ts";
 import {
   SYNTHETIC_BANNER,
   SYNTHETIC_OUTPUT_FILE,
   syntheticCliModules,
-} from "../src/testing/synthetic-cli.ts";
+} from "isomorphic-claude-code/testing/synthetic-cli.ts";
 import { enableLatest, sendAndFinish, type Outcome } from "./driver.ts";
 
 /** The version the synthetic program declares and the fake registry publishes as latest. */

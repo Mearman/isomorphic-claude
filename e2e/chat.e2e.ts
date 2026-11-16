@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
-import { call } from "../src/testing/http-client.ts";
+import { call } from "isomorphic-claude-code/testing/http-client.ts";
 import { startHarness } from "../src/testing/browser-harness.ts";
-import type { MockMessages } from "../src/testing/mock-server.ts";
+import type { MockMessages } from "isomorphic-claude-code/testing/mock-server.ts";
 import {
   finished,
   STARTED_TIMEOUT_MS,

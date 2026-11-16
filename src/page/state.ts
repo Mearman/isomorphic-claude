@@ -1,4 +1,4 @@
-import type { LoadProgress, LoadResult } from "../latest/orchestrator.ts";
+import type { LoadProgress, LoadResult } from "isomorphic-claude-code/latest/orchestrator.ts";
 import {
   applyProgress,
   describeLoading,
@@ -8,7 +8,12 @@ import {
   type Loading,
   type Source,
 } from "./latest/source.ts";
-import type { Files, FrameMessage, Output, Scenario } from "../host/protocol.ts";
+import type {
+  Files,
+  FrameMessage,
+  Output,
+  Scenario,
+} from "isomorphic-claude-code/host/protocol.ts";
 import {
   buildScenario,
   defaultLatest,
@@ -17,7 +22,7 @@ import {
   validateOptions,
   type LatestSettings,
   type Options,
-} from "../host/scenario.ts";
+} from "isomorphic-claude-code/host/scenario.ts";
 import { sessionIdOf } from "./output.ts";
 
 /** One message sent and what the CLI wrote in answer. */
