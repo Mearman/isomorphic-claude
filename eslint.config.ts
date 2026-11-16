@@ -54,6 +54,11 @@ export default defineConfig([
     rules: { "max-params": "off", "max-lines": "off" },
   },
   {
+    // The shell interpreter is built from radixes, ASCII codes, exit statuses (126, 127, 255) and token lengths that are the language's own constants: naming each would hide what the parser or formatter is doing.
+    files: ["src/shims/child_process/shell/**/*.ts", "src/shims/child_process/coreutils.ts"],
+    rules: { "@typescript-eslint/no-magic-numbers": "off" },
+  },
+  {
     // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, PATH, HOME) by design, and this repository has no turbo pipeline to declare it in.
     files: ["src/build/**/*.ts", "src/bun/**/*.ts", "src/cli/**/*.ts"],
     rules: { "turbo/no-undeclared-env-vars": "off" },

@@ -13,6 +13,8 @@ export interface ProgramContext {
   out: (text: string) => void;
   err: (text: string) => void;
   stdinText: () => string;
+  /** Whether standard input was supplied by a pipe, a redirection or a write, so a search with no path reads it instead of the working directory. */
+  stdinProvided?: boolean;
   abs: (target: string) => string;
 }
 

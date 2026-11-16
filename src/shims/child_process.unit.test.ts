@@ -1,7 +1,4 @@
 import { spawnSync as nodeSpawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import nodePath from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   ChildProcess,
@@ -15,63 +12,16 @@ import {
 } from "./child_process.ts";
 import type { SpawnOptions } from "./child_process.ts";
 import fs from "./fs.ts";
+import {
+  realDirectory,
+  removeRealDirectories,
+  realShell,
+  run,
+  shell,
+  vfsDirectory,
+} from "./child_process/test-support.ts";
 
-let counter = 0;
-
-/** A fresh directory of the in-memory tree holding the given files. */
-function vfsDirectory(files: Readonly<Record<string, string>> = {}): string {
-  counter += 1;
-  const base = `/cp-case-${String(counter)}`;
-  fs.mkdirSync(base, { recursive: true });
-  fs.seed(
-    Object.fromEntries(Object.entries(files).map(([name, text]) => [`${base}/${name}`, text])),
-  );
-
-  return base;
-}
-
-const realDirectories: string[] = [];
-function realDirectory(): string {
-  const base = mkdtempSync(nodePath.join(tmpdir(), "cp-shim-"));
-  realDirectories.push(base);
-
-  return base;
-}
-
-afterAll(() => {
-  for (const base of realDirectories) rmSync(base, { recursive: true, force: true });
-});
-
-/** Runs a script through the shim's shell. */
-function shell(
-  script: string,
-  cwd: string,
-): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync("sh", ["-c", script], { cwd, encoding: "utf8" });
-
-  return { status: result.status, stdout: String(result.stdout), stderr: String(result.stderr) };
-}
-
-/** Runs a script through the real `sh`, for the subset both understand. */
-function realShell(
-  script: string,
-  cwd: string,
-): { status: number | null; stdout: string; stderr: string } {
-  const result = nodeSpawnSync("sh", ["-c", script], { cwd, encoding: "utf8" });
-
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-}
-
-/** Runs a program through the shim and returns its status and text output. */
-function run(
-  command: string,
-  args: readonly string[],
-  cwd: string,
-): { status: number | null; stdout: string; stderr: string } {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8" });
-
-  return { status: result.status, stdout: String(result.stdout), stderr: String(result.stderr) };
-}
+afterAll(removeRealDirectories);
 
 describe("the shell against the real sh", () => {
   const scripts: [string, string][] = [
@@ -181,21 +131,28 @@ describe("the shell on its own terms", () => {
     expect(
       spawnSync("bash", ["-l", "-c", "echo top"], { cwd: base, encoding: "utf8" }).stdout,
     ).toBe("top\n");
-    expect(spawnSync("/bin/bash", ["script.sh"], { cwd: base, encoding: "utf8" }).status).toBe(0);
+    expect(spawnSync("/bin/bash", ["script.sh"], { cwd: base, encoding: "utf8" }).status).toBe(127);
+    fs.writeFileSync(`${base}/script.sh`, "echo from script $1\n");
+    expect(
+      spawnSync("/bin/bash", ["script.sh", "arg"], { cwd: base, encoding: "utf8" }).stdout,
+    ).toBe("from script arg\n");
   });
 
   it("reports a failing cd and a missing command", () => {
     const base = vfsDirectory();
     const failed = shell("cd nowhere; echo $?", base);
     expect(failed.stdout).toBe("1\n");
-    expect(failed.stderr).toBe("cd: nowhere: No such file or directory\n");
+    expect(failed.stderr).toBe("bash: cd: nowhere: No such file or directory\n");
     const missing = shell("nothing-here", base);
     expect(missing.status).toBe(127);
     expect(missing.stderr).toBe("bash: nothing-here: command not found\n");
   });
 
-  it("does not implement pipelines: the | is dropped and the words around it run as one command", () => {
-    expect(shell("echo a | cat", vfsDirectory()).stdout).toBe("a cat\n");
+  it("feeds the output of each stage of a pipeline to the next", () => {
+    expect(shell("echo a | cat", vfsDirectory()).stdout).toBe("a\n");
+    expect(shell("printf 'b\\na\\nb\\n' | sort | uniq -c", vfsDirectory()).stdout).toBe(
+      "      1 a\n      2 b\n",
+    );
   });
 
   it("reports an error thrown by a program as that program's failure", () => {
@@ -204,10 +161,10 @@ describe("the shell on its own terms", () => {
     expect(result.status).toBe(1);
   });
 
-  it("fails a redirection without a target by throwing", () => {
-    expect(spawnSync("sh", ["-c", "echo x >"], { cwd: vfsDirectory() }).error).toBeInstanceOf(
-      Error,
-    );
+  it("reports a syntax error on standard error with status 2", () => {
+    const result = shell("echo x >", vfsDirectory());
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("syntax error");
   });
 });
 
@@ -269,7 +226,7 @@ describe("coreutils, git, ps and tmux stubs", () => {
   it("takes the first lines and counts lines, words and characters", () => {
     const base = vfsDirectory({ "t.txt": "one two\nthree\nfour\n" });
     expect(run("head", ["-n", "2", "t.txt"], base).stdout).toBe("one two\nthree\n");
-    expect(run("head", ["t.txt"], base).stdout).toBe("one two\nthree\nfour\n\n");
+    expect(run("head", ["t.txt"], base).stdout).toBe("one two\nthree\nfour\n");
     expect(run("wc", ["-l", "t.txt"], base).stdout).toBe("3\n");
     expect(run("wc", ["t.txt"], base).stdout).toBe("3 4 19\n");
   });

@@ -91,6 +91,8 @@ interface SearchOptions {
   word: boolean;
   fixed: boolean;
   multiline: boolean;
+  /** Whether the command line named a path to search. */
+  explicitPaths: boolean;
 }
 
 /** Reads ripgrep's command line into search options. A flag that needs a value and has none throws. */
@@ -108,6 +110,7 @@ function parseArguments(args: readonly string[]): SearchOptions {
     word: false,
     fixed: false,
     multiline: false,
+    explicitPaths: false,
   };
   for (let index = 0; index < args.length; index++) {
     const arg = args.at(index) ?? "";
@@ -148,6 +151,7 @@ function parseArguments(args: readonly string[]): SearchOptions {
     } else if (options.patterns.length === 0 && !options.filesMode) options.patterns.push(arg);
     else options.paths.push(arg);
   }
+  options.explicitPaths = options.paths.length > 0;
   if (options.paths.length === 0) options.paths = ["."];
 
   return options;
@@ -377,6 +381,31 @@ function searchFiles(
   return any ? 0 : NO_MATCH;
 }
 
+/** Searches standard input, as `rg` and `grep` do at the end of a pipeline: the matching lines, or with `-v` the others, with `-n` numbered, or counted with `-c`. */
+function searchInput(context: ProgramContext, options: SearchOptions): number {
+  const expression = buildExpression(options);
+  const text = context.stdinText();
+  const lines = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
+  const invert = options.flags.has("-v");
+  const selected: [number, string][] = [];
+  for (const [index, line] of lines.entries()) {
+    if (text === "") break;
+    expression.lastIndex = 0;
+    if (expression.test(line) !== invert) selected.push([index, line]);
+    if (selected.length >= options.maxCount) break;
+  }
+  if (options.flags.has("-q")) return selected.length > 0 ? 0 : NO_MATCH;
+  if (options.flags.has("-c") || options.flags.has("--count"))
+    context.out(`${String(selected.length)}\n`);
+  else {
+    const numbered = options.flags.has("-n") || options.flags.has("--line-number");
+    for (const [index, line] of selected)
+      context.out(`${numbered ? `${String(index + 1)}:` : ""}${line}\n`);
+  }
+
+  return selected.length > 0 ? 0 : NO_MATCH;
+}
+
 /** The `rg` program (also run as `grep`): exits 0 when something matched, 1 when nothing did and 2 on a bad pattern or a missing path. */
 export const rg: Program = (context) => {
   const args = context.args;
@@ -410,6 +439,8 @@ export const rg: Program = (context) => {
 
     return ERROR_STATUS;
   }
+  if (!options.explicitPaths && context.stdinProvided === true)
+    return searchInput(context, options);
   collected = collectFiles(context, options);
   if ("error" in collected) {
     context.err(collected.error);
