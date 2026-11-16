@@ -25,8 +25,8 @@ export default defineConfig([
   },
   ...exadev,
   {
-    // A test's literals are its data: naming each would hide the case being checked.
-    files: ["**/*.unit.test.{ts,tsx}", "e2e/**/*.ts"],
+    // A test's literals are its data: naming each would hide the case being checked, and a story's are the state it shows.
+    files: ["**/*.unit.test.{ts,tsx}", "e2e/**/*.ts", "**/*.stories.tsx"],
     rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },
   {
