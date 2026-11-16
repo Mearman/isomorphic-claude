@@ -109,6 +109,20 @@ describe("the shell against the real bash", () => {
     ["line continuation", "echo one \\\ntwo"],
     ["the last status of a list", "true && false; echo $?; false || true; echo $?"],
     ["negation", "! false; echo $?; ! true; echo $?"],
+    [
+      "wc selects counts by flag",
+      "printf 'alpha line\\nsecond line\\n' > a.txt; wc -l < a.txt | tr -d ' '; wc -w < a.txt | tr -d ' '; wc -c < a.txt | tr -d ' '; wc -m < a.txt | tr -d ' '",
+    ],
+    [
+      "wc with a file name and a total",
+      "printf 'a b\\n' > a.txt; wc -w a.txt | sed 's/^ *//'; wc -l a.txt a.txt | sed 's/^ *//'",
+    ],
+    [
+      "sed addresses and substitution",
+      "printf 'one\\ntwo\\nthree\\n' > f.txt; sed -n '2p' f.txt; sed '1d' f.txt; sed -n '2,3p' f.txt; sed -n '$p' f.txt; sed -n '/tw/p' f.txt; sed 's/o/0/g' f.txt; sed -E 's/(t)(w)/\\2\\1/' f.txt; sed -n 's/e/E/p' f.txt; sed '2q' f.txt",
+    ],
+    ["sed on standard input", "echo 'a.b.c' | sed 's/\\./-/g'"],
+    ["BASH_VERSION is set", '[ -n "$BASH_VERSION" ] && echo set'],
   ];
 
   for (const [name, script] of scripts) {

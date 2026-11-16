@@ -227,8 +227,9 @@ describe("coreutils, git, ps and tmux stubs", () => {
     const base = vfsDirectory({ "t.txt": "one two\nthree\nfour\n" });
     expect(run("head", ["-n", "2", "t.txt"], base).stdout).toBe("one two\nthree\n");
     expect(run("head", ["t.txt"], base).stdout).toBe("one two\nthree\nfour\n");
-    expect(run("wc", ["-l", "t.txt"], base).stdout).toBe("3\n");
-    expect(run("wc", ["t.txt"], base).stdout).toBe("3 4 19\n");
+    expect(run("wc", ["-l", "t.txt"], base).stdout).toBe("3 t.txt\n");
+    expect(run("wc", ["-lw"], base).stdout).toBe("0 0\n");
+    expect(run("wc", ["t.txt"], base).stdout).toBe("3 4 19 t.txt\n");
   });
 
   it("answers true, false and : by status", () => {
