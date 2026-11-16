@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { Field } from "../controls/Field.tsx";
 import * as styles from "./options.css.ts";
 import { LatestControl } from "./LatestControl.tsx";
-import type { LatestSettings, Options as OptionValues } from "../scenario.ts";
+import type { LatestSettings, Options as OptionValues } from "../../host/scenario.ts";
 
 /** The properties of an {@link Options} row. */
 export interface OptionsProps {

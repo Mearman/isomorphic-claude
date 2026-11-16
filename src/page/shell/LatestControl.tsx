@@ -3,7 +3,7 @@ import { PLATFORMS } from "../../latest/registry.ts";
 import { Choice } from "../controls/Choice.tsx";
 import { Field } from "../controls/Field.tsx";
 import { Toggle } from "../controls/Toggle.tsx";
-import type { LatestSettings } from "../scenario.ts";
+import type { LatestSettings } from "../../host/scenario.ts";
 
 /** The properties of a {@link LatestControl}. */
 export interface LatestControlProps {

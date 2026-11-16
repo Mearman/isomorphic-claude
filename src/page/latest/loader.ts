@@ -7,7 +7,7 @@ import { packLayout } from "../../latest/pack.ts";
 import type { PlatformOption } from "../../latest/registry.ts";
 import { createLatestSteps } from "../../latest/steps.ts";
 import { pageEsbuild } from "./esbuild.ts";
-import { createSmokeRun } from "./smoke-frame.ts";
+import { createSmokeRun } from "../../host/smoke-frame.ts";
 
 /** What the loader is asked for. */
 export interface LatestRequest {

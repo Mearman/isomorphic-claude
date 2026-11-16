@@ -2,29 +2,10 @@
  * The files the in-browser build reads from a file system the browser does not have: the shim sources, the entry file and the npm packages the shims import, carried as data and served to esbuild-wasm by a plugin. `src/build/shim-pack.ts` makes the pack when the page is built.
  */
 import type { Plugin } from "esbuild";
-import { z } from "zod";
 import type { BrowserBuildOptions } from "./browser-build.ts";
 import type { EsbuildBuild } from "../build/bundle.ts";
-
-/** The directory every file of the pack appears to be under. */
-export const PACK_ROOT = "/pack";
-
-/** Where the shim sources are, in the pack. */
-export const PACK_SHIM_DIR = `${PACK_ROOT}/src/shims`;
-
-/** The entry file, in the pack. */
-export const PACK_ENTRY = `${PACK_ROOT}/src/entry/browser-entry.ts`;
-
-/** The files of the pack and how the imports in them resolve. */
-export const shimPackSchema = z.object({
-  /** Each file's text, by its path under `PACK_ROOT`. */
-  files: z.record(z.string(), z.string()),
-  /** For each importing file (or, for the package directory itself, `PACK_ROOT`), the file each import specifier resolved to when the pack was made. */
-  resolutions: z.record(z.string(), z.record(z.string(), z.string())),
-});
-
-/** A pack of the shims and their packages. */
-export type ShimPack = z.infer<typeof shimPackSchema>;
+import { PACK_ENTRY, PACK_ROOT, PACK_SHIM_DIR } from "../build/pack-types.ts";
+import type { ShimPack } from "../build/pack-types.ts";
 
 /** The namespace of modules served from the pack. */
 const NAMESPACE = "pack";

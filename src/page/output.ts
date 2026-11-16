@@ -4,7 +4,7 @@ import {
   streamEventSchema,
   toolResultSchema,
   type StreamEvent,
-} from "./protocol.ts";
+} from "../host/protocol.ts";
 import { z } from "zod";
 
 /** Whether a tool call has an answer yet, and whether the answer was an error. */

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { defaultLatest, type LatestSettings } from "../scenario.ts";
+import { defaultLatest, type LatestSettings } from "../../host/scenario.ts";
 import { LatestControl } from "./LatestControl.tsx";
 
 /** The opt-in to the newest Claude Code: a toggle that is off by default because the download is large, the registry to read it from and the platform package to take its code from. */

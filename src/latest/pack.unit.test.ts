@@ -4,8 +4,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createShimPack } from "../build/shim-pack.ts";
 import { buildSyntheticBinary } from "../build/synthetic-binary.ts";
 import { buildInBrowser } from "./browser-build.ts";
-import { packLayout, shimPackSchema, withShimPack } from "./pack.ts";
-import type { ShimPack } from "./pack.ts";
+import { shimPackSchema } from "../build/pack-types.ts";
+import type { ShimPack } from "../build/pack-types.ts";
+import { packLayout, withShimPack } from "./pack.ts";
 
 const REPOSITORY = path.resolve(import.meta.dirname, "..", "..");
 

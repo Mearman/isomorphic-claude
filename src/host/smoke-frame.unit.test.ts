@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Loaded } from "../../latest/orchestrator.ts";
+import type { Loaded } from "../latest/orchestrator.ts";
 import { createSmokeRun } from "./smoke-frame.ts";
 
 const candidate: Loaded = { version: "1.0.0", bundle: "export {};", assets: { "/$bunfs/a": "a" } };

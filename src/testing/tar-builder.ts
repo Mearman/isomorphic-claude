@@ -87,7 +87,7 @@ export function buildTar(files: readonly TarFile[]): Uint8Array {
     }
     if (file.gnuLongName === true) {
       const name = encoder.encode(`${file.path}\0`);
-      parts.push(header("././@LongLink", name.length, "L"), padded(name));
+      parts.push(header("./@LongLink", name.length, "L"), padded(name));
     }
     parts.push(header(file.path, bytes.length, "0"), padded(bytes));
   }

@@ -1,8 +1,8 @@
-import type { Loaded } from "../../latest/orchestrator.ts";
-import { printedVersion } from "../../latest/smoke.ts";
-import type { SmokeRun } from "../../latest/smoke.ts";
-import { frameMessageSchema } from "../protocol.ts";
-import { buildSmokeScenario } from "../scenario.ts";
+import type { Loaded } from "../latest/orchestrator.ts";
+import { printedVersion } from "../latest/smoke.ts";
+import type { SmokeRun } from "../latest/smoke.ts";
+import { frameMessageSchema } from "./protocol.ts";
+import { buildSmokeScenario } from "./scenario.ts";
 
 /** Where the runner frame is served. */
 const RUNNER_URL = "/runner.html";
