@@ -72,6 +72,7 @@
     "build:bundle": "node src/cli/build-bundle.ts",
     "build:page": "vite build",
     "build:storybook": "storybook build -o storybook-static",
+    "e2e": "node e2e/run.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --cache --cache-location .eslintcache --max-warnings 0",
