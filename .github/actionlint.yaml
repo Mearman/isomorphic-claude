@@ -1,0 +1,4 @@
+# The runner-selection workflow falls back to a Blacksmith label that actionlint does not know.
+self-hosted-runner:
+  labels:
+    - blacksmith-2vcpu-ubuntu-2404
