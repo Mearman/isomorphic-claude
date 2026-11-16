@@ -44,12 +44,14 @@ pnpm exec vite build       # writes dist/page
 pnpm start                 # ssh forward to a model gateway, then the page server; prints the URL, opens no browser
 ```
 
+`pnpm run dev` and `pnpm run preview` run the page under Vite with hot reload: a plugin in `src/server/vite-plugin.ts` gives it the isolation headers and the same guarded `/gw/<port>` relay, and serves the built bundle when it exists.
+
 `pnpm start --dry-run` prints the two commands it would run. The gateway is whatever answers on the forwarded port; the page's gateway-port field and model field choose it. Set the effort field to a level the model's chat template accepts.
 
 ## Checks
 
 - `pnpm run verify` runs typecheck, lint and the unit tests (the DOM tests use jsdom).
-- `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero, not zero, when it is missing.
+- `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero when it is missing.
 - `pnpm run e2e:fallback` forces each latest-mode failure and checks the page falls back and says why; `pnpm run e2e:latest-fixture` runs latest mode against a local fake registry serving a synthetic package.
 - CI runs typecheck, lint, format, tests and the Storybook build on the organisation's self-hosted runners.
 
