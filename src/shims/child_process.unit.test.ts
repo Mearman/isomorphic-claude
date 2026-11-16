@@ -563,6 +563,22 @@ describe("spawn", () => {
     expect(mixed.stderr).not.toBeNull();
   });
 
+  it("writes the output of a standard stream given as a file descriptor to that file, as the CLI's Bash tool relies on", async () => {
+    const dir = vfsDirectory();
+    const out = fs.openSync(`${dir}/out.log`, "w");
+    const err = fs.openSync(`${dir}/err.log`, "w");
+    const child = spawn("bash", ["-c", "echo hello; echo oops >&2"], {
+      stdio: ["pipe", out, err],
+    });
+    expect([child.stdout, child.stderr]).toEqual([null, null]);
+    // The CLI closes its copies of the descriptors as soon as the spawn call returns.
+    fs.closeSync(out);
+    fs.closeSync(err);
+    await observe(child);
+    expect(fs.readFileSync(`${dir}/out.log`, "utf8")).toBe("hello\n");
+    expect(fs.readFileSync(`${dir}/err.log`, "utf8")).toBe("oops\n");
+  });
+
   it("fails an unknown program by ending stdout, stderr and stdin and emitting error then close", async () => {
     const child = spawn("no-such-program", ["x", "y"]);
     const ended: string[] = [];
