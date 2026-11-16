@@ -83,7 +83,9 @@
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --no-open",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test"
+    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test",
+    "dev": "vite",
+    "preview": "vite preview"
   },
   "type": "module"
 }
