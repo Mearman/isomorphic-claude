@@ -27,7 +27,7 @@ The page can instead build the newest published Claude Code in the browser: it r
 
 ## UI stack
 
-The chat page is React with vanilla-extract and React Aria Components, the stack of Commodore's UI: a theme contract in `src/page/tokens.css.ts` (light and dark follow the system), one `.css.ts` file per area, and React Aria Components for every interactive element. There is no hand-written stylesheet, no inline style and no raw `button`, `input` or `textarea`; a lint rule enforces that in `src/page`. The controls live in `src/page/controls` and the page chrome in `src/page/shell`.
+The chat page is React with vanilla-extract (`@vanilla-extract/css` and its Vite plugin) and React Aria Components (`react-aria-components`), the stack of Commodore's UI: a theme contract in `src/page/tokens.css.ts` (light and dark follow the system), one `.css.ts` file per area, and React Aria Components for every interactive element. There is no hand-written stylesheet, no inline style and no raw `button`, `input` or `textarea`; a lint rule enforces that in `src/page`. The controls live in `src/page/controls` and the page chrome in `src/page/shell`.
 
 ## Storybook
 

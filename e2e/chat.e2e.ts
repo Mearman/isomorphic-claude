@@ -12,7 +12,15 @@ import {
 } from "./driver.ts";
 
 /** The ids the page must carry for a script to drive it. */
-const CONTROL_IDS = ["prompt", "gateway", "effort", "run", "status", "output", "files"] as const;
+const CONTROL_SELECTORS = [
+  "#prompt",
+  "#gateway",
+  "#effort",
+  "#run",
+  "#status",
+  "#output",
+  "#files",
+] as const;
 
 /** How the Stop test ends a run. */
 const STOP_WAYS = ["button", "escape"] as const;
@@ -145,7 +153,10 @@ export async function runChat(): Promise<Outcome[]> {
     const { page, errors } = await harness.launchBrowser();
     const missingIds = (
       await Promise.all(
-        CONTROL_IDS.map(async (id) => ({ id, count: await page.locator(`#${id}`).count() })),
+        CONTROL_SELECTORS.map(async (selector) => ({
+          id: selector.slice(1),
+          count: await page.locator(selector).count(),
+        })),
       )
     )
       .filter(({ count }) => count !== 1)
