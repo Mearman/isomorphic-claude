@@ -1,0 +1,65 @@
+import type { ReactElement } from "react";
+import { Field } from "./controls/Field.tsx";
+import * as styles from "./options.css.ts";
+import type { Options as OptionValues } from "./scenario.ts";
+
+/** The properties of an {@link Options} row. */
+export interface OptionsProps {
+  readonly options: OptionValues;
+  readonly onChange: (key: keyof OptionValues, value: string) => void;
+}
+
+const GATEWAY_SIZE = 6;
+const MODEL_SIZE = 14;
+const EFFORT_SIZE = 7;
+const LIMIT_SIZE = 3;
+
+/** The gateway port, model, effort and time limit of the next message, as the person typed them. */
+export function Options({ options, onChange }: OptionsProps): ReactElement {
+  return (
+    <div className={styles.options}>
+      <Field
+        label="gateway port"
+        inputId="gateway"
+        size={GATEWAY_SIZE}
+        inputMode="numeric"
+        value={options.gateway}
+        onChange={(value) => {
+          onChange("gateway", value);
+        }}
+      />
+      <Field
+        label="model"
+        inputId="model"
+        size={MODEL_SIZE}
+        value={options.model}
+        onChange={(value) => {
+          onChange("model", value);
+        }}
+      />
+      <Field
+        label="effort"
+        inputId="effort"
+        size={EFFORT_SIZE}
+        value={options.effort}
+        onChange={(value) => {
+          onChange("effort", value);
+        }}
+      />
+      <Field
+        label="limit (min)"
+        inputId="limit"
+        size={LIMIT_SIZE}
+        inputMode="numeric"
+        value={options.limit}
+        onChange={(value) => {
+          onChange("limit", value);
+        }}
+      />
+      <span>
+        No real shell, git, node or network: the CLI sees only the files on the right. Each message
+        is a new process that resumes the conversation.
+      </span>
+    </div>
+  );
+}
