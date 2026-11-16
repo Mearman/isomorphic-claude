@@ -246,6 +246,7 @@ export class Shell {
       if (value !== undefined) this.globals.set(name, scalar(value, true));
     }
     this.globals.set("PWD", scalar(cwd, true));
+    this.globals.set("BASH_VERSION", scalar("5.2.0(1)-release"));
     this.expander = new Expander(this.host());
     this.current = this.rootIo();
   }

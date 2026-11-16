@@ -5,6 +5,7 @@ import * as fs from "../fs.ts";
 import { formatPrintf } from "./shell/printf.ts";
 import { decodeAnsiC } from "./shell/expansion.ts";
 import { rg } from "./ripgrep.ts";
+import { sed } from "./sed.ts";
 import type { Program, ProgramContext } from "./types.ts";
 
 const SHELL_ERROR_STATUS = 1;
@@ -12,6 +13,7 @@ const LS_ERROR_STATUS = 2;
 const GIT_NOT_A_REPOSITORY_STATUS = 128;
 const PS_START_AGE_MS = 5000;
 const DEFAULT_HEAD_LINES = 10;
+const WC_FIELD_WIDTH = 1;
 
 /** The arguments that are not options, in order. */
 const operands = (args: readonly string[]): string[] =>
@@ -449,17 +451,61 @@ const date: Program = (context) => {
   return 0;
 };
 
-const wc: Program = (context) => {
-  const [file] = operands(context.args);
-  const text = textOf(context, file);
-  const lines = text.split("\n").length - 1;
-  context.out(
-    context.args.includes("-l")
-      ? `${String(lines)}\n`
-      : `${String(lines)} ${String(text.split(/\s+/).filter(Boolean).length)} ${String(text.length)}\n`,
-  );
+/** The counts `wc` prints for one text, selected by the flags it was given. */
+function wcLine(text: string, flags: ReadonlySet<string>, label: string | undefined): string {
+  const counts: [string, number][] = [
+    ["l", text.split("\n").length - 1],
+    ["w", text.split(/\s+/).filter(Boolean).length],
+    ["m", Array.from(text).length],
+    ["c", new TextEncoder().encode(text).length],
+  ];
+  const chosen =
+    flags.size === 0
+      ? counts.filter(([flag]) => flag !== "m")
+      : counts.filter(([flag]) => flags.has(flag));
+  const width = flags.size === 1 && label === undefined ? 0 : WC_FIELD_WIDTH;
 
-  return 0;
+  return `${chosen.map(([, value]) => String(value).padStart(width)).join(" ")}${label === undefined ? "" : ` ${label}`}\n`;
+}
+
+const wc: Program = (context) => {
+  const flags = new Set<string>();
+  for (const argument of context.args) {
+    if (/^-[lwmc]+$/.test(argument)) for (const flag of argument.slice(1).split("")) flags.add(flag);
+  }
+  const files = operands(context.args);
+  if (files.length === 0) {
+    context.out(wcLine(context.stdinText(), flags, undefined));
+
+    return 0;
+  }
+  let status = 0;
+  const totals = { text: "" };
+  for (const file of files) {
+    try {
+      const text = textOf(context, file);
+      totals.text += text;
+      context.out(wcLine(text, flags, file));
+    } catch {
+      context.err(`wc: ${file}: No such file or directory\n`);
+      status = SHELL_ERROR_STATUS;
+    }
+  }
+  if (files.length > 1) context.out(wcLine(totals.text, flags, "total"));
+
+  return status;
+};
+
+const readlink: Program = (context) => {
+  const [target] = operands(context.args);
+  if (target === undefined) return SHELL_ERROR_STATUS;
+  try {
+    context.out(`${context.args.includes("-f") ? context.abs(target) : fs.readlinkSync(context.abs(target))}\n`);
+
+    return 0;
+  } catch {
+    return SHELL_ERROR_STATUS;
+  }
 };
 
 const env: Program = (context) => {
@@ -529,6 +575,8 @@ export const programs = new Map<string, Program>([
   ["whoami", whoami],
   ["date", date],
   ["wc", wc],
+  ["sed", sed],
+  ["readlink", readlink],
   ["env", env],
   ["git", git],
   ["ps", ps],
