@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { createShimPack } from "./src/build/shim-pack.ts";
 
 const PAGE_ROOT = resolve(import.meta.dirname, "src/page");
 const RUNNER_HTML = resolve(import.meta.dirname, "src/runner/runner.html");
@@ -44,10 +45,32 @@ function runnerFrame(): Plugin {
   };
 }
 
+/** The id of the module that carries the pack of shim and package sources. */
+const SHIM_PACK_ID = "virtual:shim-pack";
+/** Vite's marker for a module that is not a file. */
+const VIRTUAL_PREFIX = "\0";
+
+/**
+ * Serves `virtual:shim-pack`: the shims, the entry and the npm packages they import, as the data the in-browser build reads in place of a file system (`src/latest/pack.ts`). The page imports it only when latest mode first needs it, so it is a chunk of its own.
+ */
+function shimPack(): Plugin {
+  return {
+    name: "shim-pack",
+    resolveId(id) {
+      return id === SHIM_PACK_ID ? `${VIRTUAL_PREFIX}${SHIM_PACK_ID}` : undefined;
+    },
+    async load(id) {
+      if (id !== `${VIRTUAL_PREFIX}${SHIM_PACK_ID}`) return undefined;
+
+      return `export default ${JSON.stringify(await createShimPack(import.meta.dirname))};`;
+    },
+  };
+}
+
 /** The chat page and the frame that boots one CLI process per run, both built into `dist/page`. */
 export default defineConfig({
   root: PAGE_ROOT,
-  plugins: [runnerFrame(), vanillaExtractPlugin(), react()],
+  plugins: [runnerFrame(), shimPack(), vanillaExtractPlugin(), react()],
   server: { host: "127.0.0.1" },
   build: {
     outDir: resolve(import.meta.dirname, "dist/page"),

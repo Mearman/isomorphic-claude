@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RunnerFrame } from "./RunnerFrame.tsx";
+import { STARTING_FILES } from "./scenario.ts";
+import type { Run } from "./state.ts";
+
+const created: string[] = [];
+const revoked: string[] = [];
+
+beforeEach(() => {
+  created.length = 0;
+  revoked.length = 0;
+  Reflect.deleteProperty(window, "__SCENARIO");
+  URL.createObjectURL = () => {
+    const url = `blob:test/${String(created.length)}`;
+    created.push(url);
+
+    return url;
+  };
+  URL.revokeObjectURL = (url) => {
+    revoked.push(url);
+  };
+});
+
+afterEach(cleanup);
+
+const scenario = { args: ["-p", "hi"], env: {}, files: STARTING_FILES, cwd: "/work", timeoutMs: 1 };
+
+describe("RunnerFrame", () => {
+  it("draws nothing without a run", () => {
+    render(<RunnerFrame run={null} onMessage={vi.fn<() => void>()} />);
+
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("hands the build-time bundle's frame the scenario alone, with no bundle URL or assets", () => {
+    const run: Run = { id: 1, scenario, bundle: null };
+    render(<RunnerFrame run={run} onMessage={vi.fn<() => void>()} />);
+
+    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("/runner.html");
+    expect(window.__SCENARIO).toEqual(scenario);
+    expect(created).toEqual([]);
+  });
+
+  it("hands the latest bundle to the frame as a blob URL with its assets, and revokes it when the run ends", () => {
+    const run: Run = {
+      id: 1,
+      scenario,
+      bundle: { bundle: "export {};", assets: { "/$bunfs/a": "a" } },
+    };
+    const { rerender } = render(<RunnerFrame run={run} onMessage={vi.fn<() => void>()} />);
+
+    expect(window.__SCENARIO).toEqual({
+      ...scenario,
+      bundleUrl: created[0],
+      assets: { "/$bunfs/a": "a" },
+    });
+    expect(revoked).toEqual([]);
+
+    rerender(<RunnerFrame run={null} onMessage={vi.fn<() => void>()} />);
+    expect(revoked).toEqual(created);
+  });
+});

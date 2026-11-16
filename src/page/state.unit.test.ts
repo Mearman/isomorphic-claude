@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
+import type { LoadResult } from "../latest/orchestrator.ts";
 import type { FrameMessage } from "./protocol.ts";
 import { STARTING_FILES } from "./scenario.ts";
 import { assistant, init, lines } from "./stream.fixtures.ts";
-import { DEFAULT_DRAFT, initialState, reduce, type Action, type State } from "./state.ts";
+import {
+  DEFAULT_DRAFT,
+  initialState,
+  needsLatest,
+  reduce,
+  type Action,
+  type State,
+} from "./state.ts";
 
 const ORIGIN = "http://127.0.0.1:5173";
 
@@ -141,5 +149,136 @@ describe("reduce", () => {
     });
     const running = apply(initialState(), send);
     expect(reduce(running, { type: "reset" })).toBe(running);
+  });
+});
+
+describe("latest mode", () => {
+  const latestResult: LoadResult = {
+    source: "latest",
+    version: "9.9.9",
+    bundle: "code",
+    assets: { "/$bunfs/x.txt": "x" },
+    fromCache: false,
+  };
+  const buildResult: LoadResult = {
+    source: "build",
+    version: "1.0.0",
+    bundle: "b",
+    assets: {},
+    reason: { stage: "packument", message: "404" },
+  };
+  const on: Action = { type: "latest-setting", patch: { enabled: true } };
+
+  it("is off by default, with the public registry and a Linux platform", () => {
+    expect(initialState().latest).toEqual({
+      enabled: false,
+      registry: "https://registry.npmjs.org",
+      platform: "linux-x64",
+    });
+    expect(needsLatest(initialState())).toBe(false);
+  });
+
+  it("needs the loader once it is on and nothing has been decided", () => {
+    expect(needsLatest(apply(initialState(), on))).toBe(true);
+  });
+
+  it("shows the loader's stage in the status and holds the next message while it works", () => {
+    const loading = apply(initialState(), on, { type: "latest-start" });
+
+    expect(loading).toMatchObject({ status: "latest: packument", run: null });
+    expect(needsLatest(loading)).toBe(false);
+    expect(reduce(loading, send)).toBe(loading);
+    expect(reduce(loading, { type: "reset" })).toBe(loading);
+
+    const downloading = reduce(loading, {
+      type: "latest-progress",
+      progress: { kind: "download", read: 5_000_000, total: 10_000_000 },
+    });
+    expect(downloading.status).toBe("latest: download 5.0 of 10.0 MB");
+  });
+
+  it("runs the next message on the latest bundle it loaded", () => {
+    const state = apply(
+      initialState(),
+      on,
+      { type: "latest-start" },
+      { type: "latest-done", result: latestResult },
+      send,
+    );
+
+    expect(state.source).toEqual({ kind: "latest", version: "9.9.9", fromCache: false });
+    expect(state.run?.bundle).toEqual({ bundle: "code", assets: { "/$bunfs/x.txt": "x" } });
+    expect(state.status).toBe("running");
+    expect(needsLatest(state)).toBe(false);
+  });
+
+  it("runs on the build-time bundle's own address after a fallback, and says why", () => {
+    const state = apply(
+      initialState(),
+      on,
+      { type: "latest-start" },
+      { type: "latest-done", result: buildResult },
+      send,
+    );
+
+    expect(state.source).toEqual({
+      kind: "fallback",
+      version: "1.0.0",
+      stage: "packument",
+      message: "404",
+    });
+    expect(state.run).toMatchObject({ bundle: null });
+  });
+
+  it("clears the decision when a setting changes, so the next message loads again", () => {
+    const decided = apply(
+      initialState(),
+      on,
+      { type: "latest-start" },
+      { type: "latest-done", result: latestResult },
+    );
+    const changed = reduce(decided, { type: "latest-setting", patch: { registry: "http://x" } });
+
+    expect(changed).toMatchObject({ source: null, chosen: null });
+    expect(changed.latest.registry).toBe("http://x");
+    expect(needsLatest(changed)).toBe(true);
+  });
+
+  it("turning latest off leaves messages on the build-time bundle with no source line", () => {
+    const state = apply(
+      initialState(),
+      on,
+      { type: "latest-start" },
+      { type: "latest-done", result: latestResult },
+      { type: "latest-setting", patch: { enabled: false } },
+      send,
+    );
+
+    expect(state.source).toBeNull();
+    expect(state.run?.bundle).toBeNull();
+  });
+
+  it("stops the loader: the status says stopped and a late result is ignored", () => {
+    const stopped = apply(initialState(), on, { type: "latest-start" }, { type: "stop" });
+
+    expect(stopped).toMatchObject({ status: "stopped", loading: null });
+    expect(reduce(stopped, { type: "latest-done", result: latestResult })).toBe(stopped);
+    expect(
+      reduce(stopped, {
+        type: "latest-progress",
+        progress: { kind: "download", read: 1, total: undefined },
+      }),
+    ).toBe(stopped);
+  });
+
+  it("reports a loader that could not even read the build-time bundle", () => {
+    const failed = apply(
+      initialState(),
+      on,
+      { type: "latest-start" },
+      { type: "latest-failed", message: "/version.json answered 404" },
+    );
+
+    expect(failed).toMatchObject({ loading: null, status: "latest: /version.json answered 404" });
   });
 });

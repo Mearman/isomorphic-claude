@@ -68,3 +68,58 @@ export const disclosureTrigger = style({
   textAlign: "left",
   selectors: { "&[data-focus-visible]": focusRing },
 });
+
+/** A button that stays pressed: the look of one that is off, and of one that is on. */
+export const toggle = style({
+  background: "transparent",
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.size.radius,
+  color: vars.color.text,
+  cursor: "pointer",
+  font: "inherit",
+  fontSize: vars.font.small,
+  padding: "2px 10px",
+  selectors: {
+    "&[data-selected]": {
+      background: vars.color.accent,
+      borderColor: vars.color.accent,
+      color: vars.color.onAccent,
+    },
+    "&[data-disabled]": { cursor: "default", opacity: 0.45 },
+    "&[data-focus-visible]": focusRing,
+  },
+});
+
+/** The box that shows the chosen value of a list and opens the list. */
+export const choiceTrigger = style({
+  background: vars.color.panel,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: "5px",
+  color: "inherit",
+  cursor: "pointer",
+  font: "inherit",
+  fontSize: vars.font.small,
+  padding: "2px 6px",
+  selectors: { "&[data-focus-visible]": focusRing },
+});
+
+/** The list of values that opens from a choice. */
+export const choicePopover = style({
+  background: vars.color.panel,
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: "5px",
+  minWidth: "var(--trigger-width)",
+});
+
+export const choiceList = style({ fontSize: vars.font.small, outline: "none", padding: "2px" });
+
+export const choiceItem = style({
+  borderRadius: "4px",
+  cursor: "pointer",
+  outline: "none",
+  padding: "2px 8px",
+  selectors: {
+    "&[data-focused]": { background: vars.color.userFill },
+    "&[data-selected]": { color: vars.color.accent, fontWeight: 600 },
+  },
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactElement } from "react";
 import { frameMessageSchema, type FrameMessage } from "./protocol.ts";
 import type { Run } from "./state.ts";
 
@@ -9,7 +9,7 @@ export interface RunnerFrameProps {
   readonly onMessage: (message: FrameMessage) => void;
 }
 
-/** Hosts one CLI process in a hidden frame and passes on what it posts. Removing the frame, by ending the run, ends the process with it. */
+/** Hosts one CLI process in a hidden frame and passes on what it posts. Removing the frame, by ending the run, ends the process with it. A run that carries the latest bundle gives the frame a blob URL of it, in place of the build-time bundle the frame otherwise loads. */
 export function RunnerFrame({ run, onMessage }: RunnerFrameProps): ReactElement | null {
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
@@ -25,20 +25,24 @@ export function RunnerFrame({ run, onMessage }: RunnerFrameProps): ReactElement 
     };
   }, [onMessage]);
 
-  if (run === null) return null;
-  const { scenario } = run;
+  useLayoutEffect(() => {
+    if (run === null) return undefined;
+    const { scenario, bundle } = run;
+    if (bundle === null) {
+      window.__SCENARIO = scenario;
 
-  return (
-    <iframe
-      key={run.id}
-      ref={(element) => {
-        // The frame's script reads this through `window.parent` when it loads, which is after this commit.
-        if (element !== null) window.__SCENARIO = scenario;
-        frame.current = element;
-      }}
-      src="/runner.html"
-      title="Claude Code process"
-      hidden
-    />
-  );
+      return undefined;
+    }
+    // The frame imports the bundle from this URL, which the page revokes when the run ends.
+    const bundleUrl = URL.createObjectURL(new Blob([bundle.bundle], { type: "text/javascript" }));
+    window.__SCENARIO = { ...scenario, bundleUrl, assets: { ...bundle.assets } };
+
+    return () => {
+      URL.revokeObjectURL(bundleUrl);
+    };
+  }, [run]);
+
+  if (run === null) return null;
+
+  return <iframe key={run.id} ref={frame} src="/runner.html" title="Claude Code process" hidden />;
 }

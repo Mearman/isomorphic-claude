@@ -1,12 +1,18 @@
 import type { ReactElement } from "react";
 import { Field } from "../controls/Field.tsx";
 import * as styles from "./options.css.ts";
-import type { Options as OptionValues } from "../scenario.ts";
+import { LatestControl } from "./LatestControl.tsx";
+import type { LatestSettings, Options as OptionValues } from "../scenario.ts";
 
 /** The properties of an {@link Options} row. */
 export interface OptionsProps {
   readonly options: OptionValues;
   readonly onChange: (key: keyof OptionValues, value: string) => void;
+  /** The Latest control; without it the row has none, as on a page that cannot load the newest Claude Code. */
+  readonly latest?: {
+    readonly settings: LatestSettings;
+    readonly onChange: (patch: Partial<LatestSettings>) => void;
+  };
 }
 
 const GATEWAY_SIZE = 6;
@@ -14,8 +20,8 @@ const MODEL_SIZE = 14;
 const EFFORT_SIZE = 7;
 const LIMIT_SIZE = 3;
 
-/** The gateway port, model, effort and time limit of the next message, as the person typed them. */
-export function Options({ options, onChange }: OptionsProps): ReactElement {
+/** The gateway port, model, effort and time limit of the next message, as the person typed them, and the Latest control. */
+export function Options({ options, onChange, latest }: OptionsProps): ReactElement {
   return (
     <div className={styles.options}>
       <Field
@@ -56,6 +62,9 @@ export function Options({ options, onChange }: OptionsProps): ReactElement {
           onChange("limit", value);
         }}
       />
+      {latest === undefined ? null : (
+        <LatestControl latest={latest.settings} onChange={latest.onChange} />
+      )}
       <span>
         No real shell, git, node or network: the CLI sees only the files on the right. Each message
         is a new process that resumes the conversation.

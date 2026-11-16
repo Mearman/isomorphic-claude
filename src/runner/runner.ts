@@ -33,7 +33,7 @@ const SETTLE_MS = 200;
 const FALLBACK_TIMEOUT_MS = 900_000;
 const REJECTION_LIMIT = 600;
 const IMPORT_LIMIT = 900;
-/** Where the server serves the built CLI bundle. It is not part of this source, so the bundler must leave the import alone. */
+/** Where the server serves the build-time CLI bundle, which a scenario without a `bundleUrl` runs. It is not part of this source, so the bundler must leave the import alone. */
 const CLI_BUNDLE = "/cli.browser.mjs";
 const ASSETS_URL = "/assets.json";
 const CONSOLE_STREAMS = [
@@ -57,8 +57,7 @@ async function main(): Promise<void> {
     cwd: scenario.cwd,
   };
   window.__VFS = scenario.files;
-  const assetsResponse = await fetch(ASSETS_URL);
-  window.__ASSETS = z.unknown().parse(await assetsResponse.json());
+  window.__ASSETS = scenario.assets ?? z.unknown().parse(await (await fetch(ASSETS_URL)).json());
   const errors: string[] = [];
   const out: Output = { stdout: "", stderr: "" };
   window.__OUT = out;
@@ -90,7 +89,7 @@ async function main(): Promise<void> {
     post({ type: "progress", out, files: workFiles() });
   }, PROGRESS_INTERVAL_MS);
   try {
-    await import(/* @vite-ignore */ CLI_BUNDLE);
+    await import(/* @vite-ignore */ scenario.bundleUrl ?? CLI_BUNDLE);
   } catch (error) {
     if (!onExit(error)) errors.push(`import: ${describeError(error, IMPORT_LIMIT)}`);
   }
