@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest";
+import { BunExtractError, extractBunGraph, extractBunModules } from "./bun-extract.ts";
+import { buildSyntheticBinary } from "./synthetic-binary.ts";
+import type { SyntheticLayout, SyntheticModule } from "./synthetic-binary.ts";
+
+const LAYOUTS: readonly SyntheticLayout[] = [
+  "macho-arm64",
+  "macho-x64",
+  "macho-fat",
+  "macho-fat64",
+  "elf-appended",
+  "elf-appended-with-length",
+  "elf-section",
+];
+
+const BINARY_CONTENTS = new Uint8Array([0, 1, 2, 255, 254, 0, 7]);
+
+const MODULES: readonly SyntheticModule[] = [
+  { name: "/$bunfs/root/entry", contents: 'import "./dep.js";\nexport const x = "é";' },
+  { name: "/$bunfs/root/dep.js", contents: "export default 1;", format: "cjs" },
+  { name: "/$bunfs/root/readme.md", contents: "# text", loader: 13, format: "none" },
+  { name: "/$bunfs/root/blob.zst", contents: BINARY_CONTENTS, loader: 5, format: "none" },
+  { name: "/$bunfs/root/empty.js", contents: "" },
+];
+
+const TRAILER_BYTES = 16;
+const OFFSETS_BYTES = 32;
+const MODULES_OFFSET_FIELD = 8;
+const MODULES_LENGTH_FIELD = 12;
+const ENTRY_FIELD = 16;
+
+/** The index of the Offsets struct in an image that ends with the payload. */
+function offsetsAt(binary: Uint8Array): number {
+  return binary.length - TRAILER_BYTES - OFFSETS_BYTES;
+}
+
+/** A copy of `binary` with the u32 at `index` replaced. */
+function withU32(binary: Uint8Array, index: number, value: number): Uint8Array {
+  const copy = binary.slice();
+  new DataView(copy.buffer).setUint32(index, value, true);
+
+  return copy;
+}
+
+/** The message of the error thrown by extracting `binary`. */
+function failure(binary: Uint8Array): string {
+  try {
+    extractBunModules(binary);
+  } catch (error) {
+    expect(error).toBeInstanceOf(BunExtractError);
+
+    return error instanceof Error ? error.message : "";
+  }
+
+  return "no error";
+}
+
+describe("buildSyntheticBinary and extractBunModules", () => {
+  it.each(LAYOUTS)("round-trips the modules of the %s layout", (layout) => {
+    const graph = extractBunGraph(
+      buildSyntheticBinary({ layout, modules: MODULES, entryPointId: 1 }),
+    );
+    expect(graph.entryPointId).toBe(1);
+    expect(
+      graph.modules.map((module) => ({
+        name: module.name,
+        text: new TextDecoder().decode(module.bytes),
+        loader: module.loader,
+        format: module.format,
+      })),
+    ).toEqual(
+      MODULES.map((module) => ({
+        name: module.name,
+        text:
+          typeof module.contents === "string"
+            ? module.contents
+            : new TextDecoder().decode(module.contents),
+        loader: module.loader ?? 1,
+        format: module.format ?? "esm",
+      })),
+    );
+  });
+
+  it("returns binary contents byte for byte", () => {
+    const modules = extractBunModules(
+      buildSyntheticBinary({ layout: "macho-arm64", modules: MODULES }),
+    );
+    expect([...(modules[3]?.bytes ?? [])]).toEqual([...BINARY_CONTENTS]);
+  });
+
+  it("reads a payload holding no modules", () => {
+    expect(
+      extractBunModules(buildSyntheticBinary({ layout: "elf-appended", modules: [] })),
+    ).toEqual([]);
+  });
+
+  describe("error paths", () => {
+    const macho = buildSyntheticBinary({ layout: "macho-arm64", modules: MODULES });
+    const elf = buildSyntheticBinary({ layout: "elf-appended", modules: MODULES });
+
+    it("rejects a file too short to be an executable", () => {
+      expect(failure(new Uint8Array(3))).toContain("too short");
+    });
+
+    it("rejects a file with an unknown magic number", () => {
+      expect(failure(new Uint8Array(macho.length))).toContain("not a 64-bit Mach-O");
+    });
+
+    it("rejects a truncated Mach-O file", () => {
+      expect(failure(macho.slice(0, macho.length - TRAILER_BYTES - 1))).toContain("out of range");
+    });
+
+    it("rejects a truncated ELF file with a missing trailer", () => {
+      expect(failure(elf.slice(0, elf.length - 1))).toContain("no .bun section and no Bun trailer");
+    });
+
+    it("rejects a Mach-O image with no __BUN segment", () => {
+      const copy = macho.slice();
+      const at = new TextDecoder("latin1").decode(copy).indexOf("__BUN");
+      copy[at + 4] = 0x58;
+      expect(failure(copy)).toContain("no __BUN segment");
+    });
+
+    it("rejects an unknown trailer in a Mach-O image", () => {
+      const copy = macho.slice();
+      copy[copy.length - 2] = 0x21;
+      expect(failure(copy)).toContain("trailer is missing");
+    });
+
+    it("rejects an unknown trailer in an ELF file", () => {
+      const copy = elf.slice();
+      copy[copy.length - 2] = 0x21;
+      expect(failure(copy)).toContain("no .bun section and no Bun trailer");
+    });
+
+    it("rejects a module table that lies outside the payload", () => {
+      const broken = withU32(elf, offsetsAt(elf) + MODULES_OFFSET_FIELD, elf.length);
+      expect(failure(broken)).toContain("the module table is out of range");
+    });
+
+    it("rejects a payload byte count larger than the file", () => {
+      const copy = elf.slice();
+      copy[offsetsAt(elf) + 6] = 1;
+      expect(failure(copy)).toContain("exceeds");
+    });
+
+    it("rejects a module table of an unsupported record width", () => {
+      const length = new DataView(elf.buffer, elf.byteOffset).getUint32(
+        offsetsAt(elf) + MODULES_LENGTH_FIELD,
+        true,
+      );
+      expect(failure(withU32(elf, offsetsAt(elf) + MODULES_LENGTH_FIELD, length - 1))).toContain(
+        "52-byte record",
+      );
+    });
+
+    it("rejects a module whose contents point outside the payload", () => {
+      const tableOffset = new DataView(elf.buffer, elf.byteOffset).getUint32(
+        offsetsAt(elf) + MODULES_OFFSET_FIELD,
+        true,
+      );
+      const base =
+        offsetsAt(elf) - new DataView(elf.buffer, elf.byteOffset).getUint32(offsetsAt(elf), true);
+      const contentsLength = base + tableOffset + 12;
+      expect(failure(withU32(elf, contentsLength, elf.length))).toContain(
+        "module 0 contents is out of range",
+      );
+    });
+
+    it("rejects an entry point that is not a module", () => {
+      expect(failure(withU32(elf, offsetsAt(elf) + ENTRY_FIELD, MODULES.length))).toContain(
+        "entry point id",
+      );
+    });
+
+    it("rejects a 32-bit ELF file", () => {
+      const copy = elf.slice();
+      copy[4] = 1;
+      expect(failure(copy)).toContain("64-bit little-endian");
+    });
+
+    it("rejects a fat file whose slices hold no payload", () => {
+      const fat = buildSyntheticBinary({ layout: "macho-fat", modules: MODULES });
+      const copy = fat.slice();
+      const text = new TextDecoder("latin1").decode(copy);
+      for (let at = text.indexOf("__BUN"); at !== -1; at = text.indexOf("__BUN", at + 1)) {
+        copy[at + 4] = 0x58;
+      }
+      expect(failure(copy)).toContain("no slice of the fat Mach-O file");
+    });
+
+    it("rejects a fat file whose slice lies outside the file", () => {
+      const fat = buildSyntheticBinary({ layout: "macho-fat", modules: MODULES });
+      expect(failure(fat.slice(0, 100))).toContain("out of range");
+    });
+  });
+});
