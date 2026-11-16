@@ -56,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [typecheck, lint, format:check, test]
+        check: [typecheck, lint, format:check, test, build:storybook]
     runs-on: exadev-runners
     timeout-minutes: 15
     permissions:
