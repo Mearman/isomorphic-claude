@@ -1,0 +1,61 @@
+# browser-claude-code
+
+A private compatibility experiment: Claude Code's JavaScript running in a browser page, on a Node compatibility shim, with a chat page in front of it. The code that runs is the user's own installed copy of Claude Code, turned into a browser bundle on their machine. Nothing of Claude Code's is stored in this repository.
+
+## Terms and sharing
+
+This repository is private and stays private. Anthropic's terms bar reverse engineering, decompiling or duplicating its services and require the Claude Code binary to be unmodified and run as published when it is offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning an installed copy into a browser bundle sits inside that restriction, so:
+
+- the extracted modules, the built bundle and every Claude Code asset are never committed, pushed, put in an issue or shared; `dist/` and `extract/` are git-ignored and the build reads them from the installed copy;
+- nothing built here ships, is published or is offered to anyone else without Anthropic's say-so;
+- the repository holds only the shim, the build tooling, the server and the chat page, written here.
+
+CI never fetches, extracts or holds Claude Code.
+
+## How it works
+
+The shim is applied once, when the bundle is built, and runs in the browser:
+
+1. `pnpm run build:bundle` finds an installed Claude Code (`CLAUDE_BINARY`, then `claude` on the path, then the usual install directories), reads the module graph out of its Bun standalone executable (Mach-O and ELF), and bundles it with esbuild into `dist/cli.browser.mjs` and `dist/assets.json`.
+2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
+3. In the page, a runner frame sets `process` (arguments, environment, working directory) and a seed file tree, loads the bundle, and the CLI runs on the browser's own JavaScript engine. File access goes to an in-memory tree, programs run as small JavaScript implementations (a mini shell, a ripgrep subset, the coreutils), and model calls go out through `fetch` to the page's own origin.
+4. The server (`src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, and relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535.
+
+### Latest mode
+
+The page can instead build the newest published Claude Code in the browser: it reads the registry's `latest`, downloads the platform package, streams the tarball, extracts the module graph, bundles it with esbuild-wasm, smoke tests it and uses it only if the smoke test passes. Any failure at any stage falls back to the bundle built at build time, and the page says which one is running and why. The download is large (the platform packages are on the order of 160 MB compressed), so latest mode is opt-in.
+
+## UI stack
+
+The chat page is React with vanilla-extract and React Aria Components, the stack of Commodore's UI: a theme contract in `src/page/tokens.css.ts` (light and dark follow the system), one `.css.ts` file per area, and React Aria Components for every interactive element. There is no hand-written stylesheet, no inline style and no raw `button`, `input` or `textarea`; a lint rule enforces that in `src/page`. The controls live in `src/page/controls` and the page chrome in `src/page/shell`.
+
+## Storybook
+
+Every control and every piece of page chrome has a story. `pnpm run storybook` serves them on `127.0.0.1:6006`; `pnpm run build:storybook` writes the static build to `storybook-static/`. The toolbar switches the theme between light, dark and system.
+
+## Use
+
+Requires Node 22.18 or later, pnpm, and an installed Claude Code on the machine that builds the bundle.
+
+```
+pnpm install
+pnpm run build:bundle      # reads the installed Claude Code, writes dist/ (git-ignored)
+pnpm exec vite build       # writes dist/page
+pnpm start                 # ssh forward to a model gateway, then the page server; prints the URL, opens no browser
+```
+
+`pnpm start --dry-run` prints the two commands it would run. The gateway is whatever answers on the forwarded port; the page's gateway-port field and model field choose it. Set the effort field to a level the model's chat template accepts.
+
+## Checks
+
+- `pnpm run verify` runs typecheck, lint and the unit tests (the DOM tests use jsdom).
+- `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero, not zero, when it is missing.
+- `pnpm run e2e:fallback` forces each latest-mode failure and checks the page falls back and says why; `pnpm run e2e:latest-fixture` runs latest mode against a local fake registry serving a synthetic package.
+- CI runs typecheck, lint, format, tests and the Storybook build on the organisation's self-hosted runners.
+
+## Limits
+
+- One prompt per run, not the interactive terminal screen: that needs a native renderer built into Anthropic's own Bun, which no browser or Node provides.
+- No real shell, git, node or network inside the page: the CLI sees only the in-memory files under `/work`.
+- No slash commands or permission prompts; edits are accepted automatically.
+- A Claude Code release can import something the shims do not provide. Latest mode's smoke test and fallback exist for that.
