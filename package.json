@@ -73,6 +73,8 @@
     "build:page": "vite build",
     "build:storybook": "storybook build -o storybook-static",
     "e2e": "node e2e/run.ts",
+    "e2e:fallback": "node e2e/fallback.ts",
+    "e2e:latest-fixture": "node e2e/latest-fixture.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --cache --cache-location .eslintcache --max-warnings 0",
