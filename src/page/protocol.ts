@@ -6,13 +6,17 @@ export const filesSchema = z.record(z.string(), z.string());
 /** Files of the virtual file system, path to text. */
 export type Files = z.infer<typeof filesSchema>;
 
-/** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the time it may take. */
+/** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the time it may take, and optionally the bundle to run. */
 export const scenarioSchema = z.object({
   args: z.array(z.string()),
   env: z.record(z.string(), z.string()),
   files: filesSchema,
   cwd: z.string(),
   timeoutMs: z.number(),
+  /** Where the frame imports the CLI bundle from, such as a blob URL the page made; absent means the build-time bundle the server serves. */
+  bundleUrl: z.string().optional(),
+  /** Bun's embedded text assets for that bundle, keyed by their `/$bunfs/` id; absent means the build-time assets the server serves. */
+  assets: z.record(z.string(), z.string()).optional(),
 });
 
 /** The scenario the page hands to a runner frame. */

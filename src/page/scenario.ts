@@ -1,3 +1,6 @@
+import { DEFAULT_PLATFORM, DEFAULT_REGISTRY } from "../latest/registry.ts";
+import type { PlatformOption } from "../latest/registry.ts";
+import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import type { Files, Scenario } from "./protocol.ts";
 
 /** The settings a person edits next to the prompt, kept as typed text until a message is sent. */
@@ -6,6 +9,13 @@ export interface Options {
   readonly model: string;
   readonly effort: string;
   readonly limit: string;
+}
+
+/** What the Latest control holds: whether latest mode is on, which registry to read and which platform package to take the code from. */
+export interface LatestSettings {
+  readonly enabled: boolean;
+  readonly registry: string;
+  readonly platform: PlatformOption;
 }
 
 /** Options that have passed validation. */
@@ -37,6 +47,13 @@ export const defaultOptions: Options = {
   model: "qwen3.8-27b",
   effort: DEFAULT_EFFORT,
   limit: String(DEFAULT_MINUTES),
+};
+
+/** Latest mode is off until a person turns it on, because its download is large. The platform package is only read for its JavaScript, so it need not match the machine: the process the page presents is a Linux one (`HOME` is `/home/user`, `PATH` is `/usr/bin`), so the platform is the one the registry module defaults to for that, never read from the browser. */
+export const defaultLatest: LatestSettings = {
+  enabled: false,
+  registry: DEFAULT_REGISTRY,
+  platform: DEFAULT_PLATFORM,
 };
 
 /** The files a conversation starts with. */
@@ -104,6 +121,49 @@ export interface ScenarioInput {
   readonly origin: string;
 }
 
+/** The files the CLI starts with: the shim programs it expects to find, and `files` on top. */
+function seedFiles(files: Readonly<Files>): Files {
+  return {
+    ...Object.fromEntries(SHIM_PROGRAMS.map((name) => [`/usr/bin/${name}`, SHIM_MARKER])),
+    "/bin/bash": SHIM_MARKER,
+    "/bin/sh": SHIM_MARKER,
+    ...files,
+  };
+}
+
+/** The environment of a process with no gateway: the home, path, shell and terminal the shim presents. */
+const BASE_ENV: Readonly<Record<string, string>> = {
+  HOME: "/home/user",
+  PATH: "/usr/local/bin:/usr/bin:/bin",
+  SHELL: "/bin/bash",
+  USER: "user",
+  TERM: "dumb",
+  LANG: "C.UTF-8",
+};
+
+/** What a smoke test of a candidate bundle is given. */
+export interface SmokeScenarioInput {
+  /** The arguments after the program name, such as `--version`. */
+  readonly args: readonly string[];
+  /** Where the frame imports the candidate from. */
+  readonly bundleUrl: string;
+  /** The candidate's embedded text assets. */
+  readonly assets: Readonly<Record<string, string>>;
+}
+
+/** The scenario that boots a candidate bundle once with `args`, in the same shim environment as a message, with the time the smoke test allows. */
+export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInput): Scenario {
+  return {
+    args: [...args],
+    env: { ...BASE_ENV, DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1" },
+    files: seedFiles(STARTING_FILES),
+    cwd: "/work",
+    timeoutMs: SMOKE_TIMEOUT_MS,
+    bundleUrl,
+    assets: { ...assets },
+  };
+}
+
 /** The scenario for one message: the CLI arguments and environment of the earlier plain page, resuming `sessionId` when there is one. */
 export function buildScenario({
   prompt,
@@ -112,13 +172,6 @@ export function buildScenario({
   sessionId,
   origin,
 }: ScenarioInput): Scenario {
-  const seed: Files = {
-    ...Object.fromEntries(SHIM_PROGRAMS.map((name) => [`/usr/bin/${name}`, SHIM_MARKER])),
-    "/bin/bash": SHIM_MARKER,
-    "/bin/sh": SHIM_MARKER,
-    ...files,
-  };
-
   return {
     args: [
       "-p",
@@ -136,12 +189,7 @@ export function buildScenario({
       ...(sessionId === null ? [] : ["--resume", sessionId]),
     ],
     env: {
-      HOME: "/home/user",
-      PATH: "/usr/local/bin:/usr/bin:/bin",
-      SHELL: "/bin/bash",
-      USER: "user",
-      TERM: "dumb",
-      LANG: "C.UTF-8",
+      ...BASE_ENV,
       ANTHROPIC_BASE_URL: `${origin}/gw/${String(options.port)}`,
       ANTHROPIC_API_KEY: "sk-throwaway-loopback-gateway",
       ANTHROPIC_MODEL: options.model,
@@ -151,7 +199,7 @@ export function buildScenario({
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       DISABLE_TELEMETRY: "1",
     },
-    files: seed,
+    files: seedFiles(files),
     cwd: "/work",
     timeoutMs: options.minutes * MS_PER_MINUTE,
   };

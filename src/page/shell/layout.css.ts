@@ -49,6 +49,12 @@ export const status = style({
   },
 });
 
+export const source = style({
+  color: vars.color.muted,
+  font: `12px ${vars.font.mono}`,
+  selectors: { '&[data-kind="fallback"]': { color: vars.color.danger } },
+});
+
 export const side = style({ minHeight: 0, overflow: "auto" });
 export const sideTitle = style({
   color: vars.color.muted,

@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Options } from "./Options.tsx";
-import { defaultOptions } from "../scenario.ts";
+import { defaultLatest, defaultOptions } from "../scenario.ts";
 
 afterEach(cleanup);
 
@@ -33,5 +33,26 @@ describe("Options", () => {
     await userEvent.type(gateway, "9");
 
     expect(onChange).toHaveBeenCalledWith("gateway", "9");
+  });
+
+  it("has no Latest control unless it is given one", () => {
+    render(
+      <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
+    );
+
+    expect(document.getElementById("latest")).toBeNull();
+  });
+
+  it("shows the Latest control in the row when given one", () => {
+    render(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        latest={{ settings: defaultLatest, onChange: vi.fn<(patch: object) => void>() }}
+      />,
+    );
+
+    expect(document.getElementById("latest")).not.toBeNull();
+    expect(document.getElementById("registry")).not.toBeNull();
   });
 });
