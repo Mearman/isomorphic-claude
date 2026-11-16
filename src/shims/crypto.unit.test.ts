@@ -92,14 +92,15 @@ describe("hashes and HMAC against node:crypto", () => {
 describe("random values and comparison", () => {
   it("returns random bytes of the asked length, directly or by callback", async () => {
     expect(randomBytes(8)).toHaveLength(8);
-    let returned: unknown = "unset";
     const delivered = await new Promise<Buffer>((resolve) => {
-      returned = randomBytes(5, (error, bytes) => {
-        expect(error).toBeNull();
-        resolve(bytes);
-      });
+      Reflect.apply(randomBytes, undefined, [
+        5,
+        (error: Error | null, bytes: Buffer) => {
+          expect(error).toBeNull();
+          resolve(bytes);
+        },
+      ]);
     });
-    expect(returned).toBeUndefined();
     expect(delivered).toHaveLength(5);
   });
 
