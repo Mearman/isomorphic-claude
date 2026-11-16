@@ -93,6 +93,9 @@ describe("reduce", () => {
     expect(apply(initialState(), send, finish("", null)).status).toBe(
       "no exit: the time limit passed",
     );
+    expect(apply(initialState(), send, finish("", null, ["import: Error: boom"])).status).toBe(
+      "no exit (import: Error: boom)",
+    );
   });
 
   it("resumes the conversation in the next run", () => {

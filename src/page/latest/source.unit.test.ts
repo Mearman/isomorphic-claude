@@ -20,6 +20,17 @@ describe("describeSource", () => {
     ).toBe("fell back to build-time 1.2.3: download: boom");
   });
 
+  it("keeps only the first line of a message that carries a stack", () => {
+    expect(
+      describeSource({
+        kind: "fallback",
+        version: "1.2.3",
+        stage: "smoke",
+        message: "boot failed\n    at blob:http://x/y:1:1",
+      }),
+    ).toBe("fell back to build-time 1.2.3: smoke: boot failed");
+  });
+
   it("says when the cache had the latest bundle", () => {
     expect(describeSource({ kind: "latest", version: "4.5.6", fromCache: true })).toBe(
       "running latest 4.5.6 (from cache)",

@@ -108,7 +108,9 @@ function finalStatus(exit: number | null, errors: readonly string[]): string {
   const first = errors[0];
   const extra = first === undefined ? "" : ` (${first.slice(0, ERROR_LIMIT)})`;
 
-  return exit === null ? `no exit: the time limit passed${extra}` : `exit ${String(exit)}${extra}`;
+  if (exit !== null) return `exit ${String(exit)}${extra}`;
+
+  return first === undefined ? "no exit: the time limit passed" : `no exit${extra}`;
 }
 
 /** Starts a run for the draft, or says why it cannot start: nothing is sent for an empty draft or a run in flight, and a bad option leaves the draft where it is. */

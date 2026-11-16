@@ -1,4 +1,3 @@
-import { build, initialize } from "esbuild-wasm/esm/browser.js";
 import wasmUrl from "esbuild-wasm/esbuild.wasm?url";
 import type { EsbuildBuild } from "../../build/bundle.ts";
 import { shimPackSchema, withShimPack } from "../../latest/pack.ts";
@@ -7,12 +6,13 @@ let ready: Promise<EsbuildBuild> | undefined;
 
 /** Starts esbuild-wasm from the page's own origin and reads the pack of shims, once. */
 async function start(): Promise<EsbuildBuild> {
-  const [, pack] = await Promise.all([
-    initialize({ wasmURL: wasmUrl }),
+  const [esbuild, pack] = await Promise.all([
+    import("esbuild-wasm/esm/browser.js"),
     import("virtual:shim-pack").then((module) => shimPackSchema.parse(module.default)),
   ]);
+  await esbuild.initialize({ wasmURL: wasmUrl });
 
-  return withShimPack(build, pack);
+  return withShimPack(esbuild.build, pack);
 }
 
 /**
