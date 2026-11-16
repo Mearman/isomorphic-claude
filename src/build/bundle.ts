@@ -72,7 +72,7 @@ export const SHIM_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /** Built-in modules provided by npm packages: the specifier to resolve from `packageDir` (a trailing slash keeps esbuild from treating it as the built-in). */
-const NPM_ALIASES: Readonly<Record<string, string>> = {
+export const NPM_ALIASES: Readonly<Record<string, string>> = {
   path: "path-browserify",
   "path/posix": "path-browserify",
   assert: "assert/",
@@ -269,7 +269,7 @@ function createPlugin(
       pluginData: NATIVE,
     });
     if (resolved.errors.length === 0) {
-      return { path: resolved.path };
+      return { path: resolved.path, namespace: resolved.namespace };
     }
     missing.add(NODE_BUILTINS.has(name) ? `node:${name}` : args.path);
 
