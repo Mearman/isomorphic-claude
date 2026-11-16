@@ -30,6 +30,11 @@ export default defineConfig([
     rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },
   {
+    // The shims mirror Node's positional APIs (write(chunk, encoding, callback), once(name, listener), the callback-last convention): moving the trailing optional parameters into an options object would make them differ from the modules they stand in for.
+    files: ["src/shims/**/*.ts"],
+    rules: { "exadev/prefer-options-object-param": "off" },
+  },
+  {
     // The page loads in a browser: Node's globals do not exist there, and a component written against one would build and then fail on the page.
     files: ["src/page/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
