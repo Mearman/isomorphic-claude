@@ -1,0 +1,69 @@
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { createBunGlobal } from "./bun-shim.ts";
+
+const bun = createBunGlobal();
+const WIDE_CHARACTER_WIDTH = 2;
+
+describe("the Bun global", () => {
+  it("measures, strips, slices and wraps text with ANSI sequences", () => {
+    expect(bun.stringWidth("abc")).toBe(3);
+    expect(bun.stringWidth("漢")).toBe(WIDE_CHARACTER_WIDTH);
+    expect(bun.stripANSI("\u001B[31mred\u001B[39m")).toBe("red");
+    expect(bun.sliceAnsi("hello", 1, 3)).toBe("el");
+    expect(bun.wrapAnsi("aaa bbb", 3)).toBe("aaa\nbbb");
+  });
+
+  it("compares versions and parses and writes YAML", () => {
+    expect(bun.semver.satisfies("1.2.3", "^1.0.0")).toBe(true);
+    expect(bun.semver.satisfies("2.0.0", "^1.0.0")).toBe(false);
+    expect(bun.semver.order("1.0.0", "1.0.1")).toBeLessThan(0);
+    expect(bun.YAML.parse("a: [1, 2]")).toEqual({ a: [1, 2] });
+    expect(bun.YAML.stringify({ a: { b: 1 } }, null, 4)).toBe("a:\n    b: 1\n");
+  });
+
+  it("hashes stably to a 64-bit value that depends on data and seed", () => {
+    expect(bun.hash("a")).toBe(bun.hash("a"));
+    expect(bun.hash("a")).not.toBe(bun.hash("b"));
+    expect(bun.hash("a", 1)).not.toBe(bun.hash("a"));
+    expect(bun.hash(new TextEncoder().encode("a"))).toBe(bun.hash("a"));
+    expect(bun.hash("a")).toBeLessThan(2n ** 64n);
+  });
+
+  it("finds an executable on a given PATH and reports a missing one as null", () => {
+    expect(
+      bun.which(path.basename(process.execPath), { PATH: path.dirname(process.execPath) }),
+    ).toBe(process.execPath);
+    expect(bun.which("no-such-command-here", { PATH: path.dirname(process.execPath) })).toBeNull();
+  });
+
+  it("compares deeply", () => {
+    expect(bun.deepEquals({ a: [1] }, { a: [1] })).toBe(true);
+    expect(bun.deepEquals({ a: [1] }, { a: [2] })).toBe(false);
+  });
+
+  it("reads a file lazily", async () => {
+    const file = bun.file(import.meta.filename);
+    await expect(file.exists()).resolves.toBe(true);
+    await expect(file.text()).resolves.toContain("the Bun global");
+    await expect(bun.file("/no/such/file").exists()).resolves.toBe(false);
+  });
+
+  it("spawns a process and reports its output and exit code", async () => {
+    const child = bun.spawn([process.execPath, "-e", "process.stdout.write('hi')"]);
+    const text = await new Response(child.stdout).text();
+    await expect(child.exited).resolves.toBe(0);
+    expect(text).toBe("hi");
+  });
+
+  it("makes every other member a function that throws an error naming it", () => {
+    const serve: unknown = Reflect.get(bun, "serve");
+    if (typeof serve !== "function") {
+      throw new TypeError("Bun.serve is not a function");
+    }
+    expect(() => {
+      Reflect.apply(serve, undefined, []);
+    }).toThrow("Bun.serve is not available in the browser shim");
+    expect(Reflect.get(bun, "then")).toBeUndefined();
+  });
+});
