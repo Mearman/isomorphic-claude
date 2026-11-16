@@ -55,6 +55,8 @@ export interface Harness {
 }
 
 const REPOSITORY = path.resolve(import.meta.dirname, "..", "..");
+/** How long the page may take to load: a host running many agent sessions can take far longer than Playwright's 30 seconds to start a browser and serve the page. */
+const LOAD_TIMEOUT_MS = 180_000;
 const LOOPBACK = "127.0.0.1";
 /** The directory Playwright keeps a browser under in its cache, and the binary's name inside. */
 const SHELL_BINARY = "chrome-headless-shell";
@@ -210,7 +212,7 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
         page.on("console", (message) => {
           if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
         });
-        await page.goto(pageUrl);
+        await page.goto(pageUrl, { timeout: LOAD_TIMEOUT_MS });
 
         return {
           page,

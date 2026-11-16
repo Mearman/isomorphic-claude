@@ -1,15 +1,15 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import { call } from "../src/testing/http-client.ts";
 import { startHarness } from "../src/testing/browser-harness.ts";
 import type { MockMessages } from "../src/testing/mock-server.ts";
-
-/** What one assertion found: its name from `ASSERTIONS`, whether it held and what was seen. */
-export interface Outcome {
-  name: string;
-  ok: boolean;
-  detail: string;
-}
+import {
+  finished,
+  STARTED_TIMEOUT_MS,
+  textOf,
+  until,
+  type Finished,
+  type Outcome,
+} from "./driver.ts";
 
 /** The ids the page must carry for a script to drive it. */
 const CONTROL_IDS = ["prompt", "gateway", "effort", "run", "status", "output", "files"] as const;
@@ -40,37 +40,10 @@ export const ASSERTIONS: readonly string[] = [
   "the page raised no errors",
 ];
 
-/** How long a run may take from Send to its final status, with a loaded host in mind. */
-const RUN_TIMEOUT_MS = 180_000;
-/** How long the page may take to show `running` after Send. */
-const STARTED_TIMEOUT_MS = 30_000;
 /** How long a mock holds back its reply in the Stop test: longer than the test, so only Stop ends the run. */
 const HOLD_REPLY_MS = 600_000;
 /** How long the CLI may take to boot and send its first request. */
 const BOOT_TIMEOUT_MS = 120_000;
-/** How often a condition on the mock is polled. */
-const POLL_MS = 100;
-
-/** What the page showed when a run ended. */
-interface Finished {
-  status: string;
-  output: string;
-  files: string;
-}
-
-/** The trimmed text of the element with `id`. */
-async function textOf(page: Page, id: string): Promise<string> {
-  return ((await page.textContent(`#${id}`)) ?? "").trim();
-}
-
-/** Resolves once `condition` holds, or rejects with `what` after `timeoutMs`. */
-async function until(condition: () => boolean, what: string, timeoutMs: number): Promise<void> {
-  if (condition()) return;
-  if (timeoutMs <= 0) throw new Error(`timed out waiting for ${what}`);
-  await sleep(POLL_MS);
-
-  return until(condition, what, timeoutMs - POLL_MS);
-}
 
 /** Points the page at the mock on `port`, sends `prompt` and waits until the page shows it running. */
 async function send(page: Page, port: number, prompt: string): Promise<void> {
@@ -87,17 +60,8 @@ async function send(page: Page, port: number, prompt: string): Promise<void> {
 /** Sends `prompt` to the mock on `port` and waits for the CLI's final status. */
 async function run(page: Page, port: number, prompt: string): Promise<Finished> {
   await send(page, port, prompt);
-  await page.waitForFunction(
-    () => (document.querySelector("#status")?.textContent.trim() ?? "").startsWith("exit "),
-    null,
-    { timeout: RUN_TIMEOUT_MS },
-  );
 
-  return {
-    status: await textOf(page, "status"),
-    output: await textOf(page, "output"),
-    files: await textOf(page, "files"),
-  };
+  return finished(page);
 }
 
 /** The Messages requests of a mock that carry tools: the CLI's own turns, not a title or token count. */
