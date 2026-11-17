@@ -2,7 +2,7 @@
  * The wire protocol: a versioned request and response envelope, the encoding of bytes in JSON, and `dispatch`, which validates a request against the operation schemas, runs it on an async provider and returns the response. A transport only has to move the JSON.
  */
 import { z } from "zod";
-import { ProviderError, errorDataSchema, isProviderError, providerError } from "./errors.ts";
+import { ERROR_CODES, ProviderError, isProviderError, providerError } from "./errors.ts";
 import type { ErrorData } from "./errors.ts";
 import { capabilities } from "./operations.ts";
 import type { CapabilityName } from "./operations.ts";
@@ -10,6 +10,15 @@ import type { AsyncProvider } from "./provider.ts";
 
 /** The version of the protocol. A peer that receives another version refuses the message. */
 export const PROTOCOL_VERSION = 1;
+
+/** An error as data, as a response carries it. */
+const errorDataSchema = z.object({
+  code: z.enum(ERROR_CODES),
+  syscall: z.string(),
+  path: z.string().optional(),
+  dest: z.string().optional(),
+  message: z.string(),
+});
 
 const CAPABILITY_NAMES = ["fs", "exec", "process"] as const satisfies readonly CapabilityName[];
 

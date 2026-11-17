@@ -13,7 +13,9 @@ function isAsyncOf<C extends CapabilityName>(
 }
 
 /** `sync` with every operation returning a promise. A throw becomes a rejection, so callers see the same `ProviderError` either way. */
-export function toAsync<C extends CapabilityName>(sync: Readonly<SyncCapability<C>>): AsyncCapability<C> {
+export function toAsync<C extends CapabilityName>(
+  sync: Readonly<SyncCapability<C>>,
+): AsyncCapability<C> {
   const table = Object.fromEntries(
     Object.entries(sync).map(([name, run]: [string, unknown]) => [
       name,

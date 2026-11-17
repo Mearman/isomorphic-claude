@@ -23,7 +23,7 @@ globalThis.__outcome = createHash("sha256").update("x").digest("hex") + build.VE
 `;
 
 /**
- * A bundle's code without what differs between the pack and the file system and does not change what the bundle does: the names of files (esbuild's `// path` comments and the keys of its CommonJS wrappers, which reach a workspace's shared package store through `../`), the `"use strict"` directive the repository's tsconfig adds to its TypeScript (the bundle is an ES module, which is strict already) and the interop flag esbuild sets from a package's `type` (it differs only for a CommonJS module that sets `__esModule`, which none of the shims' packages does).
+ * A bundle's code without what differs between the pack and the file system and does not change what the bundle does: the names of files (esbuild's `// path` comments and the keys of its CommonJS wrappers, which reach a sibling package or the workspace's shared package store through `../`), the `"use strict"` directive the repository's tsconfig adds to its TypeScript (the bundle is an ES module, which is strict already) and the interop flag esbuild sets from a package's `type` (it differs only for a CommonJS module that sets `__esModule`, which none of the shims' packages does).
  */
 function withoutFileNames(code: string): string {
   return code
@@ -31,7 +31,8 @@ function withoutFileNames(code: string): string {
     .filter((line) => !line.startsWith("// ") && line.trim() !== '"use strict";')
     .join("\n")
     .replaceAll("pack:/pack/", "")
-    .replaceAll("packages/node-shims/src/", "src/")
+    .replaceAll(/"(?:\.\.\/|packages\/)+(?!node_modules)/g, '"')
+    .replaceAll('"node-shims/src/', '"src/')
     .replaceAll(/"(?:\.\.\/)+node_modules\//g, '"node_modules/')
     .replaceAll(/__toESM\((.*), 1\)/g, "__toESM($1)");
 }

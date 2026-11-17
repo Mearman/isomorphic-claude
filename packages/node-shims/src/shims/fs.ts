@@ -1,69 +1,71 @@
 /**
- * Node's `fs` over an in-memory POSIX tree, for the browser. The tree is seeded from `globalThis.__VFS` (path to string or bytes) and can be snapshotted to OPFS by the host page through `globalThis.__VFS_DUMP`. Only what the extracted CLI and its tools call is implemented, with Node's error codes and Stats shapes so callers' error handling behaves as on a real file system. The tree and the synchronous core are in `fs/`; this module adds the callback and promise forms, streams and the default export.
+ * Node's `fs` over the provider the shims run against (`provider.ts`): an in-memory POSIX tree in a browser tab unless the host page installed another. The Node surface lives here: path arguments of every kind, `Stats` and `Dirent`, the error shapes callers' handling relies on, the callback and promise forms, streams, and the default export. What a call does to the file system is the provider's: each function turns its arguments into one contract operation. The in-memory tree is seeded from `globalThis.__VFS` (path to string or bytes) and can be read back through `globalThis.__VFS_DUMP`.
  */
 import { Buffer } from "buffer";
 import path from "path-browserify";
 import EventEmitter from "./events.ts";
 import { hostLog } from "./host-log.ts";
-import { closeDescriptor, fdGet, fdRead, fdWrite, openDescriptor } from "./fs/descriptors.ts";
 import { callbackForm, promiseForm, settleLater, splitCallback } from "./fs/forms.ts";
 import type { Callback } from "./fs/forms.ts";
 import { FileHandle, ReadStream, WriteStream } from "./fs/handles.ts";
 import type {
-  DirNode,
   Encoding,
-  FileNode,
   MkdirOptions,
   PathLike,
   ReadOptions,
   RemoveOptions,
-  TreeNode,
   WriteData,
   WriteOptions,
-} from "./fs/tree.ts";
+} from "./fs/node-api.ts";
 import {
   abs,
-  isFsError,
+  decoder,
+  fsConstants,
   isQuietMiss,
-  locate,
-  locateParent,
   mkErr,
-  now,
   optionEncoding,
   output,
   rethrow,
-  root,
-  fsConstants,
+  toBytes,
+  BLOCK_SIZE,
   S_IFDIR,
   S_IFLNK,
   S_IFREG,
-  stamp,
-  toBytes,
-  BLOCK_SIZE,
-  OWNER_ID,
   SECTOR_SIZE,
-} from "./fs/tree.ts";
+} from "./fs/node-api.ts";
+import { isProviderError } from "providers-contract/errors.ts";
+import { currentProvider } from "./provider.ts";
+import type { StatData } from "providers-contract/operations.ts";
+import type { SyncFileSystem } from "providers-contract/provider.ts";
 
-declare global {
-  /** The files the host page seeds the tree with, by absolute path. */
-  var __VFS: Record<string, string | Uint8Array> | undefined;
-  /** Returns every file of the tree by absolute path; installed when this module loads. */
-  var __VFS_DUMP: (() => Record<string, Uint8Array>) | undefined;
-}
+const MS_PER_SECOND = 1000;
+const OCTAL = 8;
+const STDOUT_FD = 1;
+const STDERR_FD = 2;
+const O_ACCMODE = 0o3;
+const O_RDWR = 0o2;
+const O_CREAT = 0o100;
+const O_EXCL = 0o200;
+const O_TRUNC = 0o1000;
+const O_APPEND = 0o2000;
 
-/** Node's `fs.Stats`: sizes, times and the `is*` predicates of one node. Also used as the directory entry returned by `readdir` with file types. */
+/** The file system the shims run against. */
+const provider = (): SyncFileSystem => currentProvider().sync.fs;
+
+/** What an open descriptor was opened for, kept so a child process can write to it after the parent closed it. */
+const openFiles = new Map<number, { path: string; append: boolean }>();
+
+/** Node's `fs.Stats`: sizes, times and the `is*` predicates of one node. */
 export class Stats {
-  static ino = 1;
-
   dev = 1;
 
   ino: number;
 
-  nlink = 1;
+  nlink: number;
 
-  uid = OWNER_ID;
+  uid: number;
 
-  gid = OWNER_ID;
+  gid: number;
 
   rdev = 0;
 
@@ -91,34 +93,27 @@ export class Stats {
 
   birthtime: Date;
 
-  _t: TreeNode["type"];
+  _t: StatData["type"];
 
-  declare name?: string;
-
-  declare parentPath?: string;
-
-  declare path?: string;
-
-  constructor(node: TreeNode) {
-    this.ino = inodeOf(node);
+  constructor(data: Readonly<StatData>) {
+    this.ino = data.ino;
+    this.nlink = data.nlink;
+    this.uid = data.uid;
+    this.gid = data.gid;
     this.mode =
-      (node.type === "dir" ? S_IFDIR : node.type === "link" ? S_IFLNK : S_IFREG) | node.mode;
-    this.size =
-      node.type === "file"
-        ? node.data.length
-        : node.type === "link"
-          ? node.target.length
-          : BLOCK_SIZE;
+      (data.type === "directory" ? S_IFDIR : data.type === "symlink" ? S_IFLNK : S_IFREG) |
+      data.mode;
+    this.size = data.size;
     this.blocks = Math.ceil(this.size / SECTOR_SIZE);
-    this.atimeMs = node.atimeMs;
-    this.mtimeMs = node.mtimeMs;
-    this.ctimeMs = node.ctimeMs;
-    this.birthtimeMs = node.birthtimeMs;
-    this.atime = new Date(node.atimeMs);
-    this.mtime = new Date(node.mtimeMs);
-    this.ctime = new Date(node.ctimeMs);
-    this.birthtime = new Date(node.birthtimeMs);
-    this._t = node.type;
+    this.atimeMs = data.atimeMs;
+    this.mtimeMs = data.mtimeMs;
+    this.ctimeMs = data.ctimeMs;
+    this.birthtimeMs = data.birthtimeMs;
+    this.atime = new Date(data.atimeMs);
+    this.mtime = new Date(data.mtimeMs);
+    this.ctime = new Date(data.ctimeMs);
+    this.birthtime = new Date(data.birthtimeMs);
+    this._t = data.type;
   }
 
   isFile(): boolean {
@@ -126,11 +121,11 @@ export class Stats {
   }
 
   isDirectory(): boolean {
-    return this._t === "dir";
+    return this._t === "directory";
   }
 
   isSymbolicLink(): boolean {
-    return this._t === "link";
+    return this._t === "symlink";
   }
 
   isFIFO(): boolean {
@@ -150,31 +145,51 @@ export class Stats {
   }
 }
 
-const inodes = new WeakMap<TreeNode, number>();
+/** A directory entry as `readdir` with file types returns it: its name, the directory it is in and what kind of node it is. */
+export class Dirent {
+  name: string;
 
-/** The inode number of a node: allocated the first time the node is stat-ed, then stable. */
-function inodeOf(node: TreeNode): number {
-  const known = inodes.get(node);
-  if (known !== undefined) return known;
-  const allocated = ++Stats.ino;
-  inodes.set(node, allocated);
+  parentPath: string;
 
-  return allocated;
+  path: string;
+
+  _t: StatData["type"];
+
+  constructor(name: string, parentPath: string, type: StatData["type"]) {
+    this.name = name;
+    this.parentPath = parentPath;
+    this.path = parentPath;
+    this._t = type;
+  }
+
+  isFile(): boolean {
+    return this._t === "file";
+  }
+
+  isDirectory(): boolean {
+    return this._t === "directory";
+  }
+
+  isSymbolicLink(): boolean {
+    return this._t === "symlink";
+  }
+
+  isFIFO(): boolean {
+    return false;
+  }
+
+  isSocket(): boolean {
+    return false;
+  }
+
+  isBlockDevice(): boolean {
+    return false;
+  }
+
+  isCharacterDevice(): boolean {
+    return false;
+  }
 }
-
-/** Directory entries are the same class as Stats, with `name` and `parentPath` set. */
-export const Dirent = Stats;
-
-const DEFAULT_DIR_MODE = 0o777;
-const DEFAULT_FILE_MODE = 0o666;
-const UMASK = 0o022;
-const LINK_MODE = 0o777;
-const OCTAL = 8;
-const MS_PER_SECOND = 1000;
-const RANDOM_RADIX = 36;
-const RANDOM_START = 2;
-const RANDOM_END = 8;
-const O_ACCMODE = 0o3;
 
 /** Creates the files of `files` (absolute path to text or bytes) and their parent directories. */
 export function seed(files: Record<string, string | Uint8Array>): void {
@@ -184,19 +199,9 @@ export function seed(files: Record<string, string | Uint8Array>): void {
   }
 }
 
-/** Every file of the tree, by absolute path. Directories and symlinks are not listed. */
+/** Every file of the in-memory tree, by absolute path; empty when the provider holds its files elsewhere. */
 export function dump(): Record<string, Uint8Array> {
-  const files: Record<string, Uint8Array> = {};
-  const visit = (directory: DirNode, prefix: string): void => {
-    for (const [name, child] of directory.children) {
-      const full = `${prefix === "/" ? "" : prefix}/${name}`;
-      if (child.type === "dir") visit(child, full);
-      else if (child.type === "file") files[full] = child.data;
-    }
-  };
-  visit(root, "/");
-
-  return files;
+  return currentProvider().dump?.() ?? {};
 }
 
 /** Stats of the node a path names, following symlinks; with `throwIfNoEntry: false` a missing path gives `undefined`. */
@@ -210,7 +215,7 @@ export function statSync(
   options?: { throwIfNoEntry?: boolean },
 ): Stats | undefined {
   try {
-    return new Stats(locate(target).node);
+    return new Stats(provider().stat({ path: abs(target), follow: true }));
   } catch (error) {
     if (isQuietMiss(error, options)) return undefined;
 
@@ -229,7 +234,7 @@ export function lstatSync(
   options?: { throwIfNoEntry?: boolean },
 ): Stats | undefined {
   try {
-    return new Stats(locate(target, false).node);
+    return new Stats(provider().stat({ path: abs(target), follow: false }));
   } catch (error) {
     if (isQuietMiss(error, options)) return undefined;
 
@@ -240,7 +245,7 @@ export function lstatSync(
 /** Whether a path resolves to a node. */
 export function existsSync(target: PathLike): boolean {
   try {
-    locate(target);
+    provider().stat({ path: abs(target), follow: true });
 
     return true;
   } catch {
@@ -251,7 +256,7 @@ export function existsSync(target: PathLike): boolean {
 /** Throws unless a path resolves to a node; the permission mode is not checked. */
 export function accessSync(target: PathLike): void {
   try {
-    locate(target);
+    provider().stat({ path: abs(target), follow: true });
   } catch (error) {
     rethrow(error, "access", target);
   }
@@ -260,7 +265,7 @@ export function accessSync(target: PathLike): void {
 /** The absolute path with every symlink resolved. Its `native` property is itself: there is no native variant. */
 export function realpathSync(target: PathLike): string {
   try {
-    return locate(target).full;
+    return provider().realpath({ path: abs(target) });
   } catch (error) {
     return rethrow(error, "realpath", target);
   }
@@ -270,68 +275,57 @@ realpathSync.native = realpathSync;
 /** Creates a directory; with `recursive`, also its missing parents, and returns the first directory created. */
 export function mkdirSync(target: PathLike, options?: MkdirOptions | number): string | undefined {
   const recursive = typeof options === "object" && options.recursive === true;
-  const mode = (typeof options === "number" ? options : options?.mode) ?? DEFAULT_DIR_MODE;
-  const parts = abs(target).split("/").filter(Boolean);
-  let node: DirNode = root;
-  let made: string | undefined;
-  for (const [index, name] of parts.entries()) {
-    const isLast = index === parts.length - 1;
-    let child: TreeNode | undefined = node.children.get(name);
-    if (child?.type === "link") child = locate(`/${parts.slice(0, index + 1).join("/")}`).node;
-    if (!child) {
-      if (!recursive && !isLast) throw mkErr("ENOENT", "mkdir", String(target));
-      child = { type: "dir", mode: mode & ~UMASK, ...stamp(), children: new Map() };
-      node.children.set(name, child);
-      node.mtimeMs = now();
-      made ??= `/${parts.slice(0, index + 1).join("/")}`;
-    } else if (isLast && !recursive) throw mkErr("EEXIST", "mkdir", String(target));
-    else if (child.type !== "dir")
-      throw mkErr(isLast ? "EEXIST" : "ENOTDIR", "mkdir", String(target));
-    node = child;
+  const mode = typeof options === "number" ? options : options?.mode;
+  try {
+    return provider().mkdir({
+      path: abs(target),
+      recursive,
+      ...(mode === undefined ? {} : { mode }),
+    });
+  } catch (error) {
+    return rethrow(error, "mkdir", target);
   }
-
-  return recursive ? made : undefined;
 }
 
 /** Removes a directory; it must be empty unless `recursive` is set. */
 export function rmdirSync(target: PathLike, options?: RemoveOptions): void {
-  const { dir, name } = locateParent(target);
-  const child = dir.children.get(name);
-  if (!child) throw mkErr("ENOENT", "rmdir", String(target));
-  if (child.type !== "dir") throw mkErr("ENOTDIR", "rmdir", String(target));
-  if (child.children.size && options?.recursive !== true)
-    throw mkErr("ENOTEMPTY", "rmdir", String(target));
-  dir.children.delete(name);
+  try {
+    if (options?.recursive === true) {
+      const full = abs(target);
+      if (provider().stat({ path: full, follow: false }).type !== "directory") {
+        throw mkErr("ENOTDIR", "rmdir", target);
+      }
+      provider().rm({ path: full, recursive: true, force: false });
+    } else provider().rmdir({ path: abs(target) });
+  } catch (error) {
+    rethrow(error, "rmdir", target);
+  }
 }
 
 /** Removes a file or symlink; a directory fails with EISDIR. */
 export function unlinkSync(target: PathLike): void {
-  const { dir, name } = locateParent(target);
-  const child = dir.children.get(name);
-  if (!child) throw mkErr("ENOENT", "unlink", String(target));
-  if (child.type === "dir") throw mkErr("EISDIR", "unlink", String(target));
-  dir.children.delete(name);
-  dir.mtimeMs = now();
+  try {
+    provider().unlink({ path: abs(target) });
+  } catch (error) {
+    rethrow(error, "unlink", target);
+  }
 }
 
 /** Removes a file, or a directory with `recursive`; with `force` any failure to find the path is ignored. */
 export function rmSync(target: PathLike, options: Readonly<RemoveOptions> = {}): void {
-  let stats: Stats;
   try {
-    stats = lstatSync(target);
+    provider().rm({
+      path: abs(target),
+      recursive: options.recursive === true,
+      force: options.force === true,
+    });
   } catch (error) {
-    if (options.force === true) return;
-    throw error;
+    rethrow(error, "rm", target);
   }
-  if (stats.isDirectory()) {
-    if (options.recursive !== true) throw mkErr("EISDIR", "rm", String(target));
-    const { dir, name } = locateParent(target);
-    dir.children.delete(name);
-  } else unlinkSync(target);
 }
 
-/** The sorted entry names of a directory, or with `withFileTypes` an entry object (Stats with `name` and `parentPath`) for each. */
-export function readdirSync(target: PathLike, options: Readonly<{ withFileTypes: true }>): Stats[];
+/** The sorted entry names of a directory, or with `withFileTypes` an entry object (with `name` and `parentPath`) for each. */
+export function readdirSync(target: PathLike, options: Readonly<{ withFileTypes: true }>): Dirent[];
 export function readdirSync(
   target: PathLike,
   options?: { withFileTypes?: boolean } | string | null,
@@ -339,22 +333,31 @@ export function readdirSync(
 export function readdirSync(
   target: PathLike,
   options?: { withFileTypes?: boolean } | string | null,
-): string[] | Stats[] {
-  const { node } = locate(target);
-  if (node.type !== "dir") throw mkErr("ENOTDIR", "scandir", String(target));
-  const entries = [...node.children.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+): string[] | Dirent[] {
+  let entries: readonly { name: string; type: StatData["type"] }[];
+  try {
+    entries = provider().readdir({ path: abs(target) });
+  } catch (error) {
+    return rethrow(error, "scandir", target);
+  }
   if (typeof options === "object" && options?.withFileTypes === true) {
-    return entries.map(([name, child]) => {
-      const entry = new Stats(child);
-      entry.name = name;
-      entry.parentPath = abs(target);
-      entry.path = entry.parentPath;
+    const parent = abs(target);
 
-      return entry;
-    });
+    return entries.map((entry) => new Dirent(entry.name, parent, entry.type));
   }
 
-  return entries.map(([name]) => name);
+  return entries.map((entry) => entry.name);
+}
+
+/** Every byte of an open descriptor's file, from the start. */
+function readAllDescriptor(fd: number): Uint8Array {
+  try {
+    const { size } = provider().fstat({ fd });
+
+    return provider().read({ fd, length: size, position: 0 });
+  } catch (error) {
+    return rethrow(error, "read", String(fd));
+  }
 }
 
 /** The contents of a file (or an open descriptor), as a Buffer or as text in the requested encoding. */
@@ -364,19 +367,34 @@ export function readFileSync(
 ): string;
 export function readFileSync(target: PathLike | number, options?: ReadOptions): Buffer | string;
 export function readFileSync(target: PathLike | number, options?: ReadOptions): Buffer | string {
-  if (typeof target === "number") return output(fdRead(target), optionEncoding(options));
-  let node: FileNode | DirNode;
-  try {
-    ({ node } = locate(target));
-  } catch (error) {
-    if (isFsError(error)) error.reword(", stat ", ", open ");
-
-    return rethrow(error, "open", target);
+  if (typeof target === "number") {
+    return output(readAllDescriptor(target), optionEncoding(options));
   }
-  if (node.type === "dir") throw mkErr("EISDIR", "read", String(target));
-  node.atimeMs = now();
+  try {
+    return output(provider().readFile({ path: abs(target) }), optionEncoding(options));
+  } catch (error) {
+    return rethrow(
+      error,
+      isProviderError(error) && error.data.code === "EISDIR" ? "read" : "open",
+      target,
+    );
+  }
+}
 
-  return output(node.data, optionEncoding(options));
+/** Writes bytes to the open descriptor `fd`; descriptors 1 and 2 write to the process's output streams. */
+function writeBytesToDescriptor(fd: number, bytes: Uint8Array): void {
+  if (fd === STDOUT_FD || fd === STDERR_FD) {
+    (fd === STDOUT_FD ? globalThis.process.stdout : globalThis.process.stderr).write(
+      decoder.decode(bytes),
+    );
+
+    return;
+  }
+  try {
+    provider().write({ fd, data: Uint8Array.from(bytes), position: null });
+  } catch (error) {
+    rethrow(error, "write", String(fd));
+  }
 }
 
 /** Writes data to a file (or open descriptor), replacing it, or appending with flag "a". */
@@ -387,37 +405,22 @@ export function writeFileSync(
 ): void {
   const settings = typeof options === "object" ? options : null;
   if (typeof target !== "number") hostLog(`writeFile ${String(target)}`);
-  const flag = settings?.flag ?? "w";
   if (typeof target === "number") {
-    fdWrite(target, toBytes(data));
+    writeBytesToDescriptor(target, toBytes(data));
 
     return;
   }
-  const { dir, name } = locateParent(target);
-  let existing: TreeNode | undefined = dir.children.get(name);
-  if (existing?.type === "link") existing = locate(target).node;
-  const bytes = toBytes(data);
-  if (existing?.type === "dir") throw mkErr("EISDIR", "open", String(target));
-  let file: FileNode;
-  if (existing?.type === "file") {
-    file = existing;
-    if (flag.startsWith("a")) {
-      const merged = new Uint8Array(file.data.length + bytes.length);
-      merged.set(file.data);
-      merged.set(bytes, file.data.length);
-      file.data = merged;
-    } else file.data = Uint8Array.from(bytes);
-  } else {
-    file = {
-      type: "file",
-      mode: (settings?.mode ?? DEFAULT_FILE_MODE) & ~UMASK,
-      data: Uint8Array.from(bytes),
-      ...stamp(),
-    };
-    dir.children.set(name, file);
+  const flag = settings?.flag ?? "w";
+  try {
+    provider().writeFile({
+      path: abs(target),
+      data: Uint8Array.from(toBytes(data)),
+      flag: flag.startsWith("a") ? "a" : flag.includes("x") ? "wx" : "w",
+      ...(settings?.mode === undefined ? {} : { mode: settings.mode }),
+    });
+  } catch (error) {
+    rethrow(error, "open", target);
   }
-  file.mtimeMs = now();
-  dir.mtimeMs = now();
 }
 
 /** Appends data to a file, creating it when missing. */
@@ -429,33 +432,45 @@ export function appendFileSync(
   writeFileSync(target, data, { ...(typeof options === "object" ? options : {}), flag: "a" });
 }
 
-/** Moves a node to a new path, replacing whatever is there; the destination's directory is not checked for being a directory beyond resolving it. */
+/** Moves a node to a new path, replacing whatever is there. */
 export function renameSync(from: PathLike, to: PathLike): void {
-  const source = locateParent(from);
-  const node = source.dir.children.get(source.name);
-  if (!node) throw mkErr("ENOENT", "rename", String(from), String(to));
-  const destination = locateParent(to);
-  source.dir.children.delete(source.name);
-  destination.dir.children.set(destination.name, node);
+  try {
+    provider().rename({ from: abs(from), to: abs(to) });
+  } catch (error) {
+    rethrow(error, "rename", from, to);
+  }
 }
 
 /** Copies a file's contents to another path. */
 export function copyFileSync(from: PathLike, to: PathLike): void {
-  writeFileSync(to, readFileSync(from));
+  try {
+    provider().copyFile({ from: abs(from), to: abs(to) });
+  } catch (error) {
+    rethrow(error, "copyfile", from, to);
+  }
 }
 
 /** Sets a node's access and modification times, in seconds or as dates. */
 export function utimesSync(target: PathLike, atime: number | Date, mtime: number | Date): void {
-  const { node } = locate(target);
   const millis = (value: number | Date): number =>
     value instanceof Date ? value.getTime() : value * MS_PER_SECOND;
-  node.atimeMs = millis(atime);
-  node.mtimeMs = millis(mtime);
+  try {
+    provider().utimes({ path: abs(target), atimeMs: millis(atime), mtimeMs: millis(mtime) });
+  } catch (error) {
+    rethrow(error, "utime", target);
+  }
 }
 
 /** Sets a node's permission bits, from a number or an octal string. */
 export function chmodSync(target: PathLike, mode: number | string): void {
-  locate(target).node.mode = typeof mode === "string" ? parseInt(mode, OCTAL) : mode;
+  try {
+    provider().chmod({
+      path: abs(target),
+      mode: typeof mode === "string" ? parseInt(mode, OCTAL) : mode,
+    });
+  } catch (error) {
+    rethrow(error, "chmod", target);
+  }
 }
 
 /** Accepts and ignores an ownership change: every node belongs to one user. */
@@ -465,55 +480,88 @@ export function chownSync(): void {
 
 /** Creates a symlink at `target` pointing to `linkTarget`. */
 export function symlinkSync(linkTarget: PathLike, target: PathLike): void {
-  const { dir, name } = locateParent(target);
-  if (dir.children.has(name)) throw mkErr("EEXIST", "symlink", String(target));
-  dir.children.set(name, { type: "link", target: String(linkTarget), mode: LINK_MODE, ...stamp() });
+  try {
+    provider().symlink({ target: String(linkTarget), path: abs(target) });
+  } catch (error) {
+    rethrow(error, "symlink", target);
+  }
 }
 
 /** The target a symlink points to. */
 export function readlinkSync(target: PathLike): string {
-  const { node } = locate(target, false);
-  if (node.type !== "link") throw mkErr("EINVAL", "readlink", String(target));
-
-  return node.target;
+  try {
+    return provider().readlink({ path: abs(target) });
+  } catch (error) {
+    return rethrow(error, "readlink", target);
+  }
 }
 
 /** Creates a directory named by a prefix and six random characters, and returns its path. */
 export function mkdtempSync(prefix: string): string {
-  const created = prefix + Math.random().toString(RANDOM_RADIX).slice(RANDOM_START, RANDOM_END);
-  mkdirSync(created, { recursive: true });
+  try {
+    return provider().mkdtemp({ prefix: abs(prefix) });
+  } catch (error) {
+    return rethrow(error, "mkdtemp", prefix);
+  }
+}
 
-  return created;
+/** The provider's open flags for Node's, which may be the string forms or the numeric ones. */
+function openFlags(
+  target: PathLike,
+  flags: string | number,
+): "r" | "r+" | "w" | "w+" | "a" | "a+" | "wx" | "wx+" | "ax" | "ax+" {
+  if (typeof flags === "string") {
+    const known = ["r", "r+", "w", "w+", "a", "a+", "wx", "wx+", "ax", "ax+"] as const;
+
+    return known.find((candidate) => candidate === flags) ?? "r";
+  }
+  const both = (flags & O_ACCMODE) === O_RDWR;
+  const write = (flags & O_ACCMODE) !== 0;
+  if ((flags & O_APPEND) !== 0) return both ? "a+" : "a";
+  if ((flags & O_CREAT) !== 0 && (flags & O_EXCL) !== 0) return both ? "wx+" : "wx";
+  if ((flags & O_CREAT) !== 0 && (flags & O_TRUNC) !== 0) return both ? "w+" : "w";
+  if ((flags & O_CREAT) !== 0 && !existsSync(target)) return both ? "w+" : "w";
+
+  return write ? "r+" : "r";
 }
 
 /** Opens a file and returns its descriptor. A directory opens for reading, as on POSIX, and reading it fails. */
 export function openSync(target: PathLike, flags: string | number = "r", mode?: number): number {
   hostLog(`open ${String(target)} ${String(flags)}`);
-  const access = typeof flags === "number" ? (flags & O_ACCMODE ? "w" : "r") : flags;
-  if (access.startsWith("r")) {
-    const { node } = locate(target);
-
-    return openDescriptor({ node, pos: 0, append: false, path: String(target) });
-  } else {
-    if (access.startsWith("w") || !existsSync(target)) writeFileSync(target, "", { mode });
-
-    return openDescriptor({
-      node: locate(target).node,
-      pos: 0,
-      append: access.startsWith("a"),
-      path: String(target),
+  const opened = openFlags(target, flags);
+  try {
+    const fd = provider().open({
+      path: abs(target),
+      flags: opened,
+      ...(mode === undefined ? {} : { mode }),
     });
+    openFiles.set(fd, { path: abs(target), append: opened.startsWith("a") });
+
+    return fd;
+  } catch (error) {
+    return rethrow(error, "open", target);
   }
 }
 
 /** Releases a descriptor. */
 export function closeSync(fd: number): void {
-  closeDescriptor(fd);
+  openFiles.delete(fd);
+  try {
+    provider().close({ fd });
+  } catch (error) {
+    // Closing a descriptor twice is harmless to the callers of this shim, though POSIX reports it.
+    if (!(isProviderError(error) && error.data.code === "EBADF"))
+      rethrow(error, "close", String(fd));
+  }
 }
 
 /** Stats of the node an open descriptor refers to. */
 export function fstatSync(fd: number): Stats {
-  return new Stats(fdGet(fd).node);
+  try {
+    return new Stats(provider().fstat({ fd }));
+  } catch (error) {
+    return rethrow(error, "fstat", String(fd));
+  }
 }
 
 /** Reads up to `length` bytes into `buffer` at `offset`, from `position` or the descriptor's own position; returns the count read. */
@@ -524,14 +572,14 @@ export function readSync(
   length = buffer.length - offset,
   position: number | null = null,
 ): number {
-  const bytes = fdRead(fd);
-  const file = fdGet(fd);
-  const at = position ?? file.pos;
-  const count = Math.max(0, Math.min(length, bytes.length - at));
-  buffer.set(bytes.subarray(at, at + count), offset);
-  if (position === null) file.pos += count;
+  try {
+    const bytes = provider().read({ fd, length, position });
+    buffer.set(bytes, offset);
 
-  return count;
+    return bytes.length;
+  } catch (error) {
+    return rethrow(error, "read", String(fd));
+  }
 }
 
 /** Writes bytes (or a string) to a descriptor and returns the byte count. With a byte buffer, `offset` and `length` select the part written. */
@@ -546,16 +594,18 @@ export function writeSync(
       ? data
       : data.subarray(offset, offset + (length ?? data.length - offset)),
   );
-  fdWrite(fd, bytes);
+  writeBytesToDescriptor(fd, bytes);
 
   return bytes.length;
 }
 
 /** Truncates the descriptor's file to `length` bytes. */
 export function ftruncateSync(fd: number, length = 0): void {
-  const file = fdGet(fd);
-  if (file.node.type === "dir") throw mkErr("EISDIR", "ftruncate", file.path);
-  file.node.data = file.node.data.slice(0, length);
+  try {
+    provider().ftruncate({ fd, length });
+  } catch (error) {
+    rethrow(error, "ftruncate", String(fd));
+  }
 }
 
 /** Accepts and ignores a flush: nothing is buffered. */
@@ -568,6 +618,25 @@ export const fchmodSync = (): void => undefined;
 
 /** Accepts and ignores a descriptor ownership change. */
 export const fchownSync = (): void => undefined;
+
+/** A writer onto the file behind a descriptor that keeps working after the descriptor is closed, as a child process's inherited copy of a descriptor does. An unopened descriptor fails with EBADF now. */
+export function fdDuplicateWriter(fd: number): (bytes: Uint8Array) => void {
+  if (fd === STDOUT_FD || fd === STDERR_FD) {
+    return (bytes) => {
+      writeBytesToDescriptor(fd, bytes);
+    };
+  }
+  const file = openFiles.get(fd);
+  if (file === undefined) throw mkErr("EBADF", "write", String(fd));
+
+  return (bytes) => {
+    try {
+      provider().writeFile({ path: file.path, data: Uint8Array.from(bytes), flag: "a" });
+    } catch (error) {
+      rethrow(error, "write", file.path);
+    }
+  };
+}
 
 export const stat = callbackForm(statSync);
 export const lstat = callbackForm(lstatSync);
@@ -692,6 +761,8 @@ const handleOps = {
   write: writeSync,
   truncate: ftruncateSync,
   close: closeSync,
+  readAll: readAllDescriptor,
+  writeBytes: writeBytesToDescriptor,
 };
 
 /** The promise forms of the file system functions. */
@@ -841,6 +912,4 @@ export default {
   seed,
   dump,
 };
-
-if (globalThis.__VFS) seed(globalThis.__VFS);
 globalThis.__VFS_DUMP = dump;
