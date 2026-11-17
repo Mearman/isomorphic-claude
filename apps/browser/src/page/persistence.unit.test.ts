@@ -109,6 +109,34 @@ describe("a stored page session", () => {
     expect(read).toMatchObject({ files: { "/work/kept": "y" }, turns: [], sessionId: null });
   });
 
+  it("a load skips a file, a directory and a turn that vanish between being listed and read", async () => {
+    const [a] = await tabs();
+    await open(a);
+    await a.save({
+      files: { "/work/stays": "s", "/work/goes": "g", "/gone-dir/inner": "i" },
+      turns: [turn("kept"), turn("lost")],
+      sessionId: "id",
+    });
+    const real = opened[1];
+    if (real === undefined) throw new Error("the second connection is missing");
+    const removing: IdbProvider = {
+      ...real,
+      fs: {
+        ...real.fs,
+        readFile: async (request) => {
+          // Another connection removes every file after this one listed it.
+          await a.save({ files: { "/work/stays": "s" }, turns: [turn("kept")], sessionId: null });
+
+          return real.fs.readFile(request);
+        },
+      },
+    };
+    const read = await createPageSession(removing).load();
+
+    expect(read.files["/work/stays"]).toBe("s");
+    expect(read.turns.map((t) => t.prompt)).toContain("kept");
+  });
+
   it("tells a watcher in the other tab after a write", async () => {
     const [a, b] = await tabs();
     await Promise.all([open(a), open(b)]);

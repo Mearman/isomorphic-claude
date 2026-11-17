@@ -2,6 +2,7 @@
  * What the chat page keeps of a session in the browser's IndexedDB (`provider-idb`): the CLI's files at the paths it sees, its conversation id and the transcript, so a reload resumes the conversation and any other tab with the same session open sees the same files and turns. Nothing here elects a leader: every tab writes through its own connection and the browser orders the transactions.
  */
 import type { Files } from "claude-runtime/host/protocol.ts";
+import { isProviderError } from "providers-contract/errors.ts";
 import { segmentsOf } from "providers-contract/paths.ts";
 import type { IdbProvider } from "provider-idb/session.ts";
 import type { Turn } from "./state.ts";
@@ -83,33 +84,44 @@ export function createPageSession(provider: IdbProvider): PageSession {
   const readText = async (path: string): Promise<string> =>
     decoder.decode(await fs.readFile({ path }));
 
+  /** The text of a file another connection (or this one's own save) may have removed since it was listed: a file that is gone is not part of the session any more. */
+  const readIfThere = async (path: string): Promise<string | undefined> =>
+    readText(path).catch((error: unknown) => {
+      if (isProviderError(error) && error.data.code === "ENOENT") return undefined;
+      throw error;
+    });
+
   const writeText = async (path: string, text: string): Promise<void> => {
     await fs.mkdir({ path: path.slice(0, path.lastIndexOf("/")) || "/", recursive: true });
     await fs.writeFile({ path, data: encoder.encode(text), flag: "w" });
   };
 
+  /** The entries of a directory, or none when it is not there. */
+  const entriesOf = async (path: string) =>
+    fs.readdir({ path }).catch((error: unknown) => {
+      if (isProviderError(error) && error.data.code === "ENOENT") return [];
+      throw error;
+    });
+
   /** Every regular file below `directory`, by absolute path, outside the page's own records. */
   const filesBelow = async (directory: string): Promise<Files> => {
-    const entries = await fs.readdir({ path: directory });
+    const entries = await entriesOf(directory);
     const parts = await Promise.all(
       entries.map(async (entry): Promise<Files> => {
         const path = `${directory === "/" ? "" : directory}/${entry.name}`;
         if (path === PAGE_DIRECTORY) return {};
-        if (entry.type === "directory") return filesBelow(path);
-        if (entry.type === "file") return { [path]: await readText(path) };
+        if (entry.type === "directory") {
+          return filesBelow(path);
+        }
+        if (entry.type !== "file") return {};
+        const text = await readIfThere(path);
 
-        return {};
+        return text === undefined ? {} : { [path]: text };
       }),
     );
 
     return parts.reduce<Files>((all, part) => ({ ...all, ...part }), {});
   };
-
-  const exists = async (path: string): Promise<boolean> =>
-    fs.stat({ path, follow: true }).then(
-      () => true,
-      () => false,
-    );
 
   /** The writes that bring the stored session from `before` to `snapshot`. */
   const writesFor = (before: Readonly<Saved>, snapshot: Readonly<Snapshot>, next: Saved) => {
@@ -143,18 +155,21 @@ export function createPageSession(provider: IdbProvider): PageSession {
   return {
     load: async () => {
       const files = await filesBelow("/");
-      const names = (await exists(TURNS_DIRECTORY))
-        ? (await fs.readdir({ path: TURNS_DIRECTORY })).map((entry) => entry.name).sort()
-        : [];
-      const stored = await Promise.all(
-        names.map(async (name) => ({ name, text: await readText(`${TURNS_DIRECTORY}/${name}`) })),
-      );
+      const names = (await entriesOf(TURNS_DIRECTORY)).map((entry) => entry.name).sort();
+      const stored = (
+        await Promise.all(
+          names.map(async (name) => ({
+            name,
+            text: await readIfThere(`${TURNS_DIRECTORY}/${name}`),
+          })),
+        )
+      ).flatMap(({ name, text }) => (text === undefined ? [] : [{ name, text }]));
       const turns = stored.flatMap(({ text }) => {
         const parsed: unknown = JSON.parse(text);
 
         return isTurn(parsed) ? [parsed] : [];
       });
-      const sessionId = (await exists(SESSION_FILE)) ? await readText(SESSION_FILE) : null;
+      const sessionId = (await readIfThere(SESSION_FILE)) ?? null;
       const snapshot: Snapshot = { files, turns, sessionId: sessionId === "" ? null : sessionId };
       turnFiles.set(snapshot, stored);
 
