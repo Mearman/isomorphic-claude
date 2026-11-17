@@ -9,9 +9,10 @@ import type { SyncCapability } from "providers-contract/provider.ts";
 import type { Confinement } from "./confine.ts";
 import { guarded } from "./errors.ts";
 
-const BYTES_PER_MEBIBYTE = 1024 * 1024;
+const BYTES_PER_KIBIBYTE = 1024;
+const MAX_OUTPUT_MEBIBYTES = 256;
 /** The most output of one program the provider holds in memory. */
-const MAX_OUTPUT_BYTES = 256 * BYTES_PER_MEBIBYTE;
+const MAX_OUTPUT_BYTES = MAX_OUTPUT_MEBIBYTES * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;
 const SHELL = "bash";
 
 /** Delivers one output channel: held for the caller, dropped, or written to a file inside the root. */
