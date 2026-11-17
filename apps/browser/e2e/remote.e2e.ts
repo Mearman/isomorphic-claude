@@ -179,6 +179,28 @@ async function leftOf(pattern: string): Promise<string[]> {
   );
 }
 
+/**
+ * A directory holding an `rg` that runs the real ripgrep binary. The CLI runs with a home inside the agent's root, and a ripgrep that is only a shim of a version manager (mise) finds its installation through the home, so the shim fails for the CLI where it works for a person; the wrapper names a real binary (a real one on the path, else the one the shim stands for) and leaves the home alone, so ripgrep reads no configuration of the person who runs the test.
+ */
+function ripgrepDirectory(root: string): string {
+  const candidates = (process.env["PATH"] ?? "")
+    .split(path.delimiter)
+    .map((directory) => path.join(directory, "rg"))
+    .filter((candidate) => existsSync(candidate));
+  const isShim = (candidate: string): boolean => candidate.includes(`${path.sep}shims${path.sep}`);
+  const resolved =
+    candidates.find((candidate) => !isShim(candidate)) ??
+    spawnSync("mise", ["which", "rg"], { encoding: "utf8" }).stdout.trim();
+  if (resolved === "") throw new Error("ripgrep is not on PATH");
+  const directory = path.join(root, ".tmp", "bin");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, "rg"), `#!/bin/sh\nexec ${JSON.stringify(resolved)} "$@"\n`, {
+    mode: 0o755,
+  });
+
+  return directory;
+}
+
 /** Stops the run with a hint when the machine has no ripgrep: the CLI's Glob and Grep run it, and a run without it would prove nothing about them. */
 function requireRipgrep(): void {
   if (spawnSync("rg", ["--version"], { encoding: "utf8" }).status !== NOTHING) {
@@ -306,7 +328,7 @@ export async function runRemote(): Promise<Outcome[]> {
       args: argumentsFor(scenario.args, config),
       env: {
         ...scenario.env,
-        PATH: process.env["PATH"] ?? scenario.env["PATH"] ?? "",
+        PATH: `${ripgrepDirectory(root)}${path.delimiter}${process.env["PATH"] ?? scenario.env["PATH"] ?? ""}`,
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(mock.port)}`,
         HOME: path.join(root, "home"),
         TMPDIR: path.join(root, ".tmp"),
