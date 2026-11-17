@@ -54,6 +54,7 @@ export function createMemoryProvider(
     uid: FIXED_ID,
     gid: FIXED_ID,
     shell: "/bin/bash",
+    background: false,
     cpuCount: options.cpuCount ?? DEFAULT_CORES,
     totalMemory: TOTAL_MEMORY,
     freeMemory: FREE_MEMORY,

@@ -8,6 +8,7 @@ import type { Sink } from "providers-contract/operations.ts";
 import type { SyncCapability } from "providers-contract/provider.ts";
 import type { Confinement } from "./confine.ts";
 import { guarded } from "./errors.ts";
+import { createProcessTable } from "./node-processes.ts";
 
 const BYTES_PER_KIBIBYTE = 1024;
 const MAX_OUTPUT_MEBIBYTES = 256;
@@ -32,9 +33,33 @@ function deliver(
   return new Uint8Array(0);
 }
 
-/** The `exec` capability, running programs in directories inside `confinement`. */
-export function createNodeExec(confinement: Readonly<Confinement>): SyncCapability<"exec"> {
-  return {
+/** The most processes, running or finished and not yet released, one provider holds unless it is told otherwise. */
+export const DEFAULT_MAX_PROCESSES = 64;
+
+/** The `exec` capability, and the means to end every process it started. */
+export interface NodeExec {
+  readonly exec: SyncCapability<"exec">;
+  /** Kills every process that still runs and forgets them all. */
+  endAll: () => void;
+}
+
+/** The `exec` capability, running programs in directories inside `confinement`, holding at most `maxProcesses` background processes. */
+export function createNodeExec(
+  confinement: Readonly<Confinement>,
+  maxProcesses: number = DEFAULT_MAX_PROCESSES,
+): NodeExec {
+  const table = createProcessTable({
+    checkCwd: (cwd) => {
+      confinement.check(cwd, "spawn");
+    },
+    maxProcesses,
+  });
+  const exec: SyncCapability<"exec"> = {
+    start: table.start,
+    read: table.read,
+    write: table.write,
+    signal: table.signal,
+    release: table.release,
     run: (request) => {
       confinement.check(request.cwd, "spawn");
       const [file, args] =
@@ -61,4 +86,6 @@ export function createNodeExec(confinement: Readonly<Confinement>): SyncCapabili
       };
     },
   };
+
+  return { exec, endAll: table.endAll };
 }

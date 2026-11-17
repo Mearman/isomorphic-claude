@@ -107,23 +107,76 @@ export const sinkSchema = z.discriminatedUnion("kind", [
 /** Where an output channel goes. */
 export type Sink = z.infer<typeof sinkSchema>;
 
-/** The exit of a process: its status, or the signal that ended it. */
-export const exitSchema = z.object({
+/** What a program runs: a command line for the provider's shell, or a program and its arguments with no shell. */
+const commandSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("shell"), line: z.string() }),
+  z.object({ kind: z.literal("program"), file: z.string(), args: z.array(z.string()) }),
+]);
+
+/** How a process ended: its exit status, or the signal that ended it. */
+export const processExitSchema = z.object({
   status: z.number().int().nullable(),
   signal: z.string().nullable(),
-  stdout: bytes,
-  stderr: bytes,
 });
 
-/** Running programs. */
+/** How a process ended. */
+export type ProcessExit = z.infer<typeof processExitSchema>;
+
+/** The exit of a run to completion: how the process ended and everything it wrote. */
+export const exitSchema = processExitSchema.extend({ stdout: bytes, stderr: bytes });
+
+/** The signals a process can be sent, by name: the portable ones, which mean the same on every host. */
+export const SIGNAL_NAMES = [
+  "SIGHUP",
+  "SIGINT",
+  "SIGQUIT",
+  "SIGKILL",
+  "SIGTERM",
+  "SIGSTOP",
+  "SIGCONT",
+  "SIGUSR1",
+  "SIGUSR2",
+] as const;
+
+/** One of the names in `SIGNAL_NAMES`. */
+export type SignalName = (typeof SIGNAL_NAMES)[number];
+
+const BYTES_PER_KIBIBYTE = 1024;
+const RETAINED_MEBIBYTES = 16;
+/** The most unread output of one channel a provider keeps for a process. A process that writes faster than its reader reads loses the oldest unread bytes, and `read` reports how many. */
+export const RETAINED_OUTPUT_BYTES = RETAINED_MEBIBYTES * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;
+
+/** What names a process a provider started: opaque, unique among the provider's unreleased processes. */
+const processId = z.string().min(1);
+/** A position in each of a process's output channels, counted in bytes since it started. */
+const cursorSchema = z.object({
+  stdout: z.number().int().nonnegative(),
+  stderr: z.number().int().nonnegative(),
+});
+
+/** What `read` returns for one process. */
+export const readSchema = z.object({
+  /** The bytes of each channel from the request's cursor on (or from the oldest byte kept, when the cursor is older). */
+  stdout: bytes,
+  stderr: bytes,
+  /** Where each channel is now: pass it to the next `read`, which also lets the provider forget what lies before it. */
+  cursor: cursorSchema,
+  /** How many bytes of each channel lay between the request's cursor and the first byte returned, lost because the unread output outgrew `RETAINED_OUTPUT_BYTES`. */
+  dropped: cursorSchema,
+  /** How the process ended, once it has; null while it runs. */
+  exit: processExitSchema.nullable(),
+  /** Whether nothing of either channel remains after `cursor`. A process is over for its reader when `exit` is set and `end` is true. */
+  end: z.boolean(),
+});
+
+/** What `read` returns. */
+export type ReadResult = z.infer<typeof readSchema>;
+
+/** Running programs. `run` runs one to completion; `start`, `read`, `write`, `signal` and `release` run one in the background and let the caller follow it, and none of them waits for the program. */
 export const execOperations = {
   run: operation(
     z.object({
-      /** What to run: a command line for the provider's shell, or a program and its arguments with no shell. */
-      command: z.discriminatedUnion("kind", [
-        z.object({ kind: z.literal("shell"), line: z.string() }),
-        z.object({ kind: z.literal("program"), file: z.string(), args: z.array(z.string()) }),
-      ]),
+      command: commandSchema,
       cwd: absolutePath,
       env: z.record(z.string(), z.string()),
       stdin: bytes.optional(),
@@ -132,6 +185,32 @@ export const execOperations = {
     }),
     exitSchema,
   ),
+  /** Starts a program and returns at once. Its standard input is `stdin` and then stays open for `write`, unless `endStdin` closes it. A program that does not exist fails here, with `ENOENT`; a provider past its limit of processes fails with `EAGAIN`. The process counts against the limit until it is released. */
+  start: operation(
+    z.object({
+      command: commandSchema,
+      cwd: absolutePath,
+      env: z.record(z.string(), z.string()),
+      stdin: bytes.optional(),
+      endStdin: z.boolean(),
+    }),
+    z.object({ id: processId }),
+  ),
+  /** Reads the output of a process since `cursor` (at most `maxBytes` of each channel) and says whether it has ended. It never waits, and reading the same cursor again gives the same bytes. An unknown or released id fails with `ESRCH`. */
+  read: operation(
+    z.object({
+      id: processId,
+      cursor: cursorSchema,
+      maxBytes: z.number().int().positive().optional(),
+    }),
+    readSchema,
+  ),
+  /** Writes to the process's standard input, and closes it after the bytes when `end` is true. A process whose input is closed, or that has exited, fails with `EPIPE`. */
+  write: operation(z.object({ id: processId, data: bytes, end: z.boolean() }), none),
+  /** Sends a signal to the process and to every process it started. A signal to a process that has already exited does nothing. */
+  signal: operation(z.object({ id: processId, signal: z.enum(SIGNAL_NAMES) }), none),
+  /** Forgets a process that has exited, freeing its place and its unread output. A process that still runs fails with `EBUSY`. */
+  release: operation(z.object({ id: processId }), none),
 };
 
 /** What the host is: the facts `os` and `process` report. */
@@ -149,6 +228,8 @@ export const hostInfoSchema = z.object({
   cpuCount: z.number().int().positive(),
   totalMemory: z.number().nonnegative(),
   freeMemory: z.number().nonnegative(),
+  /** Whether a started program keeps running after `start` returns. A provider that cannot (the in-memory one runs a program to completion inside `start`) says false: its processes have always ended by the first `read` and their input is closed. */
+  background: z.boolean(),
   /** Where a new process starts, and the environment it starts with. */
   cwd: absolutePath,
   env: z.record(z.string(), z.string()),
