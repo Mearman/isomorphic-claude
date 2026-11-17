@@ -19,6 +19,6 @@ export const SIGNAL_NAMES = [
 export type SignalName = (typeof SIGNAL_NAMES)[number];
 
 const BYTES_PER_KIBIBYTE = 1024;
-const RETAINED_MEBIBYTES = 16;
+const RETAINED_MEBIBYTES = 4;
 /** The most unread output of one channel a provider keeps for a process. A process that writes faster than its reader reads loses the oldest unread bytes, and `read` reports how many. */
 export const RETAINED_OUTPUT_BYTES = RETAINED_MEBIBYTES * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;

@@ -354,9 +354,9 @@ export function runConformance(
       /** The most reads of a process a test makes before it decides the process will not change. */
       const MAX_POLLS = 3000;
       const FLOOD_READ_BYTES = 8_000_000;
-      /** Three runs of the six-digit numbers, one per line: `seq` prints a seven-digit number in exponent form on some systems, so the runs stay below it, and together they write more than the retention limit. */
-      const FLOOD_COMMAND = "seq 100000 999999; seq 100000 999999; seq 100000 999999";
-      const FLOOD_BYTES = 3 * 900_000 * 7;
+      /** The six-digit numbers one per line, which is more than the retention limit: `seq` prints a seven-digit number in exponent form on some systems, so the run stays below it. */
+      const FLOOD_COMMAND = "seq 100000 999999";
+      const FLOOD_BYTES = 900_000 * 7;
       const exec = (): AsyncProvider["exec"] => target.provider.exec;
       const begin = async (line: string, endStdin = true): Promise<string> =>
         (
