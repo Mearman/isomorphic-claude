@@ -1,0 +1,35 @@
+name: merge-when-green
+
+# A pull request labelled `automerge` is fast-forwarded onto main with the MERGE_DEPLOY_KEY write deploy key once the `Required Checks` job has succeeded on its head commit. The repository is private on the Free plan, which offers neither auto-merge nor required status checks. Both triggers run this file from the default branch, and there is deliberately no checkout, so no pull request code runs with the key. The CI workflow also runs on pushes to main, so the workflow_run branch acts only for pull_request runs.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request_target:
+    types: [labeled, ready_for_review]
+
+concurrency:
+  group: merge-when-green-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+
+jobs:
+  merge:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
+      || (github.event_name == 'pull_request_target' && contains(github.event.pull_request.labels.*.name, 'automerge'))
+    runs-on: exadev-runners
+    timeout-minutes: 5
+    steps:
+      - uses: ExaDev/merge-when-green@4f68380a03498b923dc3438cd4f1877167cf979b # v1.6.6
+        with:
+          merge-method: fast-forward
+          # A fast-forward push is rejected for a pull request behind main, so rebase it onto main and let checks run again; the action never does this for a fork.
+          update-behind: true
+          ssh-key: ${{ secrets.MERGE_DEPLOY_KEY }}
+          required-check: Required Checks
