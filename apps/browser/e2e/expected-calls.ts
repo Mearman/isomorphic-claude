@@ -6,12 +6,7 @@
 export const UNSUPPORTED: Readonly<Record<string, string>> = {};
 
 /** Members of a shimmed module that it lacks and the CLI uses, by `module.member`, each with what tracks it. A use of one is a known gap and not a new one. */
-export const KNOWN_MISSING: Readonly<Record<string, string>> = {
-  "fs/promises.link": "ExaDev/browser-claude-code#58",
-  "fs/promises.lutimes": "ExaDev/browser-claude-code#58",
-  "fs/promises.opendir": "ExaDev/browser-claude-code#58",
-  "fs/promises.statfs": "ExaDev/browser-claude-code#58",
-};
+export const KNOWN_MISSING: Readonly<Record<string, string>> = {};
 
 /** Members that exist but do nothing yet, by `module.member`, each with what tracks it. A call to one is known and not a new gap. */
 export const KNOWN_INERT: Readonly<Record<string, string>> = {
