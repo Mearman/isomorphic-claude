@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import fs, { Dirent, Stats } from "./fs.ts";
+import fs, { Dirent } from "./fs.ts";
 import fsPromises from "./fs-promises.ts";
 
 /** What both file systems are driven through: only the calls the scenarios make, loosely typed so that Node's and the shim's overloads both satisfy it. */
@@ -337,12 +337,15 @@ describe("fs behaviour of the shim", () => {
     expect(() => fs.statSync(`${base}/none`)).toThrow(/ENOENT/);
   });
 
-  it("makes a Stats of directory entries from the same class", () => {
+  it("makes a Dirent of each directory entry, with its name, parent and kind", () => {
     const base = shimBase();
     fs.writeFileSync(`${base}/f`, "x");
-    const [entry] = fs.readdirSync(base, { withFileTypes: true });
-    expect(entry).toBeInstanceOf(Stats);
-    expect(Dirent).toBe(Stats);
+    fs.mkdirSync(`${base}/d`);
+    const entries = fs.readdirSync(base, { withFileTypes: true });
+    const [entry] = entries.filter((candidate) => candidate.name === "f");
+    expect(entry).toBeInstanceOf(Dirent);
+    expect(entries.find((candidate) => candidate.name === "d")?.isDirectory()).toBe(true);
+    expect(entry?.isFile()).toBe(true);
     expect(entry?.name).toBe("f");
     expect(entry?.parentPath).toBe(base);
   });

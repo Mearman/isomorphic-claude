@@ -3,9 +3,8 @@
  */
 import type { Buffer } from "buffer";
 import EventEmitter from "../events.ts";
-import { fdRead, fdWrite } from "./descriptors.ts";
-import type { ReadOptions, WriteData } from "./tree.ts";
-import { optionEncoding, output, toBytes } from "./tree.ts";
+import type { ReadOptions, WriteData } from "./node-api.ts";
+import { optionEncoding, output, toBytes } from "./node-api.ts";
 
 /** The descriptor operations a file handle forwards to; `S` is the Stats type of the module that owns them. */
 export interface HandleOps<S> {
@@ -20,6 +19,10 @@ export interface HandleOps<S> {
   write: (fd: number, data: string | Uint8Array) => number;
   truncate: (fd: number, length: number) => void;
   close: (fd: number) => void;
+  /** Every byte of the descriptor's file, from the start. */
+  readAll: (fd: number) => Uint8Array;
+  /** Writes bytes at the descriptor's position. */
+  writeBytes: (fd: number, bytes: Uint8Array) => void;
 }
 
 /** A handle on an open file, as `fs.promises.open` returns. */
@@ -34,7 +37,7 @@ export class FileHandle<S> {
   }
 
   async readFile(options?: ReadOptions): Promise<Buffer | string> {
-    return Promise.resolve(output(fdRead(this.fd), optionEncoding(options)));
+    return Promise.resolve(output(this.ops.readAll(this.fd), optionEncoding(options)));
   }
 
   async stat(): Promise<S> {
@@ -60,7 +63,7 @@ export class FileHandle<S> {
   }
 
   async writeFile(data: WriteData): Promise<void> {
-    fdWrite(this.fd, toBytes(data));
+    this.ops.writeBytes(this.fd, toBytes(data));
 
     return Promise.resolve();
   }
@@ -98,7 +101,7 @@ export class FileHandle<S> {
   }
 
   async appendFile(data: WriteData): Promise<void> {
-    fdWrite(this.fd, toBytes(data));
+    this.ops.writeBytes(this.fd, toBytes(data));
 
     return Promise.resolve();
   }

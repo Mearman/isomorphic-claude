@@ -383,6 +383,12 @@ importers:
       path-browserify:
         specifier: 1.0.1
         version: 1.0.1
+      provider-memory:
+        specifier: workspace:*
+        version: link:../provider-memory
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
       readable-stream:
         specifier: 4.8.0
         version: 4.8.0

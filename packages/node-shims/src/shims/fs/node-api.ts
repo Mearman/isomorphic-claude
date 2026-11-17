@@ -1,8 +1,10 @@
 /**
- * The in-memory tree behind the `fs` shim: nodes, path resolution, Node-shaped errors and Stats.
+ * What the `fs` shim shows Node code: its option types, constants, Node-shaped errors, path resolution against the working directory and the conversions between bytes and the encodings a read can return.
  */
 import { Buffer } from "buffer";
 import path from "path-browserify";
+import { isProviderError } from "providers-contract/errors.ts";
+import type { ProviderError } from "providers-contract/errors.ts";
 import { hostLog } from "../host-log.ts";
 
 declare global {
@@ -49,8 +51,6 @@ export type Callback<R> = (error: Error | null, value?: R) => void;
 export const S_IFDIR = 0o040000;
 export const S_IFREG = 0o100000;
 export const S_IFLNK = 0o120000;
-const DIR_MODE = 0o755;
-const MAX_LINK_DEPTH = 32;
 export const OWNER_ID = 1000;
 export const BLOCK_SIZE = 4096;
 export const SECTOR_SIZE = 512;
@@ -93,6 +93,12 @@ const MESSAGES = {
   EBADF: "bad file descriptor",
   EINVAL: "invalid argument",
   EACCES: "permission denied",
+  EPERM: "operation not permitted",
+  ELOOP: "too many symbolic links encountered",
+  EMFILE: "too many open files",
+  EXDEV: "cross-device link not permitted",
+  ENOSYS: "function not implemented",
+  EIO: "i/o error",
 } as const;
 
 const ERRNOS = {
@@ -104,6 +110,12 @@ const ERRNOS = {
   EBADF: 9,
   EINVAL: 22,
   EACCES: 13,
+  EPERM: 1,
+  ELOOP: 40,
+  EMFILE: 24,
+  EXDEV: 18,
+  ENOSYS: 38,
+  EIO: 5,
 } as const;
 
 type ErrorCode = keyof typeof MESSAGES;
@@ -176,10 +188,20 @@ export function isFsError(value: unknown): value is FsError {
   return value instanceof FsError;
 }
 
-/** Re-raises a lookup error with the syscall and path of the operation that failed, as Node reports them. */
-export function rethrow(error: unknown, syscall: string, target: PathLike): never {
-  if (isFsError(error)) error.relabel(syscall, String(target));
+/** Re-raises a failure as the operation that failed, as Node reports it: a provider's error becomes an `FsError` naming the public call and the path the caller gave (and the destination of a two-path call); any other error passes through. */
+export function rethrow(error: unknown, syscall: string, target: PathLike, dest?: PathLike): never {
+  if (isProviderError(error)) throw fromProviderError(error, syscall, target, dest);
   throw error;
+}
+
+/** The `FsError` of a provider's failure, under the call the caller made. */
+function fromProviderError(
+  error: ProviderError,
+  syscall: string,
+  target: PathLike,
+  dest?: PathLike,
+): FsError {
+  return mkErr(error.data.code, syscall, target, dest === undefined ? undefined : String(dest));
 }
 
 /** Whether a failed lookup should be reported as `undefined` because the caller passed `throwIfNoEntry: false`. */
@@ -187,47 +209,15 @@ export function isQuietMiss(
   error: unknown,
   options: { throwIfNoEntry?: boolean } | undefined,
 ): boolean {
-  return options?.throwIfNoEntry === false && isFsError(error) && error.code === "ENOENT";
+  if (options?.throwIfNoEntry !== false) return false;
+
+  return (
+    (isFsError(error) && error.code === "ENOENT") ||
+    (isProviderError(error) && error.data.code === "ENOENT")
+  );
 }
 
 export const now = (): number => Date.now();
-
-export interface Times {
-  mtimeMs: number;
-  atimeMs: number;
-  ctimeMs: number;
-  birthtimeMs: number;
-}
-
-export interface NodeBase extends Times {
-  mode: number;
-}
-
-export interface FileNode extends NodeBase {
-  type: "file";
-  data: Uint8Array;
-}
-
-export interface DirNode extends NodeBase {
-  type: "dir";
-  children: Map<string, TreeNode>;
-}
-
-export interface LinkNode extends NodeBase {
-  type: "link";
-  target: string;
-}
-
-export type TreeNode = FileNode | DirNode | LinkNode;
-
-/** Fresh timestamps for a node created now. */
-export function stamp(): Times {
-  const time = now();
-
-  return { mtimeMs: time, atimeMs: time, ctimeMs: time, birthtimeMs: time };
-}
-
-export const root: DirNode = { type: "dir", mode: DIR_MODE, ...stamp(), children: new Map() };
 
 const cwd = (): string => globalThis.process.cwd();
 
@@ -236,70 +226,6 @@ export function abs(target: PathLike): string {
   const text = target instanceof URL ? target.pathname : String(target);
 
   return path.resolve(text.startsWith("/") ? text : path.join(cwd(), text));
-}
-
-export interface Located<N extends TreeNode = TreeNode> {
-  node: N;
-  full: string;
-}
-
-export interface Parented {
-  dir: DirNode;
-  name: string;
-  full: string;
-}
-
-/** Resolves a path to its node, following symlinks in every segment and in the last one unless `follow` is false; a followed result is never a symlink. */
-export function locate(
-  target: PathLike,
-  follow?: true,
-  depth?: number,
-): Located<FileNode | DirNode>;
-export function locate(target: PathLike, follow: boolean, depth?: number): Located;
-export function locate(target: PathLike, follow = true, depth = 0): Located {
-  if (depth > MAX_LINK_DEPTH) throw mkErr("EINVAL", "stat", target);
-  const parts = abs(target).split("/").filter(Boolean);
-  let node: TreeNode = root;
-  let full = "";
-  const last = parts.length - 1;
-  for (const [index, name] of parts.entries()) {
-    if (node.type !== "dir") throw mkErr("ENOTDIR", "stat", target);
-    full += `/${name}`;
-    const child: TreeNode | undefined = node.children.get(name);
-    if (!child) throw mkErr("ENOENT", "stat", target);
-    node = child;
-    if (node.type === "link" && (follow || index < last)) {
-      const rest = index < last ? `/${parts.slice(index + 1).join("/")}` : "";
-
-      return locate(path.resolve(path.dirname(full), node.target) + rest, follow, depth + 1);
-    }
-  }
-
-  return { node, full: full || "/" };
-}
-
-/** Resolves the directory that holds a path's last segment, following symlinks in the segments before it. */
-export function locateParent(target: PathLike, depth = 0): Parented {
-  if (depth > MAX_LINK_DEPTH) throw mkErr("EINVAL", "stat", target);
-  const parts = abs(target).split("/").filter(Boolean);
-  let node: DirNode = root;
-  let full = "";
-  const last = parts.length - 1;
-  for (const [index, name] of parts.entries()) {
-    full += `/${name}`;
-    if (index === last) return { dir: node, name, full };
-    const child: TreeNode | undefined = node.children.get(name);
-    if (!child) throw mkErr("ENOENT", "stat", target);
-    if (child.type === "link") {
-      const rest = parts.slice(index + 1).join("/");
-
-      return locateParent(`${path.resolve(path.dirname(full), child.target)}/${rest}`, depth + 1);
-    }
-    if (child.type !== "dir") throw mkErr("ENOTDIR", "stat", target);
-    node = child;
-  }
-
-  return { dir: node, name: "", full };
 }
 
 /** The bytes of written data of any accepted kind; a value of another kind is written as its string form. */

@@ -65,7 +65,7 @@ function listFiles(root: string, hidden: boolean): string[] | null {
   const found: string[] = [];
   const visit = (directory: string): void => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      const name = entry.name ?? "";
+      const { name } = entry;
       if (!hidden && name.startsWith(".")) continue;
       const full = path.join(directory, name);
       if (entry.isDirectory()) {

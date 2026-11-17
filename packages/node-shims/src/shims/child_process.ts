@@ -7,7 +7,7 @@ import type { Listener } from "./events.ts";
 import { hostLog } from "./host-log.ts";
 import type { RunOptions } from "./child_process/shell.ts";
 import { runProgram } from "./child_process/shell.ts";
-import { fdDuplicateWriter } from "./fs/descriptors.ts";
+import { fdDuplicateWriter } from "./fs.ts";
 import { Readable, Writable } from "./stream.ts";
 
 /** A standard stream setting: only "pipe" (and its default and "overlapped") creates a stream, as in Node. */
