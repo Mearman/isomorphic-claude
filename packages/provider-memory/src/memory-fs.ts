@@ -4,7 +4,8 @@
 import { providerError } from "providers-contract/errors.ts";
 import type { StatData } from "providers-contract/operations.ts";
 import type { RequestOf, SyncFileSystem } from "providers-contract/provider.ts";
-import { DIRECTORY_MODE, FILE_MODE, Tree, UMASK, resolveFrom, segmentsOf } from "./tree.ts";
+import { resolveFrom, segmentsOf } from "providers-contract/paths.ts";
+import { DIRECTORY_MODE, FILE_MODE, Tree, UMASK } from "./tree.ts";
 import type { DirNode, FileNode, Located, TreeNode } from "./tree.ts";
 
 const FIRST_DESCRIPTOR = 3;

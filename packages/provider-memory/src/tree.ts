@@ -2,6 +2,7 @@
  * The tree of the in-memory file system: files, directories and symlinks as plain nodes, and the lookups that follow symlinks the way POSIX does.
  */
 import { providerError } from "providers-contract/errors.ts";
+import { resolveFrom, segmentsOf } from "providers-contract/paths.ts";
 
 /** Permission bits of a new directory before the umask. */
 export const DIRECTORY_MODE = 0o777;
@@ -61,23 +62,6 @@ export interface Parented {
   dir: DirNode;
   name: string;
   full: string;
-}
-
-/** The segments of an absolute path, with `.` dropped and `..` applied. */
-export function segmentsOf(absolute: string): string[] {
-  const segments: string[] = [];
-  for (const part of absolute.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") segments.pop();
-    else segments.push(part);
-  }
-
-  return segments;
-}
-
-/** The absolute, normalised path of `target` taken relative to the directory `base`. */
-export function resolveFrom(base: string, target: string): string {
-  return `/${segmentsOf(target.startsWith("/") ? target : `${base}/${target}`).join("/")}`;
 }
 
 /** A file system tree and the clock and inode counter its nodes use. */
