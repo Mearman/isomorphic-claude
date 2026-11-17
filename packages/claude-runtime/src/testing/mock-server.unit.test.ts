@@ -114,6 +114,58 @@ describe("startMockMessages", () => {
     ]);
   });
 
+  it("follows a plan that reads the results so far, and ends it with scripted-tools-done", async () => {
+    const seen: string[][] = [];
+    const { port } = await mock({
+      script: "tools",
+      plan: (context) => {
+        seen.push(context.results.map((result) => result.text));
+
+        return context.results.length < 2
+          ? { tool: "Bash", input: { command: `step ${String(context.results.length)}` } }
+          : undefined;
+      },
+    });
+    const first = await ask(port, conversation(0));
+    const second = await ask(port, conversation(1));
+    const third = await ask(port, conversation(2));
+
+    expect(JSON.stringify(first["content"])).toContain("step 0");
+    expect(JSON.stringify(second["content"])).toContain("step 1");
+    expect(third["content"]).toEqual([{ type: "text", text: "scripted-tools-done" }]);
+    expect(seen).toEqual([[], ["r"], ["r", "r"]]);
+  });
+
+  it("records the names of the tools offered and the deferred ones the conversation lists", async () => {
+    const { port, requests, toolResults } = await mock({ script: "text" });
+    await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: JSON.stringify({
+        tools: [{ name: "Read" }, { name: "Bash" }],
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "The following deferred tools are now available via ToolSearch. Use it:\nCronCreate\nWebFetch\n\nAvailable agent types:\n- x",
+              },
+              { type: "tool_result", tool_use_id: "t", content: [{ type: "text", text: "whole" }] },
+            ],
+          },
+        ],
+      }),
+    });
+
+    expect(requests.at(-1)).toMatchObject({
+      toolNames: ["Read", "Bash"],
+      deferredToolNames: ["CronCreate", "WebFetch"],
+    });
+    expect(toolResults()).toEqual([{ text: "whole", isError: false }]);
+  });
+
   it("works in the directory it is given", async () => {
     const { port } = await mock({ script: "tools", workDir: "/elsewhere" });
     const message = await ask(port, conversation(0));

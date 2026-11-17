@@ -16,6 +16,32 @@ export interface MockOptions {
   port?: number;
   /** The directory the scripted tool calls work in. Defaults to `/work`. */
   workDir?: string;
+  /**
+   * Chooses the tool call to make next, given what the conversation holds so far: with a `plan` the `"tools"` script follows it instead of the built-in walk, one call per turn, and answers `scripted-tools-done` once it returns undefined.
+   */
+  plan?: (context: Readonly<StepContext>) => Step | undefined;
+}
+
+/** What a scripted tool call returned to the model. */
+export interface ToolResult {
+  readonly text: string;
+  readonly isError: boolean;
+}
+
+/** What a plan sees of the conversation so far. */
+export interface StepContext {
+  /** The names of the tools the request offers the model. */
+  readonly toolNames: readonly string[];
+  /** The names of the tools the conversation lists as available through `ToolSearch` without offering them yet. */
+  readonly deferredToolNames: readonly string[];
+  /** The results of the tool calls made so far, in order, each in full. */
+  readonly results: readonly ToolResult[];
+}
+
+/** One scripted tool call. */
+export interface Step {
+  tool: string;
+  input: Record<string, unknown>;
 }
 
 /** What the mock records of each request it receives, for a test to assert on. */
@@ -23,6 +49,10 @@ export interface RequestSummary {
   method: string;
   url: string;
   toolCount: number;
+  /** The names of the tools the request offers the model. */
+  toolNames: readonly string[];
+  /** The names of the tools the conversation lists as available through `ToolSearch` without offering them yet. */
+  deferredToolNames: readonly string[];
   messageCount: number;
   /** The last few messages, as a compact line: role, then each block's type and a snippet. */
   shape: string;
@@ -36,6 +66,8 @@ export interface RequestSummary {
 export interface MockMessages {
   port: number;
   requests: readonly RequestSummary[];
+  /** The tool results of the latest request's conversation, in order, each in full. */
+  toolResults: () => readonly ToolResult[];
   close: () => Promise<void>;
 }
 
@@ -68,7 +100,7 @@ const blockSchema = z.looseObject({
 const requestSchema = z.looseObject({
   model: z.string().optional(),
   stream: z.boolean().optional(),
-  tools: z.array(z.unknown()).optional(),
+  tools: z.array(z.looseObject({ name: z.string().optional() })).optional(),
   messages: z
     .array(
       z.looseObject({
@@ -85,13 +117,7 @@ type Block = z.output<typeof blockSchema>;
 /** A block of a scripted reply. */
 type ReplyBlock =
   | { type: "text"; text: string }
-  | { type: "tool_use"; id: string; name: string; input: Record<string, string> };
-
-/** One scripted tool call. */
-interface Step {
-  tool: string;
-  input: Record<string, string>;
-}
+  | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> };
 
 /** The tool calls of the tools script, in order: they turn a.txt from "alpha" to "omega", search for it, and write b.txt. */
 function stepsIn(workDir: string): readonly Step[] {
@@ -136,6 +162,53 @@ function toolResultCount(request: MessagesRequest): number {
   );
 }
 
+/** The text of a tool result's content: a string, or the text blocks of a list. */
+function textOfContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return JSON.stringify(content);
+
+  return content
+    .map((part: unknown) => {
+      const piece: unknown =
+        typeof part === "object" && part !== null ? Reflect.get(part, "text") : part;
+
+      return typeof piece === "string" ? piece : JSON.stringify(part);
+    })
+    .join("");
+}
+
+/** Every tool result the conversation holds, in order. */
+function toolResultsOf(request: MessagesRequest): readonly ToolResult[] {
+  return (request.messages ?? []).flatMap((message) =>
+    blocksOf(message.content)
+      .filter((block) => block.type === "tool_result")
+      .map((block) => ({ text: textOfContent(block.content), isError: block.is_error === true })),
+  );
+}
+
+/** The names of the tools a request offers. */
+function toolNamesOf(request: MessagesRequest): readonly string[] {
+  return (request.tools ?? []).flatMap((tool) => (tool.name === undefined ? [] : [tool.name]));
+}
+
+const DEFERRED_HEADER = "deferred tools are now available via ToolSearch";
+
+/** The names of the deferred tools the conversation lists: the lines that follow the header the CLI puts in its first message, up to the blank line. */
+function deferredToolNamesOf(request: MessagesRequest): readonly string[] {
+  for (const message of request.messages ?? []) {
+    for (const block of blocksOf(message.content)) {
+      const body = block.text ?? "";
+      const at = body.indexOf(DEFERRED_HEADER);
+      if (at < 0) continue;
+      const [, list = ""] = body.slice(at).split(/:\n/, 2);
+
+      return (list.split(/\n\s*\n/, 1)[0] ?? "").split("\n").filter((line) => /^[\w]+$/.test(line));
+    }
+  }
+
+  return [];
+}
+
 /** A compact description of one block, for the request summary. */
 function describeBlock(block: Block): string {
   if (block.type === "tool_result") {
@@ -166,6 +239,8 @@ function summarise(method: string, url: string, request: MessagesRequest): Reque
     method,
     url,
     toolCount: request.tools?.length ?? 0,
+    toolNames: toolNamesOf(request),
+    deferredToolNames: deferredToolNamesOf(request),
     messageCount: messages.length,
     shape,
     ...(result === undefined
@@ -324,6 +399,7 @@ export async function startMockMessages(
   const timers = new Set<NodeJS.Timeout>();
   let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
   let messageCount = 0;
+  let latestResults: readonly ToolResult[] = [];
 
   /** Chooses the reply for a Messages request. */
   const answer = (response: ServerResponse, request: MessagesRequest): void => {
@@ -340,7 +416,14 @@ export async function startMockMessages(
       return;
     }
     const done = toolResultCount(request);
-    const step = script === "tools" ? steps[done] : undefined;
+    const step =
+      script === "tools"
+        ? (options.plan?.({
+            toolNames: toolNamesOf(request),
+            deferredToolNames: deferredToolNamesOf(request),
+            results: toolResultsOf(request),
+          }) ?? (options.plan === undefined ? steps[done] : undefined))
+        : undefined;
     if (step !== undefined) {
       sendMessage(response, request, {
         id,
@@ -376,6 +459,7 @@ export async function startMockMessages(
     }
     const body = parseRequest(await text(request));
     requests.push(summarise(method, url, body));
+    if ((body.tools?.length ?? 0) > 0) latestResults = toolResultsOf(body);
     if (url.startsWith("/v1/messages/count_tokens")) {
       sendJson(response, { input_tokens: INPUT_TOKENS });
 
@@ -419,6 +503,7 @@ export async function startMockMessages(
   return {
     port: address.port,
     requests,
+    toolResults: () => latestResults,
     close: async () => {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
