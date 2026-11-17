@@ -7,8 +7,9 @@ import { accessSync, constants } from "node:fs";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { providerError } from "providers-contract/errors.ts";
-import { RETAINED_OUTPUT_BYTES } from "providers-contract/operations.ts";
-import type { ProcessExit, ReadResult, SignalName } from "providers-contract/operations.ts";
+import { RETAINED_OUTPUT_BYTES } from "providers-contract/process-constants.ts";
+import type { SignalName } from "providers-contract/process-constants.ts";
+import type { ProcessExit, ReadResult } from "providers-contract/operations.ts";
 import type { RequestOf } from "providers-contract/provider.ts";
 
 const SHELL = "bash";

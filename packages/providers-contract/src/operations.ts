@@ -2,6 +2,7 @@
  * Every operation of every capability, as a Zod request and a Zod response. These schemas are the contract: the provider interfaces, the wire protocol and the conformance suite are all derived from them, so an operation exists in exactly one place.
  */
 import { z } from "zod";
+import { SIGNAL_NAMES } from "./process-constants.ts";
 
 /** Bytes, as a provider's callers hold them. On the wire they travel base64 encoded (`protocol.ts`). */
 const bytes = z.instanceof(Uint8Array);
@@ -124,27 +125,6 @@ export type ProcessExit = z.infer<typeof processExitSchema>;
 
 /** The exit of a run to completion: how the process ended and everything it wrote. */
 export const exitSchema = processExitSchema.extend({ stdout: bytes, stderr: bytes });
-
-/** The signals a process can be sent, by name: the portable ones, which mean the same on every host. */
-export const SIGNAL_NAMES = [
-  "SIGHUP",
-  "SIGINT",
-  "SIGQUIT",
-  "SIGKILL",
-  "SIGTERM",
-  "SIGSTOP",
-  "SIGCONT",
-  "SIGUSR1",
-  "SIGUSR2",
-] as const;
-
-/** One of the names in `SIGNAL_NAMES`. */
-export type SignalName = (typeof SIGNAL_NAMES)[number];
-
-const BYTES_PER_KIBIBYTE = 1024;
-const RETAINED_MEBIBYTES = 16;
-/** The most unread output of one channel a provider keeps for a process. A process that writes faster than its reader reads loses the oldest unread bytes, and `read` reports how many. */
-export const RETAINED_OUTPUT_BYTES = RETAINED_MEBIBYTES * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;
 
 /** What names a process a provider started: opaque, unique among the provider's unreleased processes. */
 const processId = z.string().min(1);

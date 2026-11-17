@@ -2,7 +2,7 @@
  * The in-memory provider's background operations. Its programs run in the calling thread to completion, so a started program has always ended by the time `start` returns: the process table holds what each one wrote and how it ended, and the provider says so by reporting no `background` support.
  */
 import { providerError } from "providers-contract/errors.ts";
-import { RETAINED_OUTPUT_BYTES } from "providers-contract/operations.ts";
+import { RETAINED_OUTPUT_BYTES } from "providers-contract/process-constants.ts";
 import type { ReadResult } from "providers-contract/operations.ts";
 import type { RequestOf, SyncCapability } from "providers-contract/provider.ts";
 

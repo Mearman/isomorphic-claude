@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isProviderError } from "./errors.ts";
 import type { ErrorCode } from "./errors.ts";
-import { RETAINED_OUTPUT_BYTES } from "./operations.ts";
+import { RETAINED_OUTPUT_BYTES } from "./process-constants.ts";
 import type { CapabilityName, ReadResult } from "./operations.ts";
 import { pause, pollUntil } from "./polling.ts";
 import type { AsyncProvider } from "./provider.ts";
