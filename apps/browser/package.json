@@ -7,6 +7,8 @@
     "claude-runtime": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "node-shims": "workspace:*",
+    "provider-remote": "workspace:*",
+    "providers-contract": "workspace:*",
     "react": "19.3.1",
     "react-aria-components": "1.22.1",
     "react-dom": "19.3.1",
@@ -25,6 +27,7 @@
     "esbuild": "0.28.2",
     "jsdom": "31.0.0",
     "playwright-core": "1.65.0",
+    "sandbox-agent": "workspace:*",
     "storybook": "10.6.6",
     "vite": "8.3.6"
   },
@@ -38,6 +41,7 @@
     "e2e:fallback": "node e2e/fallback.ts",
     "e2e:latest-fixture": "node e2e/latest-fixture.ts",
     "e2e:latest-real": "node e2e/latest-real.ts",
+    "e2e:remote": "node e2e/remote.ts",
     "preview": "vite preview",
     "start": "node src/cli/start-ui.ts",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --no-open"
