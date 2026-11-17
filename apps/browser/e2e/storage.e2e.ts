@@ -20,6 +20,7 @@ export const ASSERTIONS: readonly string[] = [
   `${TAGS.seeWrites} a file one tab's run wrote shows in the other tab's file tree without a reload`,
   `${TAGS.separate} a second session ran at the same time and shares nothing with the first`,
   `${TAGS.closed} with one tab closed the other still runs a message and stores it`,
+  `${TAGS.seeWrites} a tab opened after the others read the committed turn from storage`,
   `${TAGS.reload} a reloaded tab shows the transcript and files of the session`,
   `${TAGS.reload} the next message after the reload resumes the conversation`,
   "the pages raised no errors",
@@ -139,6 +140,17 @@ export async function runStorage(): Promise<Outcome[]> {
       afterClose === "exit 0" && bStored,
       `status "${afterClose}"`,
     );
+
+    // A tab that opens the session now reads the stored turn: it is committed, so the reload below cannot race the save.
+    const tabD = await tabA.openTab("?session=s1");
+    errors.push(...tabD.errors);
+    const stored = await poll(tabD.page, "output", ["after tab A closed"]);
+    check(
+      `${TAGS.seeWrites} a tab opened after the others read the committed turn from storage`,
+      stored,
+      JSON.stringify((latest.get(tabD.page) ?? "").slice(-120)),
+    );
+    await tabD.page.close();
 
     // A reload shows the session again, and the next message resumes the conversation.
     await pages.b.reload();

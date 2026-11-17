@@ -73,8 +73,11 @@ function isBytes(value: unknown): value is Uint8Array<ArrayBuffer> {
 }
 
 /** Opens (creating it on first use) the database of one session. */
-export async function openStore(factory: Readonly<IDBFactory>, name: string): Promise<IDBDatabase> {
-  const request = factory.open(name, DB_VERSION);
+export async function openStore(
+  indexedDB: Readonly<IDBFactory>,
+  name: string,
+): Promise<IDBDatabase> {
+  const request = indexedDB.open(name, DB_VERSION);
   request.addEventListener("upgradeneeded", () => {
     const db = request.result;
     db.createObjectStore(NODES, { keyPath: "id" });
