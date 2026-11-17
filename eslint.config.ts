@@ -96,11 +96,12 @@ export default defineConfig([
     rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY, PROVIDER_BOUNDARY] }] },
   },
   {
-    // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, PATH, HOME) by design, and this repository has no turbo pipeline to declare it in.
+    // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, PATH, HOME, the sandbox agent's token) by design, and this repository has no turbo pipeline to declare it in.
     files: [
       "packages/claude-runtime/src/build/**/*.ts",
       "packages/node-shims/src/bun/**/*.ts",
       "apps/browser/src/cli/**/*.ts",
+      "apps/sandbox-agent/src/main.ts",
     ],
     rules: { "turbo/no-undeclared-env-vars": "off" },
   },
