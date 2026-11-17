@@ -594,13 +594,15 @@ describe("spawn", () => {
     expect(child.addListener("spawn", () => undefined)).toBe(child);
   });
 
-  it("offers inert kill, ref and unref", () => {
+  it("offers ref and unref, and kill reports whether there was a program to signal", async () => {
     const child = spawn("true", []);
-    expect(child.kill()).toBe(true);
     expect(child.ref()).toBe(child);
     expect(child.unref()).toBe(child);
-    expect(child.killed).toBe(false);
     expect(child.connected).toBe(false);
+    expect(child.kill()).toBe(true);
+    expect(child.killed).toBe(true);
+    await observe(child);
+    expect(child.kill()).toBe(false);
   });
 });
 
@@ -704,11 +706,12 @@ describe("execFile and exec", () => {
     expect(error).toMatchObject({ code: "ENOENT" });
   });
 
-  it("returns a child with kill and two streams, and tolerates a missing callback", () => {
+  it("returns the running child with its streams, and tolerates a missing callback", async () => {
     const child = execFile("true");
-    expect(child.kill()).toBe(true);
-    expect(child.stdout).toBeDefined();
-    expect(child.stderr).toBeDefined();
+    expect(child).toBeInstanceOf(ChildProcess);
+    expect(child.stdout).not.toBeNull();
+    expect(child.stderr).not.toBeNull();
+    await observe(child);
   });
 
   it("runs a command line through exec, with and without options", async () => {
