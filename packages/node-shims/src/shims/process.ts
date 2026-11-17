@@ -292,6 +292,9 @@ export class ShimProcess extends EventEmitter {
 
   memoryUsage = memoryUsage;
 
+  /** The memory the host limits the process to; zero is Node's answer when there is no limit or it is unknown. */
+  constrainedMemory = (): number => 0;
+
   features: Record<string, never> = {};
 
   config = { variables: {} };

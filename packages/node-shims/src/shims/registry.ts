@@ -15,6 +15,7 @@ import * as promises from "./promises.ts";
 import * as stream from "./stream.ts";
 import * as tty from "./tty.ts";
 import * as url from "./url.ts";
+import { recordModule } from "./recorder.ts";
 import util from "./util.ts";
 
 /** A module namespace together with the members of its default export, which win: what `require` returns for a module the bundle reads both ways (`require("fs").readFileSync` and `require("fs").default.readFileSync`). */
@@ -83,7 +84,7 @@ const stubs = new Map(Object.entries(netRegistry));
 
 globalThis.__NODE_STUB = (name) => stubs.get(name) ?? throwingModule(name);
 
-globalThis.__NODE_MODULES = {
+const modules: NodeModules = {
   fs: { ...fs, ...fs.default },
   "fs/promises": fs.promises,
   path,
@@ -111,6 +112,18 @@ globalThis.__NODE_MODULES = {
   "util/types": promises.utilTypes,
   url: { ...url, ...url.default },
 };
+
+const recorder = globalThis.__SHIM_RECORDER;
+if (recorder !== undefined) {
+  globalThis.__SHIM_RECORD_MODULE = recordModule;
+  modules.fs = recordModule("fs", modules.fs, recorder, new Map([["promises", "fs/promises"]]));
+  modules["fs/promises"] = recordModule("fs/promises", modules["fs/promises"], recorder);
+  modules.child_process = recordModule("child_process", modules.child_process, recorder);
+  modules.os = recordModule("os", modules.os, recorder);
+  globalThis.process = recordModule("process", globalThis.process, recorder);
+}
+
+globalThis.__NODE_MODULES = modules;
 
 /** Set once the registry is installed, so an importer can depend on the side effect. */
 export const __registry = true;

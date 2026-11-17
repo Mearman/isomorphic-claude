@@ -822,20 +822,21 @@ class Watcher extends EventEmitter {
   close = (): void => undefined;
 }
 
-/** Returns a watcher that never fires. */
-export function watch(): Watcher {
-  return new Watcher();
+/** Marks a function as one that does nothing yet, so the audit of a session's calls can tell it from a working one. */
+function inert<F extends () => unknown>(work: F): F {
+  Reflect.set(work, "inert", true);
+
+  return work;
 }
 
-/** Accepts and ignores a request to poll a file. */
-export function watchFile(): void {
-  // Changes are not observed.
-}
+/** Returns a watcher that never fires. */
+export const watch = inert((): Watcher => new Watcher());
+
+/** Accepts and ignores a request to poll a file. Changes are not observed. */
+export const watchFile = inert((): void => undefined);
 
 /** Accepts and ignores a request to stop polling a file. */
-export function unwatchFile(): void {
-  // Changes are not observed.
-}
+export const unwatchFile = inert((): void => undefined);
 
 /** The numeric constants of Node's `fs.constants` that the CLI reads. */
 export const constants = fsConstants;

@@ -208,15 +208,23 @@ function missingModuleSource(specifier: string): string {
   return `module.exports = new Proxy({}, { get(_, k) { if (k === "__esModule") return false; if (k === "then") return undefined; return function () { throw new Error(${quoted} + " is not available in the browser shim (" + ${quoted} + "." + String(k) + ")"); }; } });`;
 }
 
-/** The source of a CommonJS wrapper over a shim file, so that names the program imports but never calls need not exist. */
-function shimSource(shimDir: string, alias: string): string {
+/** The members of a shimmed module that are modules of their own, by member, with the name the audit records them under. */
+const NESTED_MODULES: Readonly<Record<string, string>> = { fs: "promises=fs/promises" };
+
+/** The source of a CommonJS wrapper over a shim file, so that names the program imports but never calls need not exist. When the host has set `globalThis.__SHIM_RECORDER` (and the registry has put `recordModule` on `globalThis.__SHIM_RECORD_MODULE`, see `recorder.ts`), the module it exports records the calls made on it; otherwise it is the plain object. */
+function shimSource(shimDir: string, name: string, alias: string): string {
   const [file = "", exportName] = alias.split("#");
   const required = `require(${JSON.stringify(`${shimDir}/${file}`)})`;
   if (exportName !== undefined) {
     return `module.exports = ${required}[${JSON.stringify(exportName)}];`;
   }
+  const nested = JSON.stringify(
+    Object.entries(NESTED_MODULES)
+      .filter(([key]) => key === name)
+      .map(([, entry]) => entry.split("=")),
+  );
 
-  return `const ns = ${required}; const d = ns.default && typeof ns.default === "object" ? ns.default : {}; module.exports = Object.assign({}, ns, d);`;
+  return `const ns = ${required}; const d = ns.default && typeof ns.default === "object" ? ns.default : {}; const merged = Object.assign({}, ns, d); const record = globalThis.__SHIM_RECORDER; const wrap = globalThis.__SHIM_RECORD_MODULE; module.exports = record && wrap ? wrap(${JSON.stringify(name)}, merged, record, new Map(${nested})) : merged;`;
 }
 
 /** The plugin that serves the module graph and maps Node's built-in modules to the shims. */
@@ -294,7 +302,7 @@ function createPlugin(
           : {
               loader: "js",
               resolveDir: options.shimDir,
-              contents: shimSource(options.shimDir, alias),
+              contents: shimSource(options.shimDir, args.path, alias),
             };
       });
       build.onLoad({ filter: /.*/, namespace: MISC_NAMESPACE }, (args) => ({
