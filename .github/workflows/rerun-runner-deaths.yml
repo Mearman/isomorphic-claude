@@ -1,6 +1,6 @@
 name: rerun-runner-deaths
 
-# A job whose runner went away ends failed or cancelled with no step marked failed, and a run whose only unfinished jobs were cancelled ends cancelled rather than failed, so both run conclusions are handled (the steps after the last one that ran have no conclusion). That says nothing about the code, so the failed jobs of the run are run again, at most twice. A job with a failed step is a real failure and is left alone: the run is rerun only when a job died. The workflow runs from the default branch and checks out nothing.
+# A job whose runner went away ends failed or cancelled with no step marked failed, or with only a setup step failed (the checkout, setup-node and pnpm setup steps fail when the runner is unhealthy, not because of the code), and a run whose only unfinished jobs were cancelled ends cancelled rather than failed, so both run conclusions are handled (the steps after the last one that ran have no conclusion). That says nothing about the code, so the failed jobs of the run are run again, at most twice. A job with a failed step is a real failure and is left alone: the run is rerun only when a job died. The workflow runs from the default branch and checks out nothing.
 
 on:
   workflow_run:
@@ -33,9 +33,9 @@ jobs:
             exit 0
           fi
           died=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --paginate \
-            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | select(all(.steps[]; .conclusion != "failure")) | .name] | join(", ")')
+            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | select(all(.steps[]; .conclusion != "failure" or (.name | test("^(Set up job|Run actions/(checkout|setup-node|cache)|Run pnpm/action-setup)")))) | .name] | join(", ")')
           if [ -z "$died" ]; then
-            echo "Every failed job has a failed step: left alone."
+            echo "Every failed job has a failed step of its own: left alone."
             exit 0
           fi
           echo "No failed step in: $died. Rerunning the failed jobs."
