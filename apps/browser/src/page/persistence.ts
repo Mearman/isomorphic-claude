@@ -2,8 +2,8 @@
  * What the chat page keeps of a session in the browser's IndexedDB (`provider-idb`): the CLI's files at the paths it sees, its conversation id and the transcript, so a reload resumes the conversation and any other tab with the same session open sees the same files and turns. Nothing here elects a leader: every tab writes through its own connection and the browser orders the transactions.
  */
 import type { Files } from "claude-runtime/host/protocol.ts";
+import { isKeptPath, KEPT_ROOTS } from "claude-runtime/runner/dump.ts";
 import { isProviderError } from "providers-contract/errors.ts";
-import { segmentsOf } from "providers-contract/paths.ts";
 import type { IdbProvider } from "provider-idb/session.ts";
 import type { Turn } from "./state.ts";
 
@@ -28,10 +28,14 @@ export interface Snapshot {
 
 /** What the page asks of a stored session. */
 export interface PageSession {
+  /** The name of the session, which a run is given so the CLI works on the same files. */
+  readonly id: string;
   /** Reads the whole session. It changes nothing in this connection: what the page does not take in must not count as seen. */
   load: () => Promise<Snapshot>;
   /** Records that the page now shows `snapshot` (a result of `load`), so a later `save` writes only what differs from it. */
   adopt: (snapshot: Snapshot) => void;
+  /** Records that the stored files are `files`, which a run wrote through its own connection, so a later `save` leaves them alone; the turns and the conversation id are untouched. */
+  adoptFiles: (files: Readonly<Files>) => void;
   /** Writes what changed since the last `adopt` or `save` of this connection: files that differ, turns that are new or finished, the conversation id. A file or turn this connection never saw is left alone, so a tab never undoes another's write. */
   save: (snapshot: Readonly<Snapshot>) => Promise<void>;
   /** Calls `onChange` after a write by any connection, this one included; returns the way to stop. */
@@ -153,8 +157,12 @@ export function createPageSession(provider: IdbProvider): PageSession {
   };
 
   return {
+    id: provider.id,
     load: async () => {
-      const files = await filesBelow("/");
+      const files = (await Promise.all(KEPT_ROOTS.map(filesBelow))).reduce<Files>(
+        (all, part) => ({ ...all, ...part }),
+        {},
+      );
       const names = (await entriesOf(TURNS_DIRECTORY)).map((entry) => entry.name).sort();
       const stored = (
         await Promise.all(
@@ -184,6 +192,10 @@ export function createPageSession(provider: IdbProvider): PageSession {
       });
     },
 
+    adoptFiles: (files) => {
+      keep({ ...saved, files });
+    },
+
     save: async (snapshot) => {
       const before = saved;
       const next: Saved = {
@@ -209,8 +221,7 @@ export function createPageSession(provider: IdbProvider): PageSession {
 
     watch: (onChange) =>
       fs.onChange((change) => {
-        const pathsOutside = change.paths.some((path) => segmentsOf(path)[0] !== ".page");
-        if (pathsOutside || change.paths.some((path) => path.startsWith(TURNS_DIRECTORY)))
+        if (change.paths.some((path) => isKeptPath(path) || path.startsWith(TURNS_DIRECTORY)))
           onChange();
       }),
   };

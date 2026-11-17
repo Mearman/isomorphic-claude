@@ -17,6 +17,8 @@ export const scenarioSchema = z.object({
   bundleUrl: z.string().optional(),
   /** Bun's embedded text assets for that bundle, keyed by their `/$bunfs/` id; absent means the build-time assets the server serves. */
   assets: z.record(z.string(), z.string()).optional(),
+  /** The `provider-idb` session whose file system the process runs on, shared live with every tab that has the session open; absent means a file system in memory, seeded from `files`. */
+  session: z.string().optional(),
 });
 
 /** The scenario the page hands to a runner frame. */
@@ -28,14 +30,14 @@ export const outputSchema = z.object({ stdout: z.string(), stderr: z.string() })
 /** The CLI's output so far. */
 export type Output = z.infer<typeof outputSchema>;
 
-/** The messages a runner frame posts to the page: progress while the process runs, then one final outcome. */
+/** The messages a runner frame posts to the page: progress while the process runs, then one final outcome. `files` is the process's files by path when it runs on a file system of its own in memory, and absent when it runs on a session, whose files the page reads from the session. */
 export const frameMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("progress"), out: outputSchema, files: filesSchema }),
+  z.object({ type: z.literal("progress"), out: outputSchema, files: filesSchema.optional() }),
   z.object({
     type: z.literal("done"),
     out: outputSchema,
     exit: z.number().nullable(),
-    files: filesSchema,
+    files: filesSchema.optional(),
     errors: z.array(z.string()),
   }),
 ]);

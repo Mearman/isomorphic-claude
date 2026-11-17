@@ -1,5 +1,6 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, describe, expect, it } from "vitest";
+import { pause, pollUntil } from "providers-contract/polling.ts";
 import { openSession } from "provider-idb/session.ts";
 import type { IdbEnvironment, IdbProvider } from "provider-idb/session.ts";
 import { createPageSession } from "./persistence.ts";
@@ -45,18 +46,50 @@ describe("a stored page session", () => {
     const [first, second] = await tabs();
     await open(first);
     await first.save({
-      files: { "/work/a.txt": "alpha", "/home/user/.claude/s.jsonl": "{}" },
+      files: { "/work/a.txt": "alpha", "/home/user/.claude/projects/s.jsonl": "{}" },
       turns: [turn("one"), turn("two", { stopped: true })],
       sessionId: "abc",
     });
     const read = await second.load();
 
-    expect(read.files).toEqual({ "/work/a.txt": "alpha", "/home/user/.claude/s.jsonl": "{}" });
+    expect(read.files).toEqual({
+      "/work/a.txt": "alpha",
+      "/home/user/.claude/projects/s.jsonl": "{}",
+    });
     expect(read.turns.map((t) => [t.prompt, t.stopped])).toEqual([
       ["one", false],
       ["two", true],
     ]);
     expect(read.sessionId).toBe("abc");
+  });
+
+  it("shows and announces what a process writes under the kept directories and nothing else", async () => {
+    const [, second] = await tabs();
+    const writer = opened[0];
+    if (writer === undefined) throw new Error("no connection was opened");
+    await open(second);
+    const heard: string[] = [];
+    const stop = second.watch(() => {
+      heard.push("changed");
+    });
+    const put = async (path: string, text: string): Promise<void> => {
+      await writer.fs.mkdir({ path: path.slice(0, path.lastIndexOf("/")), recursive: true });
+      await writer.fs.writeFile({ path, data: new TextEncoder().encode(text), flag: "w" });
+    };
+    await put("/tmp/noise.txt", "x");
+    await put("/home/user/.claude/settings.json", "{}");
+    await pause();
+
+    expect(heard).toEqual([]);
+
+    await put("/work/made.txt", "made");
+    await pollUntil(
+      async () => Promise.resolve(heard.length),
+      (count) => count > 0,
+    );
+
+    expect((await second.load()).files).toEqual({ "/work/made.txt": "made" });
+    stop();
   });
 
   it("keeps the order of many turns created by one save, whatever the clock does", async () => {

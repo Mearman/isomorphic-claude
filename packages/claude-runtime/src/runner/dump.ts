@@ -1,7 +1,13 @@
 import { z } from "zod";
 
 /** The directories whose files the page keeps: the working files, and the session records the CLI writes under its own home, which a later run needs to resume the conversation. */
-const KEPT_PREFIXES = ["/work/", "/home/user/.claude/projects/"];
+export const KEPT_ROOTS = ["/work", "/home/user/.claude/projects"];
+const KEPT_PREFIXES = KEPT_ROOTS.map((root) => `${root}/`);
+
+/** Whether the page keeps `path`: a file below one of the kept directories, or such a directory itself. */
+export function isKeptPath(path: string): boolean {
+  return KEPT_ROOTS.some((root) => path === root || path.startsWith(`${root}/`));
+}
 
 /** What a thrown value or an event carries when the CLI has called `process.exit`: the shim throws an object with the exit code. */
 const exitCarrier = z.looseObject({ __exit: z.number() });

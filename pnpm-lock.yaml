@@ -390,6 +390,18 @@ importers:
       node-shims:
         specifier: workspace:*
         version: link:../node-shims
+      provider-idb:
+        specifier: workspace:*
+        version: link:../provider-idb
+      provider-memory:
+        specifier: workspace:*
+        version: link:../provider-memory
+      provider-remote:
+        specifier: workspace:*
+        version: link:../provider-remote
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
       zod:
         specifier: 4.6.7
         version: 4.6.7

@@ -16,6 +16,8 @@ export interface MockOptions {
   port?: number;
   /** The directory the scripted tool calls work in. Defaults to `/work`. */
   workDir?: string;
+  /** Holds back every reply to a request whose conversation already holds this many tool results, until the mock is closed: the run waits there, so a test can look at what it has done so far. Unset: no reply is held. */
+  holdAfterResults?: number;
   /**
    * Chooses the tool call to make next, given what the conversation holds so far: with a `plan` the `"tools"` script follows it instead of the built-in walk, one call per turn, and answers `scripted-tools-done` once it returns undefined.
    */
@@ -468,6 +470,14 @@ export async function startMockMessages(
     if (!url.startsWith("/v1/messages")) {
       sendJson(response, {});
 
+      return;
+    }
+    if (
+      options.holdAfterResults !== undefined &&
+      (body.tools?.length ?? 0) > 0 &&
+      toolResultCount(body) >= options.holdAfterResults
+    ) {
+      // The reply is never sent: the held request stays open until the server is closed.
       return;
     }
     if (delayPending && (body.tools?.length ?? 0) > 0) {

@@ -69,8 +69,9 @@ export type Action =
   | { readonly type: "latest-progress"; readonly progress: LoadProgress }
   | { readonly type: "latest-done"; readonly result: LoadResult }
   | { readonly type: "latest-failed"; readonly message: string }
-  | { readonly type: "send"; readonly origin: string }
+  | { readonly type: "send"; readonly origin: string; readonly session?: string | undefined }
   | { readonly type: "frame"; readonly message: FrameMessage }
+  | { readonly type: "files"; readonly files: Files }
   | { readonly type: "stop" }
   | { readonly type: "reset" }
   | { readonly type: "restore"; readonly snapshot: Snapshot };
@@ -116,7 +117,7 @@ function finalStatus(exit: number | null, errors: readonly string[]): string {
 }
 
 /** Starts a run for the draft, or says why it cannot start: nothing is sent for an empty draft or a run in flight, and a bad option leaves the draft where it is. */
-function send(state: State, origin: string): State {
+function send(state: State, origin: string, session: string | undefined): State {
   const prompt = state.draft.trim();
   if (state.run !== null || state.loading !== null || prompt === "") return state;
   const checked = validateOptions(state.options);
@@ -132,13 +133,16 @@ function send(state: State, origin: string): State {
     run: {
       id: runs,
       bundle: state.chosen,
-      scenario: buildScenario({
-        prompt,
-        options: checked.value,
-        files: state.files,
-        sessionId: state.sessionId,
-        origin,
-      }),
+      scenario: {
+        ...buildScenario({
+          prompt,
+          options: checked.value,
+          files: state.files,
+          sessionId: state.sessionId,
+          origin,
+        }),
+        ...(session === undefined ? {} : { session }),
+      },
     },
   };
 }
@@ -149,7 +153,7 @@ function receive(state: State, message: FrameMessage): State {
   const updated = {
     ...state,
     sessionId: state.sessionId ?? sessionIdOf(message.out.stdout),
-    files: message.files,
+    files: message.files ?? state.files,
     turns: withOutput(state.turns, message.out),
   };
 
@@ -255,9 +259,11 @@ export function reduce(state: State, action: Action): State {
     case "latest-failed":
       return latestFailed(state, action.message);
     case "send":
-      return send(state, action.origin);
+      return send(state, action.origin, action.session);
     case "frame":
       return receive(state, action.message);
+    case "files":
+      return { ...state, files: action.files };
     case "stop":
       return stop(state);
     case "reset":
