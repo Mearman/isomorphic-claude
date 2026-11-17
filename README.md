@@ -57,8 +57,14 @@ pnpm start                 # ssh forward to a model gateway, then the page serve
 - `pnpm run verify` runs typecheck, lint and the unit tests (the DOM tests use jsdom).
 - `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero when it is missing.
 - `pnpm run e2e:fallback` forces each latest-mode failure and checks the page falls back and says why; `pnpm run e2e:latest-fixture` runs latest mode against a local fake registry serving a synthetic package.
-- `pnpm run e2e:remote` runs the CLI bundle in a worker thread whose shims call a provider in another process: a sandbox agent over a real temporary directory. The CLI's Read, Edit and Bash tools change that directory and nothing outside it. It needs the bundle, no browser, and a machine with `bash`; the Grep tool also needs ripgrep on that machine.
+- `pnpm run e2e:remote` runs the CLI bundle in a worker thread whose shims call a provider in another process: a sandbox agent over a real temporary directory. It lists every tool the CLI offers the model and classifies each as touching the agent's machine or not, failing on a name it does not know, and calls every one that does: Bash (in the foreground, in the background, past its timeout, and stopped as a background task), Read, Write, Edit, Glob, Grep, NotebookEdit, Skill, the worktree tools and the tool of a stdio MCP server the CLI starts there. It needs the bundle, no browser, and a machine with `bash`, `git` and ripgrep.
 - CI runs typecheck, lint, format, tests and the Storybook build on the organisation's self-hosted runners.
+
+## Running the tools in a VM or container
+
+The CLI's tools run wherever the provider they are given runs. To put them in a VM, a container or any other sandbox, run `apps/sandbox-agent` inside it and point a remote provider at it; no VM is started, managed or addressed by anything here. What the sandbox supplies is an image with Node, `bash`, `git` and ripgrep (the Glob and Grep tools run it) and the agent, a way to reach the agent's port (or a pair of streams: `provider-remote` also carries the contract as one JSON message per line over any duplex stream, such as an ssh session's input and output), and the token in `SANDBOX_AGENT_TOKEN`.
+
+Programs run in the background: a started program returns at once, its output is read by cursor, its input is written while it runs, a signal reaches it and everything it started, and the agent ends what a client started when that client disconnects. At most `--max-processes` programs are held at once, and output a client leaves unread past a bound is dropped and reported as dropped. The in-memory provider, which runs a program to completion inside the call that starts it, says so through its host information, and the CLI's background Bash then yields a finished program.
 
 ## Limits
 

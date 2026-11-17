@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -16,16 +16,59 @@ import { Worker } from "node:worker_threads";
 import { z } from "zod";
 import { buildScenario, STARTING_FILES } from "claude-runtime/host/scenario.ts";
 import { startMockMessages, TOOLS_DONE_REPLY } from "claude-runtime/testing/mock-server.ts";
+import { pause, pollUntil } from "providers-contract/polling.ts";
 import type { Outcome } from "./driver.ts";
+import {
+  FILES,
+  MACHINE_TOOLS,
+  MARKER_PATTERN,
+  SKILL,
+  SKILL_TEXT,
+  TOOL_CLASSES,
+  WORKTREE,
+  WRITTEN,
+  flow,
+  indexOf,
+} from "./remote-flow.ts";
+
+/** The assertion of each tool that touches the agent's machine. The tag in square brackets is how a reader of the run's output finds a tool; `[mcp-stdio]` marks the one that needs a program that stays up and is talked to. */
+const TOOL_ASSERTIONS: Readonly<Record<string, string>> = {
+  Bash: "[tool-Bash] the Bash tool ran a real shell on the agent's machine and wrote the real file",
+  Read: "[tool-Read] the Read tool returned the content of a real file on the agent's machine",
+  Write: "[tool-Write] the Write tool created a real file in the agent's root",
+  Edit: "[tool-Edit] the Edit tool changed the real file in the agent's root",
+  Glob: "[tool-Glob] the Glob tool listed the real files, with a ripgrep on the agent's machine",
+  Grep: "[tool-Grep] the Grep tool found the real match, with a ripgrep on the agent's machine",
+  NotebookEdit: "[tool-NotebookEdit] the NotebookEdit tool rewrote a cell of the real notebook",
+  TaskStop: "[tool-TaskStop] the TaskStop tool reported that it stopped the background task",
+  Skill: "[tool-Skill] the Skill tool read a skill from the agent's machine",
+  EnterWorktree: "[tool-EnterWorktree] the EnterWorktree tool made a real git worktree",
+  ExitWorktree:
+    "[tool-ExitWorktree] the ExitWorktree tool left the real git worktree and kept its work on disk",
+  mcp__e2e__echo:
+    "[tool-mcp__e2e__echo][mcp-stdio] a stdio MCP server the CLI started on the agent's machine answered a tool call",
+};
+
+const LEFT_ASSERTION = "[agent-clean] no program the run started is left on the agent's machine";
+const CLASSIFIED_ASSERTION =
+  "[tools-classified] every tool the CLI offered the model is classified";
+const BACKGROUND_ASSERTION =
+  "[bash-background] a background Bash command returned at once and finished on the agent's machine";
+const TIMEOUT_ASSERTION =
+  "[bash-timeout] a Bash command that outlived its timeout was reported as timed out and ended";
+const STOP_ASSERTION = "[bash-stop] stopping a background task ended its real program";
 
 /** The assertions of the remote flow, in the order they run. `--list` prints these; a run that does not reach one reports it failed. */
 export const ASSERTIONS: readonly string[] = [
   "the sandbox agent refuses a client that shows the wrong token",
   "the CLI runs its scripted tool turns through the remote provider and exits 0",
   "the reply is the scripted text after the tool turns",
-  "every scripted tool call came back to the model as the result it should give",
-  "the Edit tool changed the real file in the agent's root",
-  "the Bash tool ran a real shell on the agent's machine and wrote the real file",
+  CLASSIFIED_ASSERTION,
+  ...MACHINE_TOOLS.map((tool) => TOOL_ASSERTIONS[tool] ?? ""),
+  BACKGROUND_ASSERTION,
+  TIMEOUT_ASSERTION,
+  STOP_ASSERTION,
+  LEFT_ASSERTION,
   "the CLI's own state was written into the agent's root through the provider",
   "nothing was written outside the agent's root",
   "the CLI raised no uncaught error",
@@ -33,6 +76,7 @@ export const ASSERTIONS: readonly string[] = [
 
 const TOKEN = "remote-e2e-throwaway-token";
 const TIMEOUT_MS = 240_000;
+const MS_PER_MINUTE = 60_000;
 const REPOSITORY = path.resolve(import.meta.dirname, "..");
 const DIST = path.join(REPOSITORY, "dist");
 const AGENT_MAIN = path.join(
@@ -40,9 +84,12 @@ const AGENT_MAIN = path.join(
   "src",
   "main.ts",
 );
+const MCP_SERVER = path.join(import.meta.dirname, "mcp-echo-server.ts");
 const NOTHING = 0;
-/** The tool calls the mock scripts: Read, Edit, Grep and Bash. */
-const TOOL_STEPS = 4;
+const POLLS = 200;
+const POLL_MS = 50;
+const SNIPPET = 160;
+const ERROR_TAIL = 700;
 
 /** A sandbox agent started as its own process, and how to stop it. */
 interface Agent {
@@ -115,10 +162,103 @@ function listing(directory: string): string[] {
   return readdirSync(directory, { recursive: true }).map(String).sort();
 }
 
+/** The command lines of the programs running on this machine that match `pattern`. */
+function runningWith(pattern: string): string[] {
+  const listed = spawnSync("ps", ["-eo", "args"], { encoding: "utf8" });
+  const matching = new RegExp(pattern);
+
+  return listed.stdout.split("\n").filter((line) => matching.test(line));
+}
+
+/** The command lines of the marked programs once none is left, or what is left after the polls. */
+async function leftOf(pattern: string): Promise<string[]> {
+  return pollUntil(
+    () => runningWith(pattern),
+    (left) => left.length === NOTHING,
+    { attempts: POLLS, delayMs: POLL_MS },
+  );
+}
+
+/** Stops the run with a hint when the machine has no ripgrep: the CLI's Glob and Grep run it, and a run without it would prove nothing about them. */
+function requireRipgrep(): void {
+  if (spawnSync("rg", ["--version"], { encoding: "utf8" }).status !== NOTHING) {
+    throw new Error(
+      "ripgrep is not on PATH: the CLI's Glob and Grep tools run it on the agent's machine. Install it (brew install ripgrep, apt install ripgrep, or mise use -g ripgrep) and run again",
+    );
+  }
+}
+
+/** Creates the working directory's files, the skill, the git repository the worktree tools need and the MCP configuration; returns the path of the configuration. */
+function prepare(root: string, work: string): string {
+  mkdirSync(work, { recursive: true });
+  mkdirSync(path.join(root, "home"));
+  writeFileSync(path.join(work, "a.txt"), STARTING_FILES["/work/a.txt"] ?? "");
+  writeFileSync(
+    path.join(work, FILES.notebook),
+    JSON.stringify({
+      cells: [
+        {
+          cell_type: "code",
+          id: "c1",
+          metadata: {},
+          outputs: [],
+          execution_count: null,
+          source: "print('original')",
+        },
+      ],
+      metadata: {},
+      nbformat: 4,
+      nbformat_minor: 5,
+    }),
+  );
+  const skills = path.join(work, ".claude", "skills", SKILL);
+  mkdirSync(skills, { recursive: true });
+  writeFileSync(
+    path.join(skills, "SKILL.md"),
+    `---\nname: ${SKILL}\ndescription: A skill the end-to-end run calls.\n---\n\n${SKILL_TEXT}\n`,
+  );
+  const git = (...args: readonly string[]): void => {
+    const result = spawnSync(
+      "git",
+      ["-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid", ...args],
+      { cwd: work, encoding: "utf8" },
+    );
+    if (result.status !== NOTHING) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  };
+  git("init", "-q", "-b", "main");
+  writeFileSync(path.join(work, ".gitignore"), ".claude/\n");
+  git("add", "a.txt", FILES.notebook, ".gitignore");
+  git("commit", "-q", "-m", "start");
+  const config = path.join(root, "mcp.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      mcpServers: { e2e: { command: process.execPath, args: [MCP_SERVER] } },
+    }),
+  );
+
+  return config;
+}
+
+/** The CLI's arguments for the run: the scenario's, with the tools the flow calls allowed and the MCP configuration added. */
+function argumentsFor(scenarioArgs: readonly string[], config: string): string[] {
+  const allowed = ["Read", "Edit", "Write", "Grep", "Glob", "Bash", "NotebookEdit", "TaskStop"]
+    .concat(["Skill", "EnterWorktree", "ExitWorktree", "mcp__e2e__echo"])
+    .join(" ");
+  const index = scenarioArgs.indexOf("--allowedTools");
+
+  return [
+    ...scenarioArgs.map((arg, at) => (at === index + 1 ? allowed : arg)),
+    "--mcp-config",
+    config,
+  ];
+}
+
 /**
- * Starts a sandbox agent over a real temporary directory and a mock of the Messages API, runs the CLI bundle against the agent through the remote provider and checks the real directory afterwards. Returns the outcome of each assertion; both servers and the directory are removed before returning, even after an error.
+ * Starts a sandbox agent over a real temporary directory and a mock of the Messages API, runs the CLI bundle against the agent through the remote provider and checks the real directory afterwards. The mock walks every tool the CLI offers that touches the machine, and the run classifies all of them. Returns the outcome of each assertion; both servers and the directory are removed before returning, even after an error.
  */
 export async function runRemote(): Promise<Outcome[]> {
+  requireRipgrep();
   const outcomes: Outcome[] = [];
   const check = (name: string, ok: boolean, detail: string): void => {
     outcomes.push({ name, ok, detail });
@@ -126,10 +266,13 @@ export async function runRemote(): Promise<Outcome[]> {
   const parent = realpathSync(mkdtempSync(path.join(tmpdir(), "remote-e2e-")));
   const root = path.join(parent, "sandbox");
   const work = path.join(root, "work");
-  mkdirSync(work, { recursive: true });
-  mkdirSync(path.join(root, "home"));
-  writeFileSync(path.join(work, "a.txt"), STARTING_FILES["/work/a.txt"] ?? "");
-  const mock = await startMockMessages({ script: "tools", workDir: work });
+  const config = prepare(root, work);
+  const stages = flow(work);
+  const mock = await startMockMessages({
+    script: "tools",
+    workDir: work,
+    plan: (context) => stages[context.results.length]?.step(context),
+  });
   const agent = await startAgent(root);
   try {
     const { connect } = await import("provider-remote/websocket-transport.ts");
@@ -145,7 +288,12 @@ export async function runRemote(): Promise<Outcome[]> {
 
     const scenario = buildScenario({
       prompt: "walk the tools",
-      options: { port: mock.port, model: "mock", effort: "medium", minutes: TIMEOUT_MS / 60_000 },
+      options: {
+        port: mock.port,
+        model: "mock",
+        effort: "medium",
+        minutes: TIMEOUT_MS / MS_PER_MINUTE,
+      },
       files: {},
       sessionId: null,
       origin: `http://127.0.0.1:${String(mock.port)}`,
@@ -155,9 +303,10 @@ export async function runRemote(): Promise<Outcome[]> {
       assetsPath: path.join(DIST, "assets.json"),
       url: `ws://127.0.0.1:${String(agent.port)}`,
       token: TOKEN,
-      args: scenario.args,
+      args: argumentsFor(scenario.args, config),
       env: {
         ...scenario.env,
+        PATH: process.env["PATH"] ?? scenario.env["PATH"] ?? "",
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(mock.port)}`,
         HOME: path.join(root, "home"),
         TMPDIR: path.join(root, ".tmp"),
@@ -169,41 +318,109 @@ export async function runRemote(): Promise<Outcome[]> {
     check(
       "the CLI runs its scripted tool turns through the remote provider and exits 0",
       done.exit === 0,
-      `exit ${String(done.exit)}; stderr ${JSON.stringify(done.out.stderr.slice(-700))}`,
+      `exit ${String(done.exit)}; stderr ${JSON.stringify(done.out.stderr.slice(-ERROR_TAIL))}`,
     );
     check(
       "the reply is the scripted text after the tool turns",
       done.out.stdout.includes(TOOLS_DONE_REPLY),
       JSON.stringify(done.out.stdout.slice(-120)),
     );
-    const results = mock.requests.flatMap((request) =>
-      request.result === undefined ? [] : [request.result],
+
+    const results = mock.toolResults();
+    const result = (stage: string): { text: string; isError: boolean } => {
+      const found = results[indexOf(stages, stage)];
+
+      return found ?? { text: `<no result: the flow did not reach ${stage}>`, isError: true };
+    };
+    const showing = (stage: string): string => JSON.stringify(result(stage).text.slice(0, SNIPPET));
+    const ok = (stage: string): boolean => !result(stage).isError;
+
+    const offered = new Set(
+      mock.requests.flatMap((request) => [...request.toolNames, ...request.deferredToolNames]),
     );
-    const [read, edit, grep, bash] = results;
-    // Grep needs a real ripgrep on the agent's machine: the result is either its match or the CLI's own report that the machine has none, and either proves the tool ran against the agent's PATH.
-    const grepReachedTheAgent =
-      grep?.includes("omega") === true || grep?.includes("ripgrep not found") === true;
+    const unclassified = [...offered].filter(
+      (name) => !Object.hasOwn(TOOL_CLASSES, name) && !name.startsWith("mcp__"),
+    );
+    const named = (kind: "machine" | "none"): string[] =>
+      [...offered].filter((name) => TOOL_CLASSES[name]?.kind === kind).sort();
     check(
-      "every scripted tool call came back to the model as the result it should give",
-      results.length === TOOL_STEPS &&
-        read?.includes("alpha line") === true &&
-        edit?.includes("updated successfully") === true &&
-        grepReachedTheAgent &&
-        bash?.includes("completed") === true,
-      JSON.stringify(results.map((result) => result.slice(0, 80))),
+      CLASSIFIED_ASSERTION,
+      unclassified.length === NOTHING,
+      `host=${named("machine").join(",")}; none=${named("none").join(",")}${
+        unclassified.length === NOTHING ? "" : `; unclassified=${unclassified.join(",")}`
+      }`,
     );
+
     const edited = readOrMissing(path.join(work, "a.txt"));
+    const written = readOrMissing(path.join(work, FILES.note));
+    const shell = readOrMissing(path.join(work, FILES.shell)).trim();
+    const notebook = readOrMissing(path.join(work, FILES.notebook));
+    const worktrees = path.join(work, ".claude", "worktrees", WORKTREE);
+    const listed = spawnSync("git", ["worktree", "list", "--porcelain"], {
+      cwd: work,
+      encoding: "utf8",
+    });
+    const listsWorktree = listed.stdout.includes(worktrees);
+    const facts: Readonly<Record<string, readonly [boolean, string]>> = {
+      Bash: [shell === "shim-ok" && ok("bash"), JSON.stringify(shell)],
+      Read: [result("read").text.includes("alpha line") && ok("read"), showing("read")],
+      Write: [written === WRITTEN && ok("write"), JSON.stringify(written)],
+      Edit: [edited.startsWith("omega line") && ok("edit"), JSON.stringify(edited)],
+      Glob: [
+        result("glob").text.includes("a.txt") && result("glob").text.includes(FILES.note),
+        showing("glob"),
+      ],
+      Grep: [result("grep").text.includes("omega") && ok("grep"), showing("grep")],
+      NotebookEdit: [
+        notebook.includes("edited-by-the-notebook-tool") && ok("notebook"),
+        JSON.stringify(notebook.slice(0, SNIPPET)),
+      ],
+      TaskStop: [ok("stop"), showing("stop")],
+      Skill: [ok("skill"), showing("skill")],
+      EnterWorktree: [ok("enter-worktree"), showing("enter-worktree")],
+      ExitWorktree: [
+        ok("exit-worktree") && existsSync(path.join(worktrees, ".git")) && listsWorktree,
+        showing("exit-worktree"),
+      ],
+      mcp__e2e__echo: [result("mcp").text.includes("pong:ping") && ok("mcp"), showing("mcp")],
+    };
+    for (const tool of MACHINE_TOOLS) {
+      const [held, detail] = facts[tool] ?? [false, "no check for this tool"];
+      check(
+        TOOL_ASSERTIONS[tool] ?? tool,
+        held && offered.has(tool) && !unclassified.includes(tool),
+        offered.has(tool) ? detail : `${tool} was never offered to the model`,
+      );
+    }
+
+    const background = readOrMissing(path.join(work, FILES.background)).trim();
     check(
-      "the Edit tool changed the real file in the agent's root",
-      edited.startsWith("omega line"),
-      JSON.stringify(edited),
+      BACKGROUND_ASSERTION,
+      ok("background") &&
+        /background/i.test(result("background").text) &&
+        !result("background").text.includes("background-done") &&
+        background === "background-done" &&
+        result("wait").text.includes("background-done"),
+      `${showing("background")}; file ${JSON.stringify(background)}`,
     );
-    const written = readOrMissing(path.join(work, "b.txt")).trim();
     check(
-      "the Bash tool ran a real shell on the agent's machine and wrote the real file",
-      written === "shim-ok",
-      JSON.stringify(written),
+      TIMEOUT_ASSERTION,
+      /timed out/i.test(result("timeout").text) && result("check-timeout").text.trim() === "0",
+      `${showing("timeout")}; left ${showing("check-timeout")}`,
     );
+    check(
+      STOP_ASSERTION,
+      ok("stop") && result("check-stop").text.trim() === "0",
+      `${showing("stop")}; left ${showing("check-stop")}`,
+    );
+    await pause();
+    const left = await leftOf(MARKER_PATTERN);
+    check(
+      LEFT_ASSERTION,
+      left.length === NOTHING,
+      left.length === NOTHING ? "none" : left.join(" | "),
+    );
+
     const home = listing(path.join(root, "home"));
     check(
       "the CLI's own state was written into the agent's root through the provider",
