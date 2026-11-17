@@ -2,8 +2,9 @@
  * How the `child_process` shim follows a program that runs on its own: it asks the provider to start it, then reads its output on a timer and tells the caller as it arrives and when it ends. Nothing here waits: the shim's callers keep their event loop, and a provider that cannot run past `start` (the in-memory one) simply has the whole answer at the first read.
  */
 import { isProviderError } from "providers-contract/errors.ts";
-import { SIGNAL_NAMES } from "providers-contract/operations.ts";
-import type { ProcessExit, SignalName } from "providers-contract/operations.ts";
+import { SIGNAL_NAMES } from "providers-contract/process-constants.ts";
+import type { SignalName } from "providers-contract/process-constants.ts";
+import type { ProcessExit } from "providers-contract/operations.ts";
 import { currentProvider } from "../provider.ts";
 import { SpawnError } from "./run.ts";
 import type { RunOptions } from "./run.ts";

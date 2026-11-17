@@ -10,7 +10,7 @@ import type { RunOptions } from "./child_process/run.ts";
 import { runProgram } from "./child_process/run.ts";
 import { signalNameOf, startProgram } from "./child_process/start.ts";
 import type { Started } from "./child_process/start.ts";
-import type { SignalName } from "providers-contract/operations.ts";
+import type { SignalName } from "providers-contract/process-constants.ts";
 import { fdDuplicateWriter } from "./fs.ts";
 import { Readable, Writable } from "./stream.ts";
 
