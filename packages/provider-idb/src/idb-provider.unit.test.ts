@@ -1,6 +1,7 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterEach, describe, expect, it } from "vitest";
 import { runConformance } from "providers-contract/conformance.ts";
+import { pollUntil } from "providers-contract/polling.ts";
 import { isProviderError } from "providers-contract/errors.ts";
 import { deleteSession, listSessions, openSession } from "./session.ts";
 import type { IdbEnvironment, IdbProvider } from "./session.ts";
@@ -46,7 +47,7 @@ describe("the idb provider", () => {
     const first = await open("shared");
     const second = await open("shared");
     const seen: string[] = [];
-    second.fs.watch((change) => {
+    second.fs.onChange((change) => {
       seen.push(`${change.operation} ${change.paths.join(",")}`);
     });
     await first.fs.writeFile({ path: "/a.txt", data: encoder.encode("one"), flag: "w" });
@@ -62,6 +63,28 @@ describe("the idb provider", () => {
     await expect.poll(() => seen.length).toBeGreaterThanOrEqual(2);
     expect(seen).toContain("writeFile /a.txt");
     expect(seen).toContain("writeFile /b.txt");
+  });
+
+  it("watch reports a change another connection made, and tells a created file from a written one", async () => {
+    const { open } = world();
+    const first = await open("kinds");
+    const second = await open("kinds");
+    await first.fs.mkdir({ path: "/d", recursive: false });
+    const { id } = await second.fs.watch({ path: "/d", recursive: true });
+    await first.fs.writeFile({ path: "/d/new.txt", data: encoder.encode("a"), flag: "w" });
+    await first.fs.writeFile({ path: "/d/new.txt", data: encoder.encode("b"), flag: "w" });
+    await first.fs.mkdir({ path: "/d/sub", recursive: false });
+    const seen = await pollUntil(
+      async () => second.fs.changes({ id, cursor: 0 }),
+      (result) => result.changes.length >= 4,
+    );
+
+    expect(seen.changes).toEqual([
+      { event: "rename", path: "/d/new.txt" },
+      { event: "change", path: "/d/new.txt" },
+      { event: "change", path: "/d/new.txt" },
+      { event: "rename", path: "/d/sub" },
+    ]);
   });
 
   it("appends from two connections at once are each kept, in some order", async () => {

@@ -28,8 +28,8 @@ export interface NodeProviderOptions {
 export interface NodeProvider {
   readonly sync: SyncProvider;
   readonly async: AsyncProvider;
-  /** Kills every process the provider started that still runs, and forgets them all. Call it when the provider's client is gone: nothing else ends a background process. */
-  endProcesses: () => void;
+  /** Kills every process the provider started that still runs, forgets them all and closes every watch. Call it when the provider's client is gone: nothing else ends a background process or a watch. */
+  endConnection: () => void;
 }
 
 /** The environment of this process without the variables it left unset. */
@@ -88,8 +88,9 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
           },
           endAll: () => undefined,
         };
+  const files = createNodeFileSystem(confinement);
   const sync: SyncProvider = {
-    fs: createNodeFileSystem(confinement),
+    fs: files.fs,
     exec: execution.exec,
     process: { info: () => hostInfo(confinement.root, temporary, cwd) },
   };
@@ -101,6 +102,9 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
       exec: toAsync<"exec">(sync.exec),
       process: toAsync<"process">(sync.process),
     },
-    endProcesses: execution.endAll,
+    endConnection: () => {
+      execution.endAll();
+      files.endWatches();
+    },
   };
 }

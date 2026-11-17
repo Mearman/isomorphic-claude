@@ -26,7 +26,7 @@ runConformance("the node provider", () => {
   const root = temporaryDirectory();
   const provider = createNodeProvider({ root, allowExec: true });
 
-  return { provider: provider.async, root, close: provider.endProcesses };
+  return { provider: provider.async, root, close: provider.endConnection };
 });
 
 describe("the node provider's background processes", () => {
@@ -68,10 +68,10 @@ describe("the node provider's background processes", () => {
     provider.sync.exec.signal({ id, signal: "SIGKILL" });
 
     expect(await settle(() => !alive(child))).toBe(true);
-    provider.endProcesses();
+    provider.endConnection();
   });
 
-  it("endProcesses kills what still runs and forgets every process", async () => {
+  it("endConnection kills what still runs and forgets every process", async () => {
     const root = temporaryDirectory();
     const provider = createNodeProvider({ root, allowExec: true });
     const { id } = provider.sync.exec.start({
@@ -81,7 +81,7 @@ describe("the node provider's background processes", () => {
       endStdin: true,
     });
     const pid = Number((await firstLine(provider, id)).trim());
-    provider.endProcesses();
+    provider.endConnection();
 
     expect(await settle(() => !alive(pid))).toBe(true);
     expect(() => provider.sync.exec.read({ id, cursor: { stdout: 0, stderr: 0 } })).toThrow(

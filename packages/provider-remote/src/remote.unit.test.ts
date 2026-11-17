@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -7,6 +7,7 @@ import { toAsync } from "providers-contract/adapt.ts";
 import { runConformance } from "providers-contract/conformance.ts";
 import type { ConformanceTarget } from "providers-contract/conformance.ts";
 import { isProviderError } from "providers-contract/errors.ts";
+import { pause, pollUntil } from "providers-contract/polling.ts";
 import { createMemoryProvider } from "provider-memory/memory-provider.ts";
 import { createNodeProvider } from "provider-node/node-provider.ts";
 import { createRemoteProvider } from "./client.ts";
@@ -21,6 +22,8 @@ import type { SyncRemote } from "./bridge.ts";
 import type { Transport } from "./transport.ts";
 
 const TOKEN = "correct horse battery staple";
+/** What a host whose file watcher starts asynchronously (macOS) needs before a change is seen. */
+const WATCH_SETTLE_MS = 250;
 const cleanups: (() => Promise<void> | void)[] = [];
 
 afterEach(async () => {
@@ -65,7 +68,7 @@ function nodeProvider(): { provider: ReturnType<typeof createNodeProvider>; root
   const root = temporaryRoot();
   const provider = createNodeProvider({ root, allowExec: true });
   cleanups.push(() => {
-    provider.endProcesses();
+    provider.endConnection();
   });
 
   return { provider, root };
@@ -77,7 +80,7 @@ runConformance("the remote provider over a WebSocket to a node provider", async 
     provider: provider.async,
     token: TOKEN,
     port: 0,
-    onClientClose: provider.endProcesses,
+    onClientClose: provider.endConnection,
   });
   const transport = await connect(`ws://127.0.0.1:${String(server.port)}`, { token: TOKEN });
   cleanups.push(async () => {
@@ -111,7 +114,7 @@ runConformance("the remote provider over a duplex stream to a memory provider", 
 runConformance("the remote provider over a duplex stream to a node provider", () => {
   const { provider, root } = nodeProvider();
 
-  return { provider: createRemoteProvider(duplexTo(provider.async, provider.endProcesses)), root };
+  return { provider: createRemoteProvider(duplexTo(provider.async, provider.endConnection)), root };
 });
 
 /** A provider served from its own thread, and the sync remote that blocks on it. */
@@ -155,6 +158,26 @@ runConformance("the remote provider through the blocking bridge to a node provid
     },
     root: thread.root,
   };
+});
+
+describe("a remote watch", () => {
+  it("watch reports a change another connection made", async () => {
+    const { provider, root } = nodeProvider();
+    const remote = createRemoteProvider(duplexTo(provider.async, provider.endConnection));
+    const file = `${root}/watched.txt`;
+    writeFileSync(file, "one");
+    const { id } = await remote.fs.watch({ path: file, recursive: false });
+    await pause(WATCH_SETTLE_MS);
+    // The change is made on the machine the provider serves, by something other than this client.
+    writeFileSync(file, "two");
+    const seen = await pollUntil(
+      async () => remote.fs.changes({ id, cursor: 0 }),
+      (result) => result.changes.length > 0,
+    );
+
+    expect(seen.changes[0]).toMatchObject({ path: file });
+    await remote.fs.unwatch({ id });
+  });
 });
 
 describe("the blocking bridge", () => {

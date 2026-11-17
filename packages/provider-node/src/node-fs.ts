@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { StatData } from "providers-contract/operations.ts";
 import type { SyncFileSystem } from "providers-contract/provider.ts";
+import { Watches } from "providers-contract/watches.ts";
+import type { WatchEvent } from "providers-contract/watches.ts";
 import type { Confinement } from "./confine.ts";
 import { guarded } from "./errors.ts";
 
@@ -48,8 +50,17 @@ function copyOf(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(bytes);
 }
 
+/** The file system of this process, and the way to close what it holds open. */
+export interface NodeFileSystem {
+  readonly fs: SyncFileSystem;
+  /** Closes every watch. */
+  endWatches: () => void;
+}
+
 /** The file system of this process, with every path checked against `confinement`. */
-export function createNodeFileSystem(confinement: Readonly<Confinement>): SyncFileSystem {
+export function createNodeFileSystem(confinement: Readonly<Confinement>): NodeFileSystem {
+  const watches = new Watches();
+  const watchers = new Map<string, fs.FSWatcher>();
   const within = (target: string, syscall: string): string => {
     confinement.check(target, syscall);
 
@@ -65,7 +76,7 @@ export function createNodeFileSystem(confinement: Readonly<Confinement>): SyncFi
       return work(target);
     });
 
-  return {
+  const operations: SyncFileSystem = {
     stat: ({ path: target, follow }) =>
       runMetadata(follow ? "stat" : "lstat", target, (checked) =>
         describe(follow ? fs.statSync(checked) : fs.lstatSync(checked)),
@@ -189,6 +200,38 @@ export function createNodeFileSystem(confinement: Readonly<Confinement>): SyncFi
       guarded("ftruncate", String(fd), () => {
         fs.ftruncateSync(fd, length);
       });
+    },
+    watch: ({ path: target, recursive }) =>
+      run("watch", target, (checked) => {
+        const real = fs.realpathSync(checked);
+        const isDirectory = fs.statSync(real).isDirectory();
+        const id = watches.start(real, recursive);
+        const watcher = fs.watch(real, { recursive }, (event, filename) => {
+          const changed = filename === null || !isDirectory ? real : path.join(real, filename);
+          const known: WatchEvent = event === "rename" ? "rename" : "change";
+          watches.deliver(known, changed);
+        });
+        watcher.on("error", () => {
+          watches.end(id);
+        });
+        watchers.set(id, watcher);
+
+        return { id };
+      }),
+    changes: ({ id, cursor }) => watches.read(id, cursor),
+    unwatch: ({ id }) => {
+      watches.end(id);
+      watchers.get(id)?.close();
+      watchers.delete(id);
+    },
+  };
+
+  return {
+    fs: operations,
+    endWatches: () => {
+      for (const watcher of watchers.values()) watcher.close();
+      watchers.clear();
+      watches.endAll();
     },
   };
 }

@@ -5,6 +5,8 @@ import { providerError } from "providers-contract/errors.ts";
 import type { StatData } from "providers-contract/operations.ts";
 import type { RequestOf, SyncFileSystem } from "providers-contract/provider.ts";
 import { resolveFrom, segmentsOf } from "providers-contract/paths.ts";
+import { Watches } from "providers-contract/watches.ts";
+import type { WatchEvent } from "providers-contract/watches.ts";
 import { DIRECTORY_MODE, FILE_MODE, Tree, UMASK } from "./tree.ts";
 import type { DirNode, FileNode, Located, TreeNode } from "./tree.ts";
 
@@ -115,6 +117,27 @@ export function createMemoryFileSystem(): MemoryFileSystem {
   const descriptors = new Map<number, OpenFile>();
   let nextDescriptor = FIRST_DESCRIPTOR;
 
+  const watches = new Watches();
+  /** Tells the open watches about a path. */
+  const emit = (event: WatchEvent, path: string): void => {
+    watches.deliver(event, path);
+  };
+  /** Tells them about a file written at `path`: both events when it was just made. */
+  const emitWrite = (path: string, created: boolean): void => {
+    if (created) emit("rename", path);
+    emit("change", path);
+  };
+  /** Whether something is at `path` (a symlink counts as itself). */
+  const present = (path: string): boolean => {
+    try {
+      tree.locate(path, "stat", { follow: false });
+
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const touch = (node: TreeNode): void => {
     node.mtimeMs = tree.now();
     node.ctimeMs = node.mtimeMs;
@@ -183,6 +206,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
     const created = tree.directory(mode & ~UMASK);
     dir.children.set(name, created);
     touch(dir);
+    emit("rename", path);
 
     return created;
   };
@@ -199,7 +223,9 @@ export function createMemoryFileSystem(): MemoryFileSystem {
     },
 
     writeFile: ({ path, data, flag, mode }) => {
+      const created = !present(path);
       store(path, data, flag, mode ?? FILE_MODE);
+      emitWrite(path, created);
     },
 
     readdir: ({ path }) => {
@@ -244,6 +270,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       if (child.children.size > 0) throw providerError("ENOTEMPTY", "rmdir", { path });
       dir.children.delete(name);
       touch(dir);
+      emit("rename", path);
     },
 
     unlink: ({ path }) => {
@@ -254,6 +281,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       dir.children.delete(name);
       forget(child);
       touch(dir);
+      emit("rename", path);
     },
 
     rm: ({ path, recursive, force }) => {
@@ -267,6 +295,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       if (found.node.type === "directory" && !recursive)
         throw providerError("EISDIR", "rm", { path });
       detach(path, "rm");
+      emit("rename", path);
     },
 
     rename: ({ from, to }) => {
@@ -289,11 +318,15 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       destination.dir.children.set(destination.name, node);
       touch(source.dir);
       touch(destination.dir);
+      emit("rename", from);
+      emit("rename", to);
     },
 
     copyFile: ({ from, to }) => {
       const { node } = fileAt(from, "copyfile");
+      const created = !present(to);
       store(to, node.data, "w", node.mode);
+      emitWrite(to, created);
     },
 
     symlink: ({ target, path }) => {
@@ -301,6 +334,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       if (dir.children.has(name)) throw providerError("EEXIST", "symlink", { path });
       dir.children.set(name, tree.link(target));
       touch(dir);
+      emit("rename", path);
     },
 
     readlink: ({ path }) => {
@@ -316,12 +350,14 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       const { node } = tree.locate(path, "chmod");
       node.mode = mode;
       node.ctimeMs = tree.now();
+      emit("change", path);
     },
 
     utimes: ({ path, atimeMs, mtimeMs }) => {
       const { node } = tree.locate(path, "utime");
       node.atimeMs = atimeMs;
       node.mtimeMs = mtimeMs;
+      emit("change", path);
     },
 
     link: ({ existing, path }) => {
@@ -334,12 +370,14 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       dir.children.set(name, node);
       if (node.type === "file") node.nlink += 1;
       touch(dir);
+      emit("rename", path);
     },
 
     lutimes: ({ path, atimeMs, mtimeMs }) => {
       const { node } = tree.locate(path, "lutime", { follow: false });
       node.atimeMs = atimeMs;
       node.mtimeMs = mtimeMs;
+      emit("change", path);
     },
 
     statfs: ({ path }) => {
@@ -360,6 +398,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       const { node } = fileAt(path, "open");
       node.data = resized(node.data, length);
       touch(node);
+      emit("change", path);
     },
 
     mkdtemp: ({ prefix }) => {
@@ -387,9 +426,11 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       if (located === undefined) {
         store(path, new Uint8Array(0), "w", mode ?? FILE_MODE);
         located = tree.locate(path, "open");
+        emitWrite(path, true);
       } else if (located.node.type === "file" && access.truncate) {
         located.node.data = new Uint8Array(0);
         touch(located.node);
+        emit("change", path);
       }
       if (located.node.type === "symlink") throw providerError("EINVAL", "open", { path });
       if (located.node.type === "directory" && access.writable) {
@@ -438,6 +479,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       file.node.data = merged;
       if (position === null || file.append) file.position = at + data.length;
       touch(file.node);
+      emit("change", file.path);
 
       return data.length;
     },
@@ -450,6 +492,17 @@ export function createMemoryFileSystem(): MemoryFileSystem {
         throw providerError("EISDIR", "ftruncate", { path: file.path });
       file.node.data = resized(file.node.data, length);
       touch(file.node);
+      emit("change", file.path);
+    },
+
+    watch: ({ path, recursive }) => ({
+      id: watches.start(tree.locate(path, "watch").full, recursive),
+    }),
+
+    changes: ({ id, cursor }) => watches.read(id, cursor),
+
+    unwatch: ({ id }) => {
+      watches.end(id);
     },
 
     seed: (files) => {

@@ -4,6 +4,8 @@
 import { providerError } from "providers-contract/errors.ts";
 import type { StatData } from "providers-contract/operations.ts";
 import { resolveFrom, segmentsOf } from "providers-contract/paths.ts";
+import { Watches } from "providers-contract/watches.ts";
+import type { WatchEvent } from "providers-contract/watches.ts";
 import type { AsyncFileSystem, RequestOf } from "providers-contract/provider.ts";
 import { ROOT_ID, inTransaction } from "./store.ts";
 import type { NodeRecord, Txn } from "./store.ts";
@@ -52,12 +54,45 @@ export interface Change {
   operation: string;
   /** The absolute paths it was given. */
   paths: readonly string[];
+  /** Whether the operation made a file that was not there: a write that does is both a `rename` and a `change` to a watch. */
+  created?: boolean;
+}
+
+/** The events a watch sees for a committed change. */
+function eventsOf(change: Readonly<Change>): { event: WatchEvent; path: string }[] {
+  const [first = "", second] = change.paths;
+  const entry = (path: string): { event: WatchEvent; path: string } => ({ event: "rename", path });
+  const modified = (path: string): { event: WatchEvent; path: string } => ({
+    event: "change",
+    path,
+  });
+  switch (change.operation) {
+    case "writeFile":
+    case "open":
+      return change.created === true ? [entry(first), modified(first)] : [modified(first)];
+    case "copyFile":
+      return change.created === true
+        ? [entry(second ?? first), modified(second ?? first)]
+        : [modified(second ?? first)];
+    case "mkdir":
+    case "rmdir":
+    case "unlink":
+    case "rm":
+    case "symlink":
+      return [entry(first)];
+    case "link":
+      return [entry(second ?? first)];
+    case "rename":
+      return change.paths.map(entry);
+    default:
+      return change.paths.map(modified);
+  }
 }
 
 /** The file system and what only this provider offers beside the contract. */
 export interface IdbFileSystem extends AsyncFileSystem {
-  /** Calls `listener` after each operation that changed the file system and committed, in this connection and, through the broadcast, in every other one. Returns the way to stop. */
-  watch: (listener: (change: Readonly<Change>) => void) => () => void;
+  /** Calls `listener` after each operation that changed the file system and committed, in this connection and, through the broadcast, in every other one. Returns the way to stop. The contract's polled `watch` is built on it. */
+  onChange: (listener: (change: Readonly<Change>) => void) => () => void;
   /** Ends the connection: later calls reject, and descriptors open in it are dropped. (`close` is the contract's, for a descriptor.) */
   disconnect: () => void;
 }
@@ -151,9 +186,13 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
   let nextDescriptor = FIRST_DESCRIPTOR;
   let closed = false;
 
-  const stopListening = listen((change) => {
+  const watches = new Watches();
+  /** Tells this connection's listeners and its open watches about a committed change, its own or another connection's. */
+  const notify = (change: Readonly<Change>): void => {
     for (const listener of listeners) listener(change);
-  });
+    for (const { event, path } of eventsOf(change)) watches.deliver(event, path);
+  };
+  const stopListening = listen(notify);
 
   const read = async <T>(work: (txn: Txn) => Promise<T>): Promise<T> => {
     if (closed) throw providerError("EIO", "closed");
@@ -164,7 +203,7 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
   const write = async <T>(change: Readonly<Change>, work: (txn: Txn) => Promise<T>): Promise<T> => {
     if (closed) throw providerError("EIO", "closed");
     const result = await inTransaction(database, "readwrite", keyRange, work);
-    for (const listener of listeners) listener(change);
+    notify(change);
     announce(change);
 
     return result;
@@ -302,7 +341,8 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
   };
 
   /** Creates a file at `path` holding `data`, or replaces the contents of the one there. */
-  const store = async (txn: Txn, request: Readonly<StoreRequest>): Promise<void> => {
+  /** Writes the file; returns whether it made one that was not there. */
+  const store = async (txn: Txn, request: Readonly<StoreRequest>): Promise<boolean> => {
     const { path, data, flag, mode } = request;
     const { dir, name, full } = await locateParent(txn, path, "open");
     if (name === "") throw providerError("EISDIR", "open", { path });
@@ -320,7 +360,7 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
       txn.link(dir.id, name, id);
       touch(txn, dir);
 
-      return;
+      return true;
     }
     if (existing.type !== "file") throw providerError("EINVAL", "open", { path: full });
     if (flag === "a") {
@@ -335,6 +375,8 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
       existing.size = data.length;
     }
     touch(txn, existing);
+
+    return false;
   };
 
   const descriptor = (fd: number, syscall: string): OpenFile => {
@@ -352,7 +394,7 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
     return node;
   };
 
-  const operations: AsyncFileSystem & Pick<IdbFileSystem, "watch"> = {
+  const operations: AsyncFileSystem & Pick<IdbFileSystem, "onChange"> = {
     stat: async ({ path, follow }) =>
       read(async (txn) =>
         describe((await locate(txn, path, follow ? "stat" : "lstat", { follow })).node),
@@ -365,10 +407,13 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
         return txn.data(node.id);
       }),
 
-    writeFile: async ({ path, data, flag, mode }) =>
-      mutate({ operation: "writeFile", paths: [path] }, async (txn) => {
-        await store(txn, { path, data, flag, mode: mode ?? FILE_MODE });
-      }),
+    writeFile: async ({ path, data, flag, mode }) => {
+      const change: Change = { operation: "writeFile", paths: [path] };
+
+      return mutate(change, async (txn) => {
+        change.created = await store(txn, { path, data, flag, mode: mode ?? FILE_MODE });
+      });
+    },
 
     readdir: async ({ path }) =>
       read(async (txn) => {
@@ -492,11 +537,19 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
         if (destination.dir.id !== source.dir.id) touch(txn, destination.dir);
       }),
 
-    copyFile: async ({ from, to }) =>
-      mutate({ operation: "copyFile", paths: [from, to] }, async (txn) => {
+    copyFile: async ({ from, to }) => {
+      const change: Change = { operation: "copyFile", paths: [from, to] };
+
+      return mutate(change, async (txn) => {
         const { node } = await fileAt(txn, from, "copyfile");
-        await store(txn, { path: to, data: await txn.data(node.id), flag: "w", mode: node.mode });
-      }),
+        change.created = await store(txn, {
+          path: to,
+          data: await txn.data(node.id),
+          flag: "w",
+          mode: node.mode,
+        });
+      });
+    },
 
     symlink: async ({ target, path }) =>
       mutate({ operation: "symlink", paths: [path] }, async (txn) => {
@@ -576,6 +629,21 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
           filesFree: Math.max(0, TOTAL_FILES - nodes.length),
         };
       }),
+    watch: async ({ path, recursive }) => {
+      await read(async (txn) => locate(txn, path, "watch"));
+
+      return {
+        id: watches.start((await read(async (txn) => locate(txn, path, "watch"))).full, recursive),
+      };
+    },
+
+    changes: async ({ id, cursor }) => Promise.resolve(watches.read(id, cursor)),
+
+    unwatch: async ({ id }) => {
+      watches.end(id);
+
+      return Promise.resolve(undefined);
+    },
 
     truncate: async ({ path, length }) =>
       mutate({ operation: "truncate", paths: [path] }, async (txn) => {
@@ -598,7 +666,8 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
 
     open: async ({ path, flags, mode }) => {
       const access = accessOf(flags);
-      const opened = await write({ operation: "open", paths: [path] }, async (txn) => {
+      const change: Change = { operation: "open", paths: [path] };
+      const opened = await write(change, async (txn) => {
         let located: Located | undefined;
         try {
           located = await locate(txn, path, "open");
@@ -609,7 +678,12 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
           throw providerError("EEXIST", "open", { path });
         }
         if (located === undefined) {
-          await store(txn, { path, data: new Uint8Array(0), flag: "w", mode: mode ?? FILE_MODE });
+          change.created = await store(txn, {
+            path,
+            data: new Uint8Array(0),
+            flag: "w",
+            mode: mode ?? FILE_MODE,
+          });
           located = await locate(txn, path, "open");
         } else if (located.node.type === "file" && access.truncate) {
           txn.putData(located.node.id, new Uint8Array(0));
@@ -710,7 +784,7 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
       });
     },
 
-    watch: (listener) => {
+    onChange: (listener) => {
       listeners.add(listener);
 
       return () => {
@@ -723,6 +797,7 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
     ...operations,
     disconnect: () => {
       closed = true;
+      watches.endAll();
       stopListening();
       descriptors.clear();
       references.clear();

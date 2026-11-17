@@ -21,6 +21,8 @@ export interface ConformanceTarget {
 /** A position in the two output channels of a process. */
 type Cursor = ReadResult["cursor"];
 
+const WATCH_SETTLE_MS = 250;
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -60,6 +62,8 @@ export function runConformance(
     const write = async (file: string, text: string): Promise<void> => {
       await fs().writeFile({ path: file, data: encoder.encode(text), flag: "w" });
     };
+    /** Gives a host watcher that starts asynchronously (macOS file events) the moment it needs before a change made right after `watch` is seen; a host that watches synchronously needs none. */
+    const settleWatch = async (): Promise<void> => pause(WATCH_SETTLE_MS);
     const read = async (file: string): Promise<string> =>
       decoder.decode(await fs().readFile({ path: file }));
 
@@ -268,6 +272,60 @@ export function runConformance(
         expect(stats.blocksAvailable).toBeLessThanOrEqual(stats.blocksFree);
         expect(stats.filesFree).toBeLessThanOrEqual(stats.files);
         expect(await codeOf(fs().statfs({ path: at("missing") }))).toBe("ENOENT");
+      });
+
+      it("watch reports a change", async () => {
+        await fs().mkdir({ path: at("w"), recursive: false });
+        await write(at("w", "seen.txt"), "one");
+        const { id } = await fs().watch({ path: at("w"), recursive: true });
+        await settleWatch();
+        await write(at("w", "seen.txt"), "two");
+        await fs().mkdir({ path: at("w", "inner"), recursive: false });
+        await write(at("elsewhere"), "not watched");
+        const seen = await pollUntil(
+          async () => fs().changes({ id, cursor: 0 }),
+          (result) =>
+            result.changes.some((entry) => entry.path === at("w", "seen.txt")) &&
+            result.changes.some((entry) => entry.path === at("w", "inner")),
+        );
+
+        expect(seen.changes.every((entry) => entry.path.startsWith(at("w")))).toBe(true);
+        expect(seen.changes.some((entry) => entry.path === at("elsewhere"))).toBe(false);
+        expect(await codeOf(fs().watch({ path: at("absent"), recursive: false }))).toBe("ENOENT");
+        await fs().unwatch({ id });
+      });
+
+      it("changes are not repeated after the cursor moves", async () => {
+        await write(at("f"), "x");
+        const { id } = await fs().watch({ path: at("f"), recursive: false });
+        await settleWatch();
+        await write(at("f"), "y");
+        const first = await pollUntil(
+          async () => fs().changes({ id, cursor: 0 }),
+          (result) => result.changes.length > 0,
+        );
+        const again = await fs().changes({ id, cursor: first.cursor });
+
+        expect(again.changes).toEqual([]);
+        expect(again.cursor).toBe(first.cursor);
+        await write(at("f"), "z");
+        const next = await pollUntil(
+          async () => fs().changes({ id, cursor: first.cursor }),
+          (result) => result.changes.length > 0,
+        );
+
+        expect(next.cursor).toBeGreaterThan(first.cursor);
+        expect(next.changes.every((entry) => entry.path === at("f"))).toBe(true);
+        await fs().unwatch({ id });
+      });
+
+      it("unwatch ends a watch", async () => {
+        await write(at("f"), "x");
+        const { id } = await fs().watch({ path: at("f"), recursive: false });
+        await fs().unwatch({ id });
+
+        expect(await codeOf(fs().changes({ id, cursor: 0 }))).toBe("ESRCH");
+        expect(await codeOf(fs().unwatch({ id }))).toBe("ESRCH");
       });
 
       it("reports a symlink loop as ELOOP", async () => {

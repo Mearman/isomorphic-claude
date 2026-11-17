@@ -100,6 +100,22 @@ export const fileSystemOperations = {
   ),
   /** The size of the file system holding `path`, in blocks of `blockSize` bytes. */
   statfs: operation(z.object({ path: absolutePath }), statfsSchema),
+  /** Starts watching `path` (and, when `recursive`, everything below it) and returns the watch's id at once. Changes are read with `changes`; the watch lasts until `unwatch` or the end of the connection. The path must exist (`ENOENT`). A change made in the instant after the call returns may be missed on a host whose file watcher starts asynchronously (macOS). */
+  watch: operation(
+    z.object({ path: absolutePath, recursive: z.boolean() }),
+    z.object({ id: z.string().min(1) }),
+  ),
+  /** What a watch has seen since `cursor` (start at zero), never waiting: the changes with the event (`rename` when an entry was created, removed or moved, `change` when an existing entry's data or metadata changed; writing a new file reports both, except on a host whose own file events cannot tell the two apart, where the node provider reports what the host does), the cursor to read from next and how many changes were lost because too many gathered unread. An id that is not open fails with `ESRCH`. */
+  changes: operation(
+    z.object({ id: z.string().min(1), cursor: z.number().int().nonnegative() }),
+    z.object({
+      changes: z.array(z.object({ event: z.enum(["change", "rename"]), path: absolutePath })),
+      cursor: z.number().int().nonnegative(),
+      dropped: z.number().int().nonnegative(),
+    }),
+  ),
+  /** Closes a watch. An id that is not open fails with `ESRCH`. */
+  unwatch: operation(z.object({ id: z.string().min(1) }), none),
   truncate: operation(
     z.object({ path: absolutePath, length: z.number().int().nonnegative() }),
     none,

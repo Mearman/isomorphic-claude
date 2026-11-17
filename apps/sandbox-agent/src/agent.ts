@@ -37,7 +37,7 @@ export async function startSandboxAgent(options: Readonly<AgentOptions>): Promis
     provider: provider.async,
     token: options.token,
     port: options.port,
-    onClientClose: provider.endProcesses,
+    onClientClose: provider.endConnection,
     ...(options.host === undefined ? {} : { host: options.host }),
   });
 }

@@ -27,11 +27,11 @@ if (settings.backend === "memory") {
     provider: node.async,
     token: settings.token,
     port: 0,
-    onClientClose: node.endProcesses,
+    onClientClose: node.endConnection,
   });
   parentPort?.postMessage({ port: running.port, root });
   parentPort?.on("message", () => {
-    node.endProcesses();
+    node.endConnection();
     rmSync(root, { recursive: true, force: true });
     process.exit(0);
   });
