@@ -42,16 +42,28 @@ export type AsyncFileSystem = AsyncCapability<"fs">;
 /** The file system, sync. */
 export type SyncFileSystem = SyncCapability<"fs">;
 
+/** Running programs, async. */
+export type AsyncExec = AsyncCapability<"exec">;
+
+/** Running programs, sync. */
+export type SyncExec = SyncCapability<"exec">;
+
+/** The facts of the host, async. */
+export type AsyncProcess = AsyncCapability<"process">;
+
+/** The facts of the host, sync. */
+export type SyncProcess = SyncCapability<"process">;
+
 /** What backs the shims, async: a file system, a way to run programs and the facts of the host. */
 export interface AsyncProvider {
   readonly fs: AsyncFileSystem;
-  readonly exec: AsyncCapability<"exec">;
-  readonly process: AsyncCapability<"process">;
+  readonly exec: AsyncExec;
+  readonly process: AsyncProcess;
 }
 
 /** What backs the shims, sync. */
 export interface SyncProvider {
   readonly fs: SyncFileSystem;
-  readonly exec: SyncCapability<"exec">;
-  readonly process: SyncCapability<"process">;
+  readonly exec: SyncExec;
+  readonly process: SyncProcess;
 }

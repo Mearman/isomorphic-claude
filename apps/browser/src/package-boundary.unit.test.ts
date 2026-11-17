@@ -40,12 +40,12 @@ describe("the package boundary", () => {
 
   it.each([
     [
-      "the memory provider imports the node provider",
+      "a provider imports another provider: the memory provider imports the node provider",
       "packages/provider-memory/src/memory-provider.ts",
       'import "provider-node/node-provider.ts";',
     ],
     [
-      "the remote provider imports the memory provider",
+      "a provider imports another provider: the remote provider imports the memory provider",
       "packages/provider-remote/src/client.ts",
       'import "provider-memory/memory-provider.ts";',
     ],
