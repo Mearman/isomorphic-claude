@@ -1,0 +1,63 @@
+/**
+ * The contract's `exec` capability over real programs: a command line runs in `bash`, a program is started directly with its arguments. The programs are the host's own and see the host's whole file system: the root of the file system capability confines the files the client may name, not what a program does, so run the provider as a user, container or VM that may do what the programs may.
+ */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { providerError } from "providers-contract/errors.ts";
+import type { Sink } from "providers-contract/operations.ts";
+import type { SyncCapability } from "providers-contract/provider.ts";
+import type { Confinement } from "./confine.ts";
+import { guarded } from "./errors.ts";
+
+const BYTES_PER_MEBIBYTE = 1024 * 1024;
+/** The most output of one program the provider holds in memory. */
+const MAX_OUTPUT_BYTES = 256 * BYTES_PER_MEBIBYTE;
+const SHELL = "bash";
+
+/** Delivers one output channel: held for the caller, dropped, or written to a file inside the root. */
+function deliver(
+  sink: Sink,
+  bytes: Uint8Array,
+  confinement: Readonly<Confinement>,
+): Uint8Array<ArrayBuffer> {
+  if (sink.kind === "capture") return Uint8Array.from(bytes);
+  if (sink.kind === "file") {
+    guarded("open", sink.path, () => {
+      confinement.check(sink.path, "open");
+      fs.writeFileSync(sink.path, bytes, { flag: sink.append ? "a" : "w" });
+    });
+  }
+
+  return new Uint8Array(0);
+}
+
+/** The `exec` capability, running programs in directories inside `confinement`. */
+export function createNodeExec(confinement: Readonly<Confinement>): SyncCapability<"exec"> {
+  return {
+    run: (request) => {
+      confinement.check(request.cwd, "spawn");
+      const [file, args] =
+        request.command.kind === "shell"
+          ? ([SHELL, ["-c", request.command.line]] as const)
+          : ([request.command.file, request.command.args] as const);
+      const result = spawnSync(file, [...args], {
+        cwd: request.cwd,
+        env: request.env,
+        ...(request.stdin === undefined ? {} : { input: request.stdin }),
+        maxBuffer: MAX_OUTPUT_BYTES,
+      });
+      if (result.error !== undefined) {
+        const code: unknown = Reflect.get(result.error, "code");
+        if (code === "ENOENT") throw providerError("ENOENT", "spawn", { path: file });
+        throw providerError("EIO", "spawn", { path: file });
+      }
+
+      return {
+        status: result.status,
+        signal: result.signal,
+        stdout: deliver(request.stdout, result.stdout, confinement),
+        stderr: deliver(request.stderr, result.stderr, confinement),
+      };
+    },
+  };
+}

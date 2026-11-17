@@ -1,0 +1,13 @@
+{
+  "name": "provider-node",
+  "description": "The provider backed by a real machine: the file system of the process it runs in, confined to a root, and real programs started through the system shell. A sandbox agent serves it to a remote client. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "providers-contract": "workspace:*"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -426,6 +426,12 @@ importers:
         specifier: workspace:*
         version: link:../providers-contract
 
+  packages/provider-node:
+    dependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+
   packages/providers-contract:
     dependencies:
       zod:
