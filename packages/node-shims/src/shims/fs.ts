@@ -35,7 +35,7 @@ import {
 } from "./fs/node-api.ts";
 import { isProviderError } from "providers-contract/errors.ts";
 import { currentProvider } from "./provider.ts";
-import type { StatData } from "providers-contract/operations.ts";
+import type { StatData, StatfsData } from "providers-contract/operations.ts";
 import type { SyncFileSystem } from "providers-contract/provider.ts";
 
 const MS_PER_SECOND = 1000;
@@ -450,6 +450,224 @@ export function copyFileSync(from: PathLike, to: PathLike): void {
   }
 }
 
+/** Makes `newPath` a second name for the file `existing`. */
+export function linkSync(existing: PathLike, newPath: PathLike): void {
+  try {
+    provider().link({ existing: abs(existing), path: abs(newPath) });
+  } catch (error) {
+    rethrow(error, "link", existing, newPath);
+  }
+}
+
+/** Like `utimesSync`, for a symlink itself and not what it points to. */
+export function lutimesSync(target: PathLike, atime: number | Date, mtime: number | Date): void {
+  const millis = (value: number | Date): number =>
+    value instanceof Date ? value.getTime() : value * MS_PER_SECOND;
+  try {
+    provider().lutimes({ path: abs(target), atimeMs: millis(atime), mtimeMs: millis(mtime) });
+  } catch (error) {
+    rethrow(error, "lutime", target);
+  }
+}
+
+/** The size of a file system as Node reports it: block size, blocks, free and available blocks, files and free files. */
+export class StatsFs<Count extends number | bigint = number> {
+  type: Count;
+
+  bsize: Count;
+
+  blocks: Count;
+
+  bfree: Count;
+
+  bavail: Count;
+
+  files: Count;
+
+  ffree: Count;
+
+  constructor(
+    counts: Readonly<
+      Record<"type" | "bsize" | "blocks" | "bfree" | "bavail" | "files" | "ffree", Count>
+    >,
+  ) {
+    this.type = counts.type;
+    this.bsize = counts.bsize;
+    this.blocks = counts.blocks;
+    this.bfree = counts.bfree;
+    this.bavail = counts.bavail;
+    this.files = counts.files;
+    this.ffree = counts.ffree;
+  }
+}
+
+/** The size of the file system holding a path, with bigint counts when asked. */
+export function statfsSync(target: PathLike, options: Readonly<{ bigint: true }>): StatsFs<bigint>;
+export function statfsSync(target: PathLike, options?: Readonly<{ bigint?: false }>): StatsFs;
+export function statfsSync(
+  target: PathLike,
+  options?: Readonly<{ bigint?: boolean }>,
+): StatsFs | StatsFs<bigint> {
+  let size: StatfsData;
+  try {
+    size = provider().statfs({ path: abs(target) });
+  } catch (error) {
+    return rethrow(error, "statfs", target);
+  }
+  const counts = {
+    type: 0,
+    bsize: size.blockSize,
+    blocks: size.blocks,
+    bfree: size.blocksFree,
+    bavail: size.blocksAvailable,
+    files: size.files,
+    ffree: size.filesFree,
+  };
+  if (options?.bigint !== true) return new StatsFs(counts);
+
+  return new StatsFs({
+    type: BigInt(counts.type),
+    bsize: BigInt(counts.bsize),
+    blocks: BigInt(Math.trunc(counts.blocks)),
+    bfree: BigInt(Math.trunc(counts.bfree)),
+    bavail: BigInt(Math.trunc(counts.bavail)),
+    files: BigInt(Math.trunc(counts.files)),
+    ffree: BigInt(Math.trunc(counts.ffree)),
+  });
+}
+
+/** The error of using a directory after it was closed. */
+class DirClosed extends Error {
+  code = "ERR_DIR_CLOSED";
+
+  constructor() {
+    super("Directory handle was closed");
+  }
+}
+
+/** An open directory: its entries are read once, in order, and `close` ends it. */
+export class Dir {
+  readonly path: string;
+
+  private readonly entries: readonly Dirent[];
+
+  private position = 0;
+
+  private closed = false;
+
+  constructor(directory: string, entries: readonly Dirent[]) {
+    this.path = directory;
+    this.entries = entries;
+  }
+
+  /** The next entry, or null after the last. */
+  readSync(): Dirent | null {
+    if (this.closed) throw new DirClosed();
+    const entry = this.entries[this.position];
+    this.position += 1;
+
+    return entry ?? null;
+  }
+
+  async read(): Promise<Dirent | null> {
+    return promiseForm(() => this.readSync())();
+  }
+
+  closeSync(): void {
+    if (this.closed) throw new DirClosed();
+    this.closed = true;
+  }
+
+  async close(): Promise<void> {
+    return promiseForm(() => {
+      this.closeSync();
+    })();
+  }
+
+  [Symbol.asyncIterator](): AsyncIterableIterator<Dirent> {
+    return {
+      next: async (): Promise<IteratorResult<Dirent>> => {
+        const entry = await this.read();
+
+        return entry === null ? { done: true, value: undefined } : { done: false, value: entry };
+      },
+      return: async (): Promise<IteratorResult<Dirent>> => {
+        if (!this.closed) this.closeSync();
+
+        return Promise.resolve({ done: true, value: undefined });
+      },
+      [Symbol.asyncIterator]() {
+        return this;
+      },
+    };
+  }
+}
+
+/** Opens a directory to read its entries one at a time. */
+export function opendirSync(target: PathLike): Dir {
+  return new Dir(abs(target), readdirSync(target, { withFileTypes: true }));
+}
+
+/** The error `cp` raises for a request Node refuses, with Node's code. */
+class CpError extends Error {
+  code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** What `cp` may be told. */
+export interface CpOptions {
+  /** Copy a directory and what is in it. Without it a directory is an error. */
+  recursive?: boolean;
+  /** Replace a file that exists (the default). */
+  force?: boolean;
+  /** Fail with EEXIST on a file that exists and is not replaced. */
+  errorOnExist?: boolean;
+}
+
+/** Copies a file, a symlink or (with `recursive`) a directory tree. */
+export function cpSync(
+  source: PathLike,
+  destination: PathLike,
+  options: Readonly<CpOptions> = {},
+): void {
+  const { recursive = false, force = true, errorOnExist = false } = options;
+  const from = abs(source);
+  const to = abs(destination);
+  const info = lstatSync(from);
+  if (info.isDirectory()) {
+    if (!recursive) {
+      throw new CpError(
+        "ERR_FS_EISDIR",
+        `Recursive option is not enabled, cannot copy a directory: ${from}`,
+      );
+    }
+    if (to === from || to.startsWith(`${from}/`)) {
+      throw new CpError("ERR_FS_CP_EINVAL", `Cannot copy ${from} to a subdirectory of self ${to}`);
+    }
+    mkdirSync(to, { recursive: true });
+    for (const name of readdirSync(from)) cpSync(`${from}/${name}`, `${to}/${name}`, options);
+
+    return;
+  }
+  const present = lstatSync(to, { throwIfNoEntry: false }) !== undefined;
+  if (present && !force) {
+    if (errorOnExist) throw new CpError("ERR_FS_CP_EEXIST", `Target already exists: ${to}`);
+
+    return;
+  }
+  if (info.isSymbolicLink()) {
+    if (present) unlinkSync(to);
+    symlinkSync(readlinkSync(from), to);
+
+    return;
+  }
+  copyFileSync(from, to);
+}
+
 /** Sets a node's access and modification times, in seconds or as dates. */
 export function utimesSync(target: PathLike, atime: number | Date, mtime: number | Date): void {
   const millis = (value: number | Date): number =>
@@ -652,6 +870,11 @@ export const appendFile = callbackForm(appendFileSync);
 export const rename = callbackForm(renameSync);
 export const copyFile = callbackForm(copyFileSync);
 export const utimes = callbackForm(utimesSync);
+export const lutimes = callbackForm(lutimesSync);
+export const link = callbackForm(linkSync);
+export const statfs = callbackForm(statfsSync);
+export const opendir = callbackForm(opendirSync);
+export const cp = callbackForm(cpSync);
 export const chmod = callbackForm(chmodSync);
 export const chown = callbackForm(chownSync);
 export const symlink = callbackForm(symlinkSync);
@@ -787,6 +1010,11 @@ export const promises = {
   rename: promiseForm(renameSync),
   copyFile: promiseForm(copyFileSync),
   utimes: promiseForm(utimesSync),
+  lutimes: promiseForm(lutimesSync),
+  link: promiseForm(linkSync),
+  statfs: promiseForm(statfsSync),
+  opendir: promiseForm(opendirSync),
+  cp: promiseForm(cpSync),
   chmod: promiseForm(chmodSync),
   chown: promiseForm(chownSync),
   symlink: promiseForm(symlinkSync),
@@ -858,6 +1086,11 @@ export default {
   renameSync,
   copyFileSync,
   utimesSync,
+  lutimesSync,
+  linkSync,
+  statfsSync,
+  opendirSync,
+  cpSync,
   chmodSync,
   chownSync,
   symlinkSync,
@@ -884,6 +1117,11 @@ export default {
   rename,
   copyFile,
   utimes,
+  lutimes,
+  link,
+  statfs,
+  opendir,
+  cp,
   chmod,
   chown,
   symlink,
@@ -910,6 +1148,8 @@ export default {
   constants,
   Stats,
   Dirent,
+  Dir,
+  StatsFs,
   seed,
   dump,
 };

@@ -458,3 +458,85 @@ describe("fs behaviour of the shim", () => {
     }).toThrow(TypeError);
   });
 });
+
+describe("the directory, copy, link, time and size calls", () => {
+  it("opendir lists a directory entry by entry, with types, in the three forms, and refuses a closed one", async () => {
+    const base = shimBase();
+    fs.mkdirSync(`${base}/dir/sub`, { recursive: true });
+    fs.writeFileSync(`${base}/dir/a.txt`, "a");
+    const dir = fs.opendirSync(`${base}/dir`);
+    const first = dir.readSync();
+    const second = dir.readSync();
+
+    expect([first?.name, first?.isFile(), second?.name, second?.isDirectory()]).toEqual([
+      "a.txt",
+      true,
+      "sub",
+      true,
+    ]);
+    expect(dir.readSync()).toBeNull();
+    dir.closeSync();
+    expect(() => dir.readSync()).toThrow("closed");
+    const names: string[] = [];
+    for await (const entry of await fsPromises.opendir(`${base}/dir`)) names.push(entry.name);
+    expect(names).toEqual(["a.txt", "sub"]);
+    await expect(fsPromises.opendir(`${base}/absent`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("cp copies a tree, a file and a symlink, and refuses what Node refuses", async () => {
+    const base = shimBase();
+    fs.mkdirSync(`${base}/src/deep`, { recursive: true });
+    fs.writeFileSync(`${base}/src/one.txt`, "one");
+    fs.writeFileSync(`${base}/src/deep/two.txt`, "two");
+    fs.symlinkSync("one.txt", `${base}/src/link`);
+    expect(() => {
+      fs.cpSync(`${base}/src`, `${base}/plain`);
+    }).toThrow("Recursive option is not enabled");
+    expect(() => {
+      fs.cpSync(`${base}/src`, `${base}/src/inside`, { recursive: true });
+    }).toThrow("subdirectory of self");
+    fs.cpSync(`${base}/src`, `${base}/copy`, { recursive: true });
+    fs.writeFileSync(`${base}/copy/one.txt`, "kept");
+    fs.cpSync(`${base}/src/one.txt`, `${base}/copy/one.txt`, { force: false });
+    await fsPromises.cp(`${base}/src/deep/two.txt`, `${base}/file.txt`);
+
+    expect(fs.readFileSync(`${base}/copy/deep/two.txt`, "utf8")).toBe("two");
+    expect(fs.readlinkSync(`${base}/copy/link`)).toBe("one.txt");
+    expect(fs.readFileSync(`${base}/copy/one.txt`, "utf8")).toBe("kept");
+    expect(fs.readFileSync(`${base}/file.txt`, "utf8")).toBe("two");
+    expect(() => {
+      fs.cpSync(`${base}/src/one.txt`, `${base}/copy/one.txt`, {
+        force: false,
+        errorOnExist: true,
+      });
+    }).toThrow("already exists");
+  });
+
+  it("link makes a second name, lutimes and statfs answer, in the sync, callback and promise forms", async () => {
+    const base = shimBase();
+    fs.writeFileSync(`${base}/orig`, "x");
+    fs.linkSync(`${base}/orig`, `${base}/other`);
+    await fsPromises.link(`${base}/orig`, `${base}/third`);
+    fs.symlinkSync("orig", `${base}/sym`);
+    fs.lutimesSync(`${base}/sym`, 100, 200);
+    await fsPromises.lutimes(`${base}/sym`, new Date(300_000), new Date(400_000));
+    const size = fs.statfsSync(base);
+    const big = fs.statfsSync(base, { bigint: true });
+    const viaCallback = await new Promise<number>((resolve, reject) => {
+      fs.statfs(base, (error, stats) => {
+        if (error === null && stats !== undefined) resolve(stats.bsize);
+        else reject(error ?? new Error("statfs gave no stats"));
+      });
+    });
+
+    expect(fs.statSync(`${base}/orig`).nlink).toBe(3);
+    expect(fs.lstatSync(`${base}/sym`).mtimeMs).toBe(400_000);
+    expect(size.bsize).toBeGreaterThan(0);
+    expect(size.bfree).toBeLessThanOrEqual(size.blocks);
+    expect(typeof big.bsize).toBe("bigint");
+    expect(viaCallback).toBe(size.bsize);
+    expect(() => {
+      fs.linkSync(`${base}/orig`, `${base}/other`);
+    }).toThrow("EEXIST");
+  });
+});
