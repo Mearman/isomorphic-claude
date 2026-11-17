@@ -17,6 +17,8 @@ export interface AgentOptions {
   host?: string;
   /** Whether the client may run programs. Default false. */
   allowExec?: boolean;
+  /** The most background processes the client may hold at once. Default the node provider's. */
+  maxProcesses?: number;
 }
 
 /**
@@ -28,12 +30,14 @@ export async function startSandboxAgent(options: Readonly<AgentOptions>): Promis
   const provider = createNodeProvider({
     root: options.root,
     ...(options.allowExec === undefined ? {} : { allowExec: options.allowExec }),
+    ...(options.maxProcesses === undefined ? {} : { maxProcesses: options.maxProcesses }),
   });
 
   return serve({
     provider: provider.async,
     token: options.token,
     port: options.port,
+    onClientClose: provider.endProcesses,
     ...(options.host === undefined ? {} : { host: options.host }),
   });
 }

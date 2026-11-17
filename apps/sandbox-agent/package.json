@@ -6,6 +6,9 @@
     "provider-node": "workspace:*",
     "provider-remote": "workspace:*"
   },
+  "devDependencies": {
+    "providers-contract": "workspace:*"
+  },
   "private": true,
   "scripts": {
     "start": "node src/main.ts"

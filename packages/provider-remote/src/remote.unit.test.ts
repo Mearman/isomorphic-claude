@@ -1,15 +1,21 @@
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { toAsync } from "providers-contract/adapt.ts";
 import { runConformance } from "providers-contract/conformance.ts";
 import type { ConformanceTarget } from "providers-contract/conformance.ts";
 import { isProviderError } from "providers-contract/errors.ts";
 import { createMemoryProvider } from "provider-memory/memory-provider.ts";
+import { createNodeProvider } from "provider-node/node-provider.ts";
 import { createRemoteProvider } from "./client.ts";
 import { serve } from "./server.ts";
 import type { RunningServer } from "./server.ts";
 import { startNodeSyncRemote } from "./node-sync.ts";
 import { serveInThread } from "./testing/serve-in-thread.ts";
 import type { ThreadServer } from "./testing/serve-in-thread.ts";
+import { connectStream, serveStream } from "./stream-transport.ts";
 import { connect } from "./websocket-transport.ts";
 import type { SyncRemote } from "./bridge.ts";
 import type { Transport } from "./transport.ts";
@@ -44,9 +50,75 @@ async function serveAndConnect(): Promise<
 
 runConformance("the remote provider over a WebSocket", serveAndConnect);
 
-/** A memory provider served from its own thread, and the sync remote that blocks on it. */
-async function serveInThreadAndBlock(): Promise<{ thread: ThreadServer; remote: SyncRemote }> {
-  const thread = await serveInThread(TOKEN);
+/** A real directory removed afterwards. */
+function temporaryRoot(): string {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "remote-node-")));
+  cleanups.push(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  return root;
+}
+
+/** A node provider over a directory of its own, with programs allowed, whose processes end with it. */
+function nodeProvider(): { provider: ReturnType<typeof createNodeProvider>; root: string } {
+  const root = temporaryRoot();
+  const provider = createNodeProvider({ root, allowExec: true });
+  cleanups.push(() => {
+    provider.endProcesses();
+  });
+
+  return { provider, root };
+}
+
+runConformance("the remote provider over a WebSocket to a node provider", async () => {
+  const { provider, root } = nodeProvider();
+  const server = await serve({
+    provider: provider.async,
+    token: TOKEN,
+    port: 0,
+    onClientClose: provider.endProcesses,
+  });
+  const transport = await connect(`ws://127.0.0.1:${String(server.port)}`, { token: TOKEN });
+  cleanups.push(async () => {
+    transport.close();
+    await server.close();
+  });
+
+  return { provider: createRemoteProvider(transport), root };
+});
+
+/** A transport to `provider` over a pair of connected streams, the way a process's input and output, or an ssh session, would carry it. */
+function duplexTo(provider: Parameters<typeof serveStream>[0], onClientClose?: () => void) {
+  const toServer = new PassThrough();
+  const toClient = new PassThrough();
+  serveStream(provider, toServer, toClient, onClientClose === undefined ? {} : { onClientClose });
+  cleanups.push(() => {
+    toServer.end();
+    toClient.end();
+  });
+
+  return connectStream(toClient, toServer);
+}
+
+runConformance("the remote provider over a duplex stream to a memory provider", () => {
+  const memory = createMemoryProvider();
+  memory.fs.mkdir({ path: "/conformance", recursive: true });
+
+  return { provider: createRemoteProvider(duplexTo(memory.async)), root: "/conformance" };
+});
+
+runConformance("the remote provider over a duplex stream to a node provider", () => {
+  const { provider, root } = nodeProvider();
+
+  return { provider: createRemoteProvider(duplexTo(provider.async, provider.endProcesses)), root };
+});
+
+/** A provider served from its own thread, and the sync remote that blocks on it. */
+async function serveInThreadAndBlock(
+  backend: "memory" | "node" = "memory",
+): Promise<{ thread: ThreadServer; remote: SyncRemote }> {
+  const thread = await serveInThread(TOKEN, backend);
   const remote = await startNodeSyncRemote({
     url: `ws://127.0.0.1:${String(thread.port)}`,
     token: TOKEN,
@@ -69,6 +141,19 @@ runConformance("the remote provider through the blocking bridge", async () => {
       process: toAsync<"process">(remote.provider.process),
     },
     root: "/conformance",
+  };
+});
+
+runConformance("the remote provider through the blocking bridge to a node provider", async () => {
+  const { remote, thread } = await serveInThreadAndBlock("node");
+
+  return {
+    provider: {
+      fs: toAsync<"fs">(remote.provider.fs),
+      exec: toAsync<"exec">(remote.provider.exec),
+      process: toAsync<"process">(remote.provider.process),
+    },
+    root: thread.root,
   };
 });
 

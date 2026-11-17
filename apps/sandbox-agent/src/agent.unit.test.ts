@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { pollUntil } from "providers-contract/polling.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
 import { startSandboxAgent } from "./agent.ts";
@@ -82,5 +83,79 @@ describe("the sandbox agent", () => {
     await expect(
       connect(`ws://127.0.0.1:${String(agent.port)}`, { token: "wrong" }),
     ).rejects.toMatchObject({ data: { code: "EACCES" } });
+  });
+});
+
+describe("the sandbox agent's processes", () => {
+  const env = { PATH: "/usr/local/bin:/usr/bin:/bin" };
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("ends a client's processes when it disconnects", async () => {
+    const root = temporaryRoot();
+    const agent = await startSandboxAgent({ root, token: TOKEN, port: 0, allowExec: true });
+    cleanups.push(async () => {
+      await agent.close();
+    });
+    const transport = await connect(`ws://127.0.0.1:${String(agent.port)}`, { token: TOKEN });
+    const provider = createRemoteProvider(transport);
+    const { id } = await provider.exec.start({
+      command: { kind: "shell", line: "echo $$; exec sleep 30" },
+      cwd: root,
+      env,
+      endStdin: true,
+    });
+    const text = await pollUntil(
+      async () =>
+        new TextDecoder().decode(
+          (await provider.exec.read({ id, cursor: { stdout: 0, stderr: 0 } })).stdout,
+        ),
+      (output) => output.includes("\n"),
+    );
+    const pid = Number(text.trim());
+
+    expect(alive(pid)).toBe(true);
+    transport.close();
+    await pollUntil(
+      () => alive(pid),
+      (running) => !running,
+    );
+
+    expect(alive(pid)).toBe(false);
+  });
+
+  it("refuses to start more than its process limit", async () => {
+    const root = temporaryRoot();
+    const agent = await startSandboxAgent({
+      root,
+      token: TOKEN,
+      port: 0,
+      allowExec: true,
+      maxProcesses: 2,
+    });
+    const transport = await connect(`ws://127.0.0.1:${String(agent.port)}`, { token: TOKEN });
+    cleanups.push(async () => {
+      transport.close();
+      await agent.close();
+    });
+    const provider = createRemoteProvider(transport);
+    const start = async () =>
+      provider.exec.start({
+        command: { kind: "shell", line: "sleep 30" },
+        cwd: root,
+        env,
+        endStdin: true,
+      });
+    await start();
+    await start();
+
+    await expect(start()).rejects.toMatchObject({ data: { code: "EAGAIN" } });
   });
 });

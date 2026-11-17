@@ -9,7 +9,8 @@
   },
   "devDependencies": {
     "@types/ws": "8.18.1",
-    "provider-memory": "workspace:*"
+    "provider-memory": "workspace:*",
+    "provider-node": "workspace:*"
   },
   "exports": {
     "./*": "./src/*"
