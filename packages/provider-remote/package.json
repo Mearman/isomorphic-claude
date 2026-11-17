@@ -1,0 +1,19 @@
+{
+  "name": "provider-remote",
+  "description": "The provider that is a client of another: it carries the contract's operations over a transport (a WebSocket first) to a provider that runs elsewhere, a VM or a sandbox, and gives the synchronous form the Node shims need through a worker and shared memory. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "providers-contract": "workspace:*",
+    "ws": "8.20.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.1",
+    "provider-memory": "workspace:*"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}

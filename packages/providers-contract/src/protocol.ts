@@ -37,7 +37,8 @@ export const responseSchema = z.discriminatedUnion("ok", [
     v: z.literal(PROTOCOL_VERSION),
     id: z.number().int().nonnegative(),
     ok: z.literal(true),
-    result: z.unknown(),
+    /** Absent when the operation has no result: JSON carries no `undefined`. */
+    result: z.unknown().optional(),
   }),
   z.object({
     v: z.literal(PROTOCOL_VERSION),
@@ -99,7 +100,7 @@ export function decodeValue(value: unknown): unknown {
 }
 
 /** A request as the JSON-safe value a transport sends. */
-export function encodeRequest(id: number, cap: CapabilityName, op: string, args: unknown): unknown {
+export function encodeRequest(id: number, cap: CapabilityName, op: string, args: unknown): Request {
   return { v: PROTOCOL_VERSION, id, cap, op, args: encodeValue(args) } satisfies Request;
 }
 

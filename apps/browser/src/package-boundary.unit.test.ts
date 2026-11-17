@@ -37,4 +37,33 @@ describe("the package boundary", () => {
 
     expect(rules).not.toContain("no-restricted-imports");
   });
+
+  it.each([
+    [
+      "the memory provider imports the node provider",
+      "packages/provider-memory/src/memory-provider.ts",
+      'import "provider-node/node-provider.ts";',
+    ],
+    [
+      "the remote provider imports the memory provider",
+      "packages/provider-remote/src/client.ts",
+      'import "provider-memory/memory-provider.ts";',
+    ],
+  ])("fails when %s", async (_name, file, code) => {
+    const rules = await rulesReportedFor(
+      `${code}\nexport const probe = 1;\n`,
+      path.join(ROOT, file),
+    );
+
+    expect(rules).toContain("no-restricted-imports");
+  });
+
+  it("lets a provider's test compose providers", async () => {
+    const rules = await rulesReportedFor(
+      'import "provider-memory/memory-provider.ts";\nexport const probe = 1;\n',
+      path.join(ROOT, "packages/provider-remote/src/remote.unit.test.ts"),
+    );
+
+    expect(rules).not.toContain("no-restricted-imports");
+  });
 });
