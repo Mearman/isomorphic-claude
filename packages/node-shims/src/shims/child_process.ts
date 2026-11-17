@@ -5,8 +5,12 @@ import { Buffer } from "buffer";
 import EventEmitter from "./events.ts";
 import type { Listener } from "./events.ts";
 import { hostLog } from "./host-log.ts";
+import { forgetChild, registerChild } from "./child_process/pids.ts";
 import type { RunOptions } from "./child_process/run.ts";
 import { runProgram } from "./child_process/run.ts";
+import { signalNameOf, startProgram } from "./child_process/start.ts";
+import type { Started } from "./child_process/start.ts";
+import type { SignalName } from "providers-contract/operations.ts";
 import { fdDuplicateWriter } from "./fs.ts";
 import { Readable, Writable } from "./stream.ts";
 
@@ -82,6 +86,8 @@ export class ChildProcess extends EventEmitter {
 
   exitCode: number | null = null;
 
+  signalCode: string | null = null;
+
   connected = false;
 
   spawnfile: string;
@@ -90,8 +96,17 @@ export class ChildProcess extends EventEmitter {
 
   private readonly replayed = new Map<string | symbol, readonly unknown[]>();
 
-  constructor(pid: number, command: string, args: readonly string[], streams: ChildStreams) {
+  private readonly terminate: (signal: SignalName) => boolean;
+
+  constructor(
+    pid: number,
+    command: string,
+    args: readonly string[],
+    streams: ChildStreams,
+    terminate: (signal: SignalName) => boolean,
+  ) {
     super();
+    this.terminate = terminate;
     this.pid = pid;
     this.stdout = streams.stdout;
     this.stderr = streams.stderr;
@@ -100,9 +115,17 @@ export class ChildProcess extends EventEmitter {
     this.spawnargs = [command, ...args];
   }
 
-  /** Always succeeds without effect: programs run to completion at once. */
-  kill(): boolean {
-    return true;
+  /**
+   * Sends a signal (SIGTERM by default) to the program and what it started, and says whether there was a program left to send it to.
+   * @throws TypeError - ERR_UNKNOWN_SIGNAL for a signal the provider does not carry.
+   */
+  kill(signal?: string | number): boolean {
+    const name = signalNameOf(signal);
+    if (this.exitCode !== null || this.signalCode !== null) return false;
+    const sent = this.terminate(name);
+    if (sent) this.killed = true;
+
+    return sent;
   }
 
   ref(): this {
@@ -179,13 +202,6 @@ function descriptorOf(stdio: SpawnOptions["stdio"], index: number): number | und
   return typeof setting === "number" ? setting : undefined;
 }
 
-/** The text of a chunk written to a child's standard input. */
-function chunkText(chunk: unknown): string {
-  if (typeof chunk === "string") return chunk;
-
-  return chunk instanceof Uint8Array ? Buffer.from(chunk).toString() : String(chunk);
-}
-
 /** Whether a value is an argument list rather than an options object. */
 function isArgumentList(value: unknown): value is readonly string[] {
   return Array.isArray(value);
@@ -201,7 +217,29 @@ function normalise(
   return { args: [], options: args ?? {} };
 }
 
-/** Starts a program: it runs to completion in a later task (after the caller has attached listeners and written its input), its output is pushed to `stdout` and `stderr`, and then `exit` and `close` follow. A program that cannot be started ends the standard streams, destroys standard input, and emits `error` then `close`, as Node does, so a reader waiting for the end of stdout never waits for ever. */
+/** The bytes of a chunk written to a child's standard input. */
+function chunkBytes(chunk: unknown): Uint8Array<ArrayBuffer> {
+  if (chunk instanceof Uint8Array) return Uint8Array.from(chunk);
+
+  return encoder.encode(typeof chunk === "string" ? chunk : String(chunk));
+}
+
+/** The chunks as one array of bytes, or undefined when there are none. */
+function joined(chunks: readonly Uint8Array<ArrayBuffer>[]): Uint8Array<ArrayBuffer> | undefined {
+  if (chunks.length === 0) return undefined;
+  const bytes = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  return bytes;
+}
+
+/**
+ * Starts a program in a later task (after the caller has attached listeners and written its first input) and follows it as it runs: its output is pushed to `stdout` and `stderr` as it arrives, input written afterwards reaches it, `kill` signals it, and `exit` and `close` follow when it ends. A program that cannot be started ends the standard streams, destroys standard input, and emits `error` then `close`, as Node does, so a reader waiting for the end of stdout never waits for ever.
+ */
 export function spawn(
   command: string,
   args?: readonly string[],
@@ -216,60 +254,106 @@ export function spawn(
   const { args, options } = normalise(second, third);
   hostLog(`spawn ${command} ${JSON.stringify(args).slice(0, SPAWN_LOG_ARGS)}`);
   const pid = nextPid++;
-  let inputText = "";
+  const input: { chunks: Uint8Array<ArrayBuffer>[]; ended: boolean } = { chunks: [], ended: false };
+  let started: Started | undefined;
+  let pendingSignal: SignalName | undefined;
+  let finished = false;
   const stdin = new Writable({
     write: (chunk, _encoding, done) => {
-      inputText += chunkText(chunk);
+      const bytes = chunkBytes(chunk);
+      if (started === undefined) input.chunks.push(bytes);
+      else started.write(bytes);
+      done();
+    },
+    final: (done) => {
+      if (started === undefined) input.ended = true;
+      else started.end();
       done();
     },
   });
-  const child = new ChildProcess(pid, command, args, {
-    stdout: isPiped(options.stdio, 1) ? new TracedReadable(`cp${String(pid)} stdout`) : null,
-    stderr: isPiped(options.stdio, 2) ? new TracedReadable(`cp${String(pid)} stderr`) : null,
-    stdin: isPiped(options.stdio, 0) ? stdin : null,
-  });
+  const child = new ChildProcess(
+    pid,
+    command,
+    args,
+    {
+      stdout: isPiped(options.stdio, 1) ? new TracedReadable(`cp${String(pid)} stdout`) : null,
+      stderr: isPiped(options.stdio, 2) ? new TracedReadable(`cp${String(pid)} stderr`) : null,
+      stdin: isPiped(options.stdio, 0) ? stdin : null,
+    },
+    (name) => {
+      if (started !== undefined) {
+        started.signal(name);
+
+        return true;
+      }
+      if (finished) return false;
+      pendingSignal = name;
+
+      return true;
+    },
+  );
+  registerChild(pid, (name) => child.kill(name));
   // The parent may close its descriptors as soon as the spawn call returns, while the program runs later: the child keeps its own copy of each, as on a real system.
   const outFd = descriptorOf(options.stdio, 1);
   const errFd = descriptorOf(options.stdio, 2);
   const outFile = outFd === undefined ? undefined : fdDuplicateWriter(outFd);
   const errFile = errFd === undefined ? undefined : fdDuplicateWriter(errFd);
+  const end = (code: number | null, signal: string | null): void => {
+    finished = true;
+    forgetChild(pid);
+    child.stdout?.push(null);
+    child.stderr?.push(null);
+    child.exitCode = code;
+    child.signalCode = signal;
+    // A finished process closes its standard input, which waiters rely on.
+    if (child.stdin && !child.stdin.destroyed) child.stdin.destroy();
+  };
+  const fail = (error: unknown): void => {
+    end(FAILED_SPAWN_EXIT_CODE, null);
+    child.emit("error", error);
+    setTimeout(() => {
+      child.emit("close", FAILED_SPAWN_EXIT_CODE, null);
+    }, 0);
+  };
+  const finish = (code: number | null, signal: string | null): void => {
+    end(code, signal);
+    child.emit("exit", code, signal);
+    setTimeout(() => {
+      child.emit("close", code, signal);
+    }, 0);
+  };
   globalThis.process.nextTick(() => {
     child.emit("spawn");
     setTimeout(() => {
-      let code: number;
-      try {
-        code = runProgram(command, args, options, {
-          out: (text) => {
-            if (outFile) outFile(encoder.encode(text));
-            else child.stdout?.push(Buffer.from(encoder.encode(text)));
-          },
-          err: (text) => {
-            if (errFile) errFile(encoder.encode(text));
-            else child.stderr?.push(Buffer.from(encoder.encode(text)));
-          },
-          stdinText: () => inputText,
-        });
-      } catch (error) {
-        child.stdout?.push(null);
-        child.stderr?.push(null);
-        child.exitCode = FAILED_SPAWN_EXIT_CODE;
-        if (child.stdin && !child.stdin.destroyed) child.stdin.destroy();
-        child.emit("error", error);
-        setTimeout(() => {
-          child.emit("close", FAILED_SPAWN_EXIT_CODE, null);
-        }, 0);
+      if (pendingSignal !== undefined) {
+        finish(null, pendingSignal);
 
         return;
       }
-      child.stdout?.push(null);
-      child.stderr?.push(null);
-      child.exitCode = code;
-      // A finished process closes its standard input, which waiters rely on.
-      if (child.stdin && !child.stdin.destroyed) child.stdin.destroy();
-      child.emit("exit", code, null);
-      setTimeout(() => {
-        child.emit("close", code, null);
-      }, 0);
+      try {
+        started = startProgram(
+          command,
+          args,
+          options,
+          { initial: joined(input.chunks), ended: input.ended },
+          {
+            out: (bytes) => {
+              if (outFile) outFile(bytes);
+              else child.stdout?.push(Buffer.from(bytes));
+            },
+            err: (bytes) => {
+              if (errFile) errFile(bytes);
+              else child.stderr?.push(Buffer.from(bytes));
+            },
+            exited: (exit) => {
+              finish(exit.status, exit.signal);
+            },
+            failed: fail,
+          },
+        );
+      } catch (error) {
+        fail(error);
+      }
     }, 0);
   });
 
@@ -370,73 +454,164 @@ export function execSync(command: string, options: SpawnOptions = {}): Buffer | 
   return execFileSync("/bin/sh", ["-c", command], options);
 }
 
-/** The error an `execFile` callback receives for a program that exits with a non-zero status. */
+/** What an `execFile` callback receives for a program that did not end well: the exit status as `code` (or the failure's own code), the signal that ended it, and what it wrote. */
 class ExecFailed extends Error {
-  code: number;
+  code: number | string | null;
 
-  constructor(command: string, stderr: Buffer | string, code: number) {
-    super(`Command failed: ${command}\n${String(stderr)}`);
-    this.code = code;
+  killed: boolean;
+
+  signal: string | null;
+
+  cmd: string;
+
+  stdout: Buffer | string;
+
+  stderr: Buffer | string;
+
+  constructor(
+    command: string,
+    result: Readonly<{
+      code: number | string | null;
+      signal: string | null;
+      killed: boolean;
+      stdout: Buffer | string;
+      stderr: Buffer | string;
+      message?: string;
+    }>,
+  ) {
+    super(result.message ?? `Command failed: ${command}\n${String(result.stderr)}`);
+    this.code = result.code;
+    this.signal = result.signal;
+    this.killed = result.killed;
+    this.cmd = command;
+    this.stdout = result.stdout;
+    this.stderr = result.stderr;
   }
 }
 
-/** The child `execFile` returns: it only carries `kill` and two empty streams, because the program has already run when the callback is scheduled. */
-class ExecChild extends EventEmitter {
-  stdout = new Readable({ read: () => undefined });
+/** The chunks one output channel of an `execFile` child has delivered, and how many bytes they are. */
+class Capture {
+  readonly chunks: Buffer[] = [];
 
-  stderr = new Readable({ read: () => undefined });
+  bytes = 0;
 
-  kill(): boolean {
-    return true;
+  add(chunk: Buffer): void {
+    this.chunks.push(chunk);
+    this.bytes += chunk.length;
   }
 }
 
-/** Runs a program to completion at once and calls back on the next tick with the error (the spawn error, or a `Command failed` error with the exit status as `code`), the standard output and the standard error, as text unless the options ask for "buffer". */
-export function execFile(command: string, callback?: ExecCallback): ExecChild;
+/** The options of `execFile` and `exec` beyond those of `spawn`. */
+export interface ExecOptions extends SpawnOptions {
+  /** Kills the program with `killSignal` once it has run this long, in milliseconds. Zero or unset: never. */
+  timeout?: number | undefined;
+  /** The signal a timeout or an exceeded `maxBuffer` sends. Default SIGTERM. */
+  killSignal?: string | number | undefined;
+  /** The most bytes of either output channel kept; the program is killed past it. Default one mebibyte. */
+  maxBuffer?: number | undefined;
+}
+
+const BYTES_PER_KIBIBYTE = 1024;
+const DEFAULT_MAX_BUFFER = BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;
+
+/**
+ * Runs a program to the end and calls back with the error (the spawn error, or a `Command failed` error with the exit status as `code`), the standard output and the standard error, as text unless the options ask for "buffer". It returns the child at once and does not wait: the program may run for as long as it likes and the caller's event loop goes on.
+ */
+export function execFile(command: string, callback?: ExecCallback): ChildProcess;
 export function execFile(
   command: string,
   args: readonly string[],
   callback?: ExecCallback,
-): ExecChild;
+): ChildProcess;
 export function execFile(
   command: string,
   args: readonly string[],
-  options: SpawnOptions,
+  options: ExecOptions,
   callback?: ExecCallback,
-): ExecChild;
+): ChildProcess;
 export function execFile(
   command: string,
   second?: readonly string[] | ExecCallback,
-  third?: SpawnOptions | ExecCallback,
+  third?: ExecOptions | ExecCallback,
   fourth?: ExecCallback,
-): ExecChild {
+): ChildProcess {
   const args = isArgumentList(second) ? second : [];
-  const options = typeof third === "object" ? third : {};
+  const options: ExecOptions = typeof third === "object" ? third : {};
   const callback = [second, third, fourth].find(
     (value): value is ExecCallback => typeof value === "function",
   );
-  const result = spawnSync(command, args, { ...options, encoding: options.encoding ?? "utf8" });
-  globalThis.process.nextTick(() => {
-    const failure =
-      result.error instanceof Error
-        ? result.error
-        : result.status !== null && result.status !== 0
-          ? new ExecFailed(command, result.stderr, result.status)
-          : null;
-    callback?.(failure, result.stdout, result.stderr);
+  const child = spawn(command, args, options);
+  const out = new Capture();
+  const err = new Capture();
+  const maxBuffer = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
+  let timedOut = false;
+  let overflowed = false;
+  let called = false;
+  const killSignal = options.killSignal ?? "SIGTERM";
+  const text = (capture: Readonly<Capture>): Buffer | string => {
+    const all = Buffer.concat(capture.chunks);
+
+    return options.encoding === "buffer" ? all : all.toString("utf8");
+  };
+  const collect = (capture: Capture) => (chunk: unknown) => {
+    capture.add(Buffer.from(chunkBytes(chunk)));
+    if (!overflowed && capture.bytes > maxBuffer) {
+      overflowed = true;
+      child.kill(killSignal);
+    }
+  };
+  child.stdout?.on("data", collect(out));
+  child.stderr?.on("data", collect(err));
+  const timer =
+    options.timeout !== undefined && options.timeout > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          child.kill(killSignal);
+        }, options.timeout)
+      : undefined;
+  const done = (code: number | string | null, signal: string | null, failure?: Error): void => {
+    if (called) return;
+    called = true;
+    clearTimeout(timer);
+    const stdout = text(out);
+    const stderr = text(err);
+    const message = overflowed
+      ? "stdout maxBuffer length exceeded"
+      : timedOut
+        ? `Command failed: ${command}\n${String(stderr)}`
+        : undefined;
+    const error =
+      failure ??
+      (code === 0 && signal === null && !overflowed
+        ? null
+        : new ExecFailed(command, {
+            code: overflowed ? "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" : code,
+            signal,
+            killed: child.killed,
+            stdout,
+            stderr,
+            ...(message === undefined ? {} : { message }),
+          }));
+    callback?.(error, stdout, stderr);
+  };
+  child.on("error", (failure: Error) => {
+    done(null, null, failure);
+  });
+  child.on("close", (code: number | null, signal: string | null) => {
+    done(code, signal);
   });
 
-  return new ExecChild();
+  return child;
 }
 
 /** Runs a command line through `/bin/sh -c` with `execFile`. */
-export function exec(command: string, callback?: ExecCallback): ExecChild;
-export function exec(command: string, options: SpawnOptions, callback?: ExecCallback): ExecChild;
+export function exec(command: string, callback?: ExecCallback): ChildProcess;
+export function exec(command: string, options: ExecOptions, callback?: ExecCallback): ChildProcess;
 export function exec(
   command: string,
-  second?: SpawnOptions | ExecCallback,
+  second?: ExecOptions | ExecCallback,
   third?: ExecCallback,
-): ExecChild {
+): ChildProcess {
   return typeof second === "function"
     ? execFile("/bin/sh", ["-c", command], {}, second)
     : execFile("/bin/sh", ["-c", command], second ?? {}, third);

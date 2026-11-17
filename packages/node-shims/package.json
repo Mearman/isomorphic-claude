@@ -20,6 +20,9 @@
     "wrap-ansi": "10.0.2",
     "yaml": "2.9.1"
   },
+  "devDependencies": {
+    "provider-node": "workspace:*"
+  },
   "exports": {
     "./*": "./src/*",
     "./package.json": "./package.json"

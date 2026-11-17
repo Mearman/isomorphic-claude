@@ -4,6 +4,8 @@
 import { Buffer } from "buffer";
 import { toBuffer } from "./bytes.ts";
 import EventEmitter from "./events.ts";
+import { isChild, signalChild } from "./child_process/pids.ts";
+import { signalNameOf } from "./child_process/start.ts";
 import { hostInfo } from "./provider.ts";
 import { Readable, Writable } from "./stream.ts";
 
@@ -381,7 +383,17 @@ export class ShimProcess extends EventEmitter {
 
   getegid = (): number => hostInfo().gid;
 
-  kill = (): boolean => true;
+  /**
+   * Sends a signal to a child the `child_process` shim started (a negative pid names its group). A pid it did not start is not one this process could signal, and the call reports success without effect.
+   * @throws TypeError - ERR_UNKNOWN_SIGNAL for a signal the provider does not carry.
+   */
+  kill = (pid: number, signal?: string | number): boolean => {
+    const name = signal === 0 ? undefined : signalNameOf(signal);
+    if (!isChild(pid)) return true;
+    if (name === undefined) return true;
+
+    return signalChild(pid, name);
+  };
 
   /** Records `code`, emits `exit` and throws a `ProcessExit`: the page ends the run when it sees it. Assigned in the constructor, where the host is known. */
   exit: (code?: number) => never;
