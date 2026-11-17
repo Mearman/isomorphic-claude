@@ -9,6 +9,7 @@ const TAGS = {
   twoTabs: "[two-tabs-one-session]",
   seeWrites: "[tabs-see-each-others-writes]",
   separate: "[concurrent-sessions]",
+  live: "[files-shared-during-a-run]",
   closed: "[tab-closed-other-continues]",
   reload: "[reload-resumes-session]",
 } as const;
@@ -21,10 +22,14 @@ export const ASSERTIONS: readonly string[] = [
   `${TAGS.separate} a second session ran at the same time and shares nothing with the first`,
   `${TAGS.closed} with one tab closed the other still runs a message and stores it`,
   `${TAGS.seeWrites} a tab opened after the others read the committed turn from storage`,
+  `${TAGS.live} a tab shows a file another tab's run wrote while that run is still going`,
   `${TAGS.reload} a reloaded tab shows the transcript and files of the session`,
   `${TAGS.reload} the next message after the reload resumes the conversation`,
   "the pages raised no errors",
 ];
+
+/** The tool results the held mock lets through before it holds: all four of the tools script, the last of which writes b.txt. */
+const HELD_AFTER = 4;
 
 /** How long a tab may take to show what another tab wrote. */
 const SYNC_TIMEOUT_MS = 60_000;
@@ -66,10 +71,19 @@ export async function runStorage(): Promise<Outcome[]> {
   const check = (name: string, ok: boolean, detail: string): void => {
     outcomes.push({ name, ok, detail });
   };
-  const harness = await startHarness({ mock: ["tools", "text", "text", "text"] });
+  // The last mock walks the four tool calls and then holds its next reply, so its run is still going when a tab looks.
+  const harness = await startHarness({
+    mock: ["tools", "text", "text", "text", { script: "tools", holdAfterResults: HELD_AFTER }],
+  });
   try {
-    const [tools, textB, textC, textD] = harness.mocks;
-    if (tools === undefined || textB === undefined || textC === undefined || textD === undefined) {
+    const [tools, textB, textC, textD, held] = harness.mocks;
+    if (
+      tools === undefined ||
+      textB === undefined ||
+      textC === undefined ||
+      textD === undefined ||
+      held === undefined
+    ) {
       throw new Error("the harness started fewer mocks than asked");
     }
     const tabA = await harness.launchBrowser("?session=s1");
@@ -151,6 +165,22 @@ export async function runStorage(): Promise<Outcome[]> {
       JSON.stringify((latest.get(tabD.page) ?? "").slice(-120)),
     );
     await tabD.page.close();
+
+    // A run on a session writes the session's files as it goes: a second tab shows the file while the run still waits for the model.
+    const tabE = await tabA.openTab("?session=s3");
+    const tabF = await tabA.openTab("?session=s3");
+    errors.push(...tabE.errors, ...tabF.errors);
+    await send(tabE.page, held.port, "from tab E");
+    const seenWhileRunning = await poll(tabF.page, "files", ["/work/b.txt"]);
+    const statusDuring = await shown(tabE.page, "status");
+    check(
+      `${TAGS.live} a tab shows a file another tab's run wrote while that run is still going`,
+      seenWhileRunning && statusDuring === "running",
+      `F saw the file ${String(seenWhileRunning)}; E's status "${statusDuring}"`,
+    );
+    await tabE.page.click("#stop");
+    await tabE.page.close();
+    await tabF.page.close();
 
     // A reload shows the session again, and the next message resumes the conversation.
     await pages.b.reload();
