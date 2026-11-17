@@ -1,7 +1,7 @@
 /**
  * Which child a pid names, so `process.kill(pid)` and the negative pid of a process group reach the child the `child_process` shim started under it.
  */
-import type { SignalName } from "providers-contract/operations.ts";
+import type { SignalName } from "providers-contract/process-constants.ts";
 
 /** What the registry holds of a child: the way to signal it. */
 type Signaller = (name: SignalName) => boolean;
