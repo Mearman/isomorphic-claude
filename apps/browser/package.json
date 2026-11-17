@@ -40,6 +40,7 @@
     "build:storybook": "storybook build -o storybook-static",
     "dev": "vite",
     "e2e": "node e2e/run.ts",
+    "e2e:calls": "node e2e/calls.ts",
     "e2e:fallback": "node e2e/fallback.ts",
     "e2e:latest-fixture": "node e2e/latest-fixture.ts",
     "e2e:latest-real": "node e2e/latest-real.ts",

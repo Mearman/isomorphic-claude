@@ -22,6 +22,7 @@ const settings = z
     env: z.record(z.string(), z.string()),
     cwd: z.string(),
     timeoutMs: z.number(),
+    recordCalls: z.boolean(),
   })
   .parse(workerData);
 
@@ -70,6 +71,14 @@ globalThis.__ASSETS = JSON.parse(
   await (await import("node:fs/promises")).readFile(settings.assetsPath, "utf8"),
 );
 globalThis.__OUT = out;
+/** The calls the CLI made on the shimmed modules, as `module.member`, with `!` after a member the shims lack and `~` after one that does nothing yet. */
+const calls = new Set<string>();
+if (settings.recordCalls) {
+  globalThis.__SHIM_RECORDER = (record) => {
+    const mark = record.kind === "missing" ? "!" : record.kind === "inert" ? "~" : "";
+    calls.add(`${record.module}.${record.member}${mark}`);
+  };
+}
 for (const [method, stream] of CONSOLE_STREAMS) {
   console[method] = (...args: readonly unknown[]) => {
     out[stream] += `${lineOf(args)}\n`;
@@ -113,5 +122,5 @@ await new Promise<void>((resolve) => {
 await new Promise<void>((resolve) => {
   setTimeout(resolve, SETTLE_MS);
 });
-parentPort.postMessage({ exit: globalThis.__EXIT ?? null, out, errors });
+parentPort.postMessage({ exit: globalThis.__EXIT ?? null, out, errors, calls: [...calls].sort() });
 remote.close();

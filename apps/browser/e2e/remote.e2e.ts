@@ -58,6 +58,12 @@ const TIMEOUT_ASSERTION =
   "[bash-timeout] a Bash command that outlived its timeout was reported as timed out and ended";
 const STOP_ASSERTION = "[bash-stop] stopping a background task ended its real program";
 
+/** What a caller of the remote flow may ask for beyond its assertions. */
+export interface RemoteOptions {
+  /** Called with the calls the CLI made on the shimmed fs, child_process, os and process modules (`module.member`, with `!` after a member the shims lack and `~` after one that does nothing yet), when the run ends. Recording is on only when this is given. */
+  onCalls?: (calls: readonly string[]) => void;
+}
+
 /** The assertions of the remote flow, in the order they run. `--list` prints these; a run that does not reach one reports it failed. */
 export const ASSERTIONS: readonly string[] = [
   "the sandbox agent refuses a client that shows the wrong token",
@@ -132,6 +138,7 @@ const doneSchema = z.object({
   exit: z.number().nullable(),
   out: z.object({ stdout: z.string(), stderr: z.string() }),
   errors: z.array(z.string()),
+  calls: z.array(z.string()),
 });
 
 /** Runs the CLI bundle in a worker against the agent and resolves with how it ended. */
@@ -251,6 +258,17 @@ function prepare(root: string, work: string): string {
   writeFileSync(path.join(work, ".gitignore"), ".claude/\n");
   git("add", "a.txt", FILES.notebook, ".gitignore");
   git("commit", "-q", "-m", "start");
+  // A hook the CLI runs through a shell after each tool call, so the audit sees the calls that run hooks.
+  writeFileSync(
+    path.join(work, ".claude", "settings.json"),
+    JSON.stringify({
+      hooks: {
+        PostToolUse: [
+          { matcher: "*", hooks: [{ type: "command", command: "echo hooked >> hook.log" }] },
+        ],
+      },
+    }),
+  );
   const config = path.join(root, "mcp.json");
   writeFileSync(
     config,
@@ -279,7 +297,7 @@ function argumentsFor(scenarioArgs: readonly string[], config: string): string[]
 /**
  * Starts a sandbox agent over a real temporary directory and a mock of the Messages API, runs the CLI bundle against the agent through the remote provider and checks the real directory afterwards. The mock walks every tool the CLI offers that touches the machine, and the run classifies all of them. Returns the outcome of each assertion; both servers and the directory are removed before returning, even after an error.
  */
-export async function runRemote(): Promise<Outcome[]> {
+export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<Outcome[]> {
   requireRipgrep();
   const outcomes: Outcome[] = [];
   const check = (name: string, ok: boolean, detail: string): void => {
@@ -336,7 +354,9 @@ export async function runRemote(): Promise<Outcome[]> {
       },
       cwd: work,
       timeoutMs: TIMEOUT_MS,
+      recordCalls: options.onCalls !== undefined,
     });
+    options.onCalls?.(done.calls);
     check(
       "the CLI runs its scripted tool turns through the remote provider and exits 0",
       done.exit === 0,
