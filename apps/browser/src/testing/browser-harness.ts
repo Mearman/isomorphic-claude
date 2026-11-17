@@ -34,6 +34,8 @@ export interface BrowserSession {
   page: Page;
   /** The page's uncaught errors (`pageerror`) and its `console.error` messages, in order; a clean run leaves it empty. */
   errors: string[];
+  /** Opens another page in the same browser context, so it shares this page's storage as a second tab does. `search` is appended to the page's address (`?session=a`). */
+  openTab: (search?: string) => Promise<{ page: Page; errors: string[] }>;
   /** Closes this browser alone; `Harness.close` does so for any left open. */
   close: () => Promise<void>;
 }
@@ -48,8 +50,8 @@ export interface Harness {
   mocks: readonly MockMessages[];
   /** The mocks' ports, in the same order. */
   mockPorts: readonly number[];
-  /** Launches a headless Chromium (found by `resolveChromium`), opens the page and captures its errors. */
-  launchBrowser: () => Promise<BrowserSession>;
+  /** Launches a headless Chromium (found by `resolveChromium`), opens the page and captures its errors. `search` is appended to the page's address. */
+  launchBrowser: (search?: string) => Promise<BrowserSession>;
   /** Stops every browser, the page server and the mocks, so no port the harness took is left bound. */
   close: () => Promise<void>;
 }
@@ -197,26 +199,32 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
       port,
       mocks,
       mockPorts: mocks.map((mock) => mock.port),
-      launchBrowser: async () => {
+      launchBrowser: async (search = "") => {
         const executablePath = resolveChromium({
           env: process.env,
           cacheRoots: defaultCacheRoots(homedir()),
         });
         const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
         browsers.push(browser);
-        const page = await browser.newPage();
-        const errors: string[] = [];
-        page.on("pageerror", (error) => {
-          errors.push(`pageerror: ${error.message}`);
-        });
-        page.on("console", (message) => {
-          if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
-        });
-        await page.goto(pageUrl, { timeout: LOAD_TIMEOUT_MS });
+        const context = await browser.newContext();
+        const openTab = async (tabSearch = "") => {
+          const page = await context.newPage();
+          const errors: string[] = [];
+          page.on("pageerror", (error) => {
+            errors.push(`pageerror: ${error.message}`);
+          });
+          page.on("console", (message) => {
+            if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+          });
+          await page.goto(`${pageUrl}${tabSearch}`, { timeout: LOAD_TIMEOUT_MS });
+
+          return { page, errors };
+        };
+        const first = await openTab(search);
 
         return {
-          page,
-          errors,
+          ...first,
+          openTab,
           close: async () => {
             await browser.close();
           },

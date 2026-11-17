@@ -56,6 +56,7 @@
     "e2e:latest-fixture": "pnpm --filter claude-browser run e2e:latest-fixture",
     "e2e:latest-real": "pnpm --filter claude-browser run e2e:latest-real",
     "e2e:remote": "pnpm --filter claude-browser run e2e:remote",
+    "e2e:storage": "pnpm --filter claude-browser run e2e:storage",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --cache --cache-location .eslintcache --max-warnings 0",

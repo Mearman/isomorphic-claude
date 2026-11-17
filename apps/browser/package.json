@@ -7,6 +7,7 @@
     "claude-runtime": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "node-shims": "workspace:*",
+    "provider-idb": "workspace:*",
     "provider-remote": "workspace:*",
     "providers-contract": "workspace:*",
     "react": "19.3.1",
@@ -25,6 +26,7 @@
     "@vanilla-extract/vite-plugin": "5.2.6",
     "@vitejs/plugin-react": "6.3.0",
     "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.8",
     "jsdom": "31.0.0",
     "playwright-core": "1.65.0",
     "sandbox-agent": "workspace:*",
@@ -42,6 +44,7 @@
     "e2e:latest-fixture": "node e2e/latest-fixture.ts",
     "e2e:latest-real": "node e2e/latest-real.ts",
     "e2e:remote": "node e2e/remote.ts",
+    "e2e:storage": "node e2e/storage.ts",
     "preview": "vite preview",
     "start": "node src/cli/start-ui.ts",
     "storybook": "storybook dev -p 6006 --host 127.0.0.1 --no-open"

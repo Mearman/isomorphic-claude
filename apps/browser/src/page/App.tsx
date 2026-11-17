@@ -1,6 +1,7 @@
-import { useCallback, useReducer, useRef, type ReactElement } from "react";
+import { useCallback, useEffect, useReducer, useRef, type ReactElement } from "react";
 import type { LatestLoader } from "./latest/loader.ts";
 import type { FrameMessage } from "claude-runtime/host/protocol.ts";
+import type { PageSession } from "./persistence.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
@@ -11,20 +12,58 @@ import { RawOutput } from "./shell/RawOutput.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
 import { initialState, needsLatest, reduce } from "./state.ts";
-import { validateOptions, type LatestSettings } from "claude-runtime/host/scenario.ts";
+import {
+  STARTING_FILES,
+  validateOptions,
+  type LatestSettings,
+} from "claude-runtime/host/scenario.ts";
 
 /** The properties of the {@link App}. */
 export interface AppProps {
   /** Loads the newest Claude Code when the person turns Latest on; without it the page has no Latest control and always runs the build-time bundle. */
   readonly loadLatest?: LatestLoader;
+  /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
+  readonly session?: PageSession;
 }
 
 /** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. With Latest on, the first message waits for the newest Claude Code to load, and falls back to the build-time bundle if anything fails. */
-export function App({ loadLatest }: AppProps): ReactElement {
+export function App({ loadLatest, session }: AppProps): ReactElement {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
   // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
   const loadNumber = useRef(0);
   const running = state.run !== null || state.loading !== null;
+  // What the stored session holds as far as this tab knows, so only a change is written.
+  const stored = useRef<string | null>(null);
+  // Whether a run or the loader works now: what is read from storage meanwhile is older than the run's own output and is left out.
+  const busy = useRef(false);
+  useEffect(() => {
+    busy.current = running;
+  }, [running]);
+  const signature = JSON.stringify([state.files, state.turns, state.sessionId]);
+  const reload = useCallback(() => {
+    if (session === undefined) return;
+    void session.load().then((snapshot) => {
+      if (busy.current) return;
+      session.adopt(snapshot);
+      const files = Object.keys(snapshot.files).length === 0 ? STARTING_FILES : snapshot.files;
+      stored.current = JSON.stringify([files, snapshot.turns, snapshot.sessionId]);
+      dispatch({ type: "restore", snapshot });
+    });
+  }, [session]);
+  useEffect(() => {
+    if (session === undefined) return undefined;
+    reload();
+
+    return session.watch(reload);
+  }, [session, reload]);
+  useEffect(() => {
+    if (session === undefined || running || stored.current === null) return;
+    if (stored.current === signature) return;
+    stored.current = signature;
+    void session
+      .save({ files: state.files, turns: state.turns, sessionId: state.sessionId })
+      .then(reload);
+  }, [session, running, signature, state.files, state.turns, state.sessionId, reload]);
   const onMessage = useCallback((message: FrameMessage) => {
     dispatch({ type: "frame", message });
   }, []);

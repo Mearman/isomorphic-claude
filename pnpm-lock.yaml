@@ -292,6 +292,9 @@ importers:
       node-shims:
         specifier: workspace:*
         version: link:../../packages/node-shims
+      provider-idb:
+        specifier: workspace:*
+        version: link:../../packages/provider-idb
       provider-remote:
         specifier: workspace:*
         version: link:../../packages/provider-remote
@@ -341,6 +344,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      fake-indexeddb:
+        specifier: 6.2.8
+        version: 6.2.8
       jsdom:
         specifier: 31.0.0
         version: 31.0.0(@noble/hashes@2.4.0)

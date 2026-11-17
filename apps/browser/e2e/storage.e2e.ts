@@ -1,0 +1,170 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Page } from "playwright-core";
+import { startHarness } from "../src/testing/browser-harness.ts";
+import type { MockMessages } from "claude-runtime/testing/mock-server.ts";
+import { finished, POLL_MS, STARTED_TIMEOUT_MS, textOf, type Outcome } from "./driver.ts";
+
+/** The tags the gate looks for in the assertion names: what each one proves about the IndexedDB provider behind the page. */
+const TAGS = {
+  twoTabs: "[two-tabs-one-session]",
+  seeWrites: "[tabs-see-each-others-writes]",
+  separate: "[concurrent-sessions]",
+  closed: "[tab-closed-other-continues]",
+  reload: "[reload-resumes-session]",
+} as const;
+
+/** The assertions of the storage flow, in the order they run. `--list` prints these; a run that does not reach one reports it failed. */
+export const ASSERTIONS: readonly string[] = [
+  `${TAGS.twoTabs} two tabs of one session ran a message at the same time and both ended exit 0`,
+  `${TAGS.twoTabs} each tab's transcript holds the turn of the other`,
+  `${TAGS.seeWrites} a file one tab's run wrote shows in the other tab's file tree without a reload`,
+  `${TAGS.separate} a second session ran at the same time and shares nothing with the first`,
+  `${TAGS.closed} with one tab closed the other still runs a message and stores it`,
+  `${TAGS.reload} a reloaded tab shows the transcript and files of the session`,
+  `${TAGS.reload} the next message after the reload resumes the conversation`,
+  "the pages raised no errors",
+];
+
+/** How long a tab may take to show what another tab wrote. */
+const SYNC_TIMEOUT_MS = 60_000;
+
+/** Points the page at the mock on `port` and sends `prompt`. */
+async function send(page: Page, port: number, prompt: string): Promise<void> {
+  await page.fill("#gateway", String(port));
+  await page.fill("#prompt", prompt);
+  await page.click("#run");
+  await page.waitForFunction(
+    () => document.querySelector("#status")?.textContent.trim() === "running",
+    null,
+    { timeout: STARTED_TIMEOUT_MS },
+  );
+}
+
+/** Sends `prompt` and waits for the status of the run it starts. */
+async function run(page: Page, port: number, prompt: string): Promise<string> {
+  await send(page, port, prompt);
+
+  return (await finished(page)).status;
+}
+
+/** What each page last showed while a wait polled it, so a failed check can say what was there. */
+const latest = new Map<Page, string>();
+
+/** The Messages requests of a mock that carry tools: the CLI's own turns. */
+function turnsOf(mock: MockMessages): MockMessages["requests"] {
+  return mock.requests.filter(
+    (request) => request.toolCount > 0 && request.url.startsWith("/v1/messages"),
+  );
+}
+
+/**
+ * Drives the built page in one browser with several tabs: two tabs of session `s1`, one of session `s2`. Returns the outcome of each assertion; the harness is stopped before returning, even after an error.
+ */
+export async function runStorage(): Promise<Outcome[]> {
+  const outcomes: Outcome[] = [];
+  const check = (name: string, ok: boolean, detail: string): void => {
+    outcomes.push({ name, ok, detail });
+  };
+  const harness = await startHarness({ mock: ["tools", "text", "text", "text"] });
+  try {
+    const [tools, textB, textC, textD] = harness.mocks;
+    if (tools === undefined || textB === undefined || textC === undefined || textD === undefined) {
+      throw new Error("the harness started fewer mocks than asked");
+    }
+    const tabA = await harness.launchBrowser("?session=s1");
+    const tabB = await tabA.openTab("?session=s1");
+    const tabC = await tabA.openTab("?session=s2");
+    const errors = [...tabA.errors, ...tabB.errors, ...tabC.errors];
+    const pages = { a: tabA.page, b: tabB.page, c: tabC.page };
+    const shown = async (page: Page, id: string): Promise<string> => textOf(page, id);
+    // The pages' texts are polled through one function so a wait names what it saw.
+    const poll = async (
+      page: Page,
+      id: string,
+      parts: readonly string[],
+      timeoutMs = SYNC_TIMEOUT_MS,
+    ): Promise<boolean> => {
+      const text = await shown(page, id);
+      latest.set(page, text);
+      if (parts.every((part) => text.includes(part))) return true;
+      if (timeoutMs <= 0) return false;
+      await sleep(POLL_MS);
+
+      return poll(page, id, parts, timeoutMs - POLL_MS);
+    };
+
+    // Two tabs of one session and a tab of another run a message each at the same time.
+    const [statusA, statusB, statusC] = await Promise.all([
+      run(pages.a, tools.port, "from tab A"),
+      run(pages.b, textB.port, "from tab B"),
+      run(pages.c, textC.port, "from tab C"),
+    ]);
+    check(
+      `${TAGS.twoTabs} two tabs of one session ran a message at the same time and both ended exit 0`,
+      statusA === "exit 0" && statusB === "exit 0",
+      `A "${statusA}", B "${statusB}"`,
+    );
+    const aHasB = await poll(pages.a, "output", ["from tab A", "from tab B"]);
+    const bHasA = await poll(pages.b, "output", ["from tab A", "from tab B"]);
+    check(
+      `${TAGS.twoTabs} each tab's transcript holds the turn of the other`,
+      aHasB && bHasA,
+      `A ${String(aHasB)}, B ${String(bHasA)}; B's transcript: ${JSON.stringify((latest.get(pages.b) ?? "").slice(-120))}`,
+    );
+    const bSeesFile = await poll(pages.b, "files", ["/work/b.txt"]);
+    check(
+      `${TAGS.seeWrites} a file one tab's run wrote shows in the other tab's file tree without a reload`,
+      bSeesFile,
+      JSON.stringify((latest.get(pages.b) ?? "").slice(0, 160)),
+    );
+    const cOutput = await shown(pages.c, "output");
+    const cFiles = await shown(pages.c, "files");
+    const aOutput = await shown(pages.a, "output");
+    check(
+      `${TAGS.separate} a second session ran at the same time and shares nothing with the first`,
+      statusC === "exit 0" &&
+        cOutput.includes("from tab C") &&
+        !cOutput.includes("from tab A") &&
+        !cFiles.includes("/work/b.txt") &&
+        !aOutput.includes("from tab C"),
+      `C "${statusC}", C files ${JSON.stringify(cFiles.slice(0, 80))}`,
+    );
+
+    // The first tab goes away; the second keeps working.
+    await pages.a.close();
+    const afterClose = await run(pages.b, textB.port, "after tab A closed");
+    const bStored = await poll(pages.b, "output", ["after tab A closed"]);
+    check(
+      `${TAGS.closed} with one tab closed the other still runs a message and stores it`,
+      afterClose === "exit 0" && bStored,
+      `status "${afterClose}"`,
+    );
+
+    // A reload shows the session again, and the next message resumes the conversation.
+    await pages.b.reload();
+    const restored = await poll(pages.b, "output", [
+      "from tab A",
+      "from tab B",
+      "after tab A closed",
+    ]);
+    const filesBack = await poll(pages.b, "files", ["/work/b.txt"]);
+    check(
+      `${TAGS.reload} a reloaded tab shows the transcript and files of the session`,
+      restored && filesBack,
+      `transcript ${String(restored)}, files ${String(filesBack)}`,
+    );
+    const before = turnsOf(textD).length;
+    const resumedStatus = await run(pages.b, textD.port, "after the reload");
+    const request = turnsOf(textD).slice(before).at(0);
+    check(
+      `${TAGS.reload} the next message after the reload resumes the conversation`,
+      resumedStatus === "exit 0" && request !== undefined && request.messageCount > 1,
+      `status "${resumedStatus}", first request carried ${String(request?.messageCount)} messages`,
+    );
+    check("the pages raised no errors", errors.length === 0, errors.join(" | ") || "none");
+  } finally {
+    await harness.close();
+  }
+
+  return outcomes;
+}

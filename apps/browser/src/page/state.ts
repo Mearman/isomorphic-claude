@@ -19,6 +19,7 @@ import {
   type Options,
 } from "claude-runtime/host/scenario.ts";
 import { sessionIdOf } from "./output.ts";
+import type { Snapshot } from "./persistence.ts";
 
 /** One message sent and what the CLI wrote in answer. */
 export interface Turn {
@@ -71,7 +72,8 @@ export type Action =
   | { readonly type: "send"; readonly origin: string }
   | { readonly type: "frame"; readonly message: FrameMessage }
   | { readonly type: "stop" }
-  | { readonly type: "reset" };
+  | { readonly type: "reset" }
+  | { readonly type: "restore"; readonly snapshot: Snapshot };
 
 /** The prompt the draft holds before anyone types. */
 export const DEFAULT_DRAFT = "Read /work/a.txt and tell me its second line.";
@@ -223,6 +225,18 @@ function latestFailed(state: State, message: string): State {
   return { ...state, loading: null, status: `latest: ${message.slice(0, ERROR_LIMIT)}` };
 }
 
+/** What a stored session holds, taken in when the page opens it and whenever another tab writes it. Ignored while a run is in flight or the loader works: the run's own output is newer than what is stored. */
+function restore(state: State, snapshot: Snapshot): State {
+  if (state.run !== null || state.loading !== null) return state;
+
+  return {
+    ...state,
+    files: Object.keys(snapshot.files).length === 0 ? STARTING_FILES : snapshot.files,
+    turns: snapshot.turns,
+    sessionId: snapshot.sessionId,
+  };
+}
+
 /** Applies one action. A message from a frame whose run has ended is ignored. */
 export function reduce(state: State, action: Action): State {
   switch (action.type) {
@@ -248,6 +262,8 @@ export function reduce(state: State, action: Action): State {
       return stop(state);
     case "reset":
       return reset(state);
+    case "restore":
+      return restore(state, action.snapshot);
     default:
       return action satisfies never;
   }
