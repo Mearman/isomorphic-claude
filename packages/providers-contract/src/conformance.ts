@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isProviderError } from "./errors.ts";
 import type { ErrorCode } from "./errors.ts";
+import type { CapabilityName } from "./operations.ts";
 import type { AsyncProvider } from "./provider.ts";
 
 /** A provider under test and the empty directory the suite may use freely. */
@@ -30,9 +31,15 @@ async function codeOf(promise: Readonly<Promise<unknown>>): Promise<ErrorCode> {
 }
 
 /**
- * Registers the suite under `describe(name)`. `create` is called before each test and must return a fresh, isolated target.
+ * Registers the suite under `describe(name)`. `create` is called before each test and must return a fresh, isolated target. `options.capabilities` limits the run to the capabilities a provider offers; without it every capability is checked.
  */
-export function runConformance(name: string, create: () => Promise<ConformanceTarget>): void {
+export function runConformance(
+  name: string,
+  create: () => Promise<ConformanceTarget>,
+  options: Readonly<{ capabilities?: readonly CapabilityName[] }> = {},
+): void {
+  const enabled = (capability: CapabilityName): boolean =>
+    options.capabilities === undefined || options.capabilities.includes(capability);
   describe(`${name} conforms to the provider contract`, () => {
     let target: ConformanceTarget;
     const at = (...parts: readonly string[]): string => `${target.root}/${parts.join("/")}`;
@@ -51,7 +58,7 @@ export function runConformance(name: string, create: () => Promise<ConformanceTa
     const read = async (file: string): Promise<string> =>
       decoder.decode(await fs().readFile({ path: file }));
 
-    describe("files", () => {
+    describe.runIf(enabled("fs"))("files", () => {
       it("reads back what it wrote, as bytes", async () => {
         await fs().writeFile({ path: at("a.bin"), data: Uint8Array.of(0, 1, 254, 255), flag: "w" });
 
@@ -120,7 +127,7 @@ export function runConformance(name: string, create: () => Promise<ConformanceTa
       });
     });
 
-    describe("directories", () => {
+    describe.runIf(enabled("fs"))("directories", () => {
       it("creates a directory, lists it with types and removes it", async () => {
         await fs().mkdir({ path: at("d"), recursive: false });
         await write(at("d", "f"), "x");
@@ -170,7 +177,7 @@ export function runConformance(name: string, create: () => Promise<ConformanceTa
       });
     });
 
-    describe("moving and linking", () => {
+    describe.runIf(enabled("fs"))("moving and linking", () => {
       it("renames a file and a directory, and copies a file", async () => {
         await write(at("a"), "x");
         await fs().rename({ from: at("a"), to: at("b") });
@@ -217,7 +224,7 @@ export function runConformance(name: string, create: () => Promise<ConformanceTa
       });
     });
 
-    describe("descriptors", () => {
+    describe.runIf(enabled("fs"))("descriptors", () => {
       it("reads and writes at positions and at the current offset", async () => {
         await write(at("f"), "0123456789");
         const fd = await fs().open({ path: at("f"), flags: "r+" });
@@ -258,7 +265,7 @@ export function runConformance(name: string, create: () => Promise<ConformanceTa
       });
     });
 
-    describe("programs", () => {
+    describe.runIf(enabled("exec"))("programs", () => {
       const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LC_ALL: "C" };
       const shell = async (
         line: string,
@@ -337,7 +344,7 @@ export function runConformance(name: string, create: () => Promise<ConformanceTa
       });
     });
 
-    describe("the host", () => {
+    describe.runIf(enabled("process"))("the host", () => {
       it("describes itself with absolute directories and a positive core count", async () => {
         const info = await target.provider.process.info({});
 

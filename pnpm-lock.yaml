@@ -411,6 +411,12 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  packages/provider-memory:
+    dependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+
   packages/providers-contract:
     dependencies:
       zod:

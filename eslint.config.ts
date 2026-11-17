@@ -51,6 +51,11 @@ export default defineConfig([
     rules: { "no-param-reassign": ["error", { props: false }] },
   },
   {
+    // The tree's functions build and change nodes they are handed: setting a node's fields is what they are for.
+    files: ["packages/provider-memory/src/memory-fs.ts", "packages/provider-memory/src/tree.ts"],
+    rules: { "no-param-reassign": ["error", { props: false }] },
+  },
+  {
     // These shims mimic Node's loosely typed APIs, whose positional optional arguments and arities (readSync takes five, fs.read six) are the contract the bundled CLI calls them by: an options object or fewer parameters would change the surface they stand in for. A module that stands in for a whole Node module also lists its whole surface in one file, since a barrel-style re-export of the parts is not allowed outside an index file.
     files: [
       "packages/node-shims/src/shims/fs.ts",
