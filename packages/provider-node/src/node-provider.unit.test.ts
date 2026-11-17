@@ -63,6 +63,22 @@ describe("the node provider's confinement", () => {
     );
   });
 
+  it("lets a program ask what the root's ancestors are, and nothing more of them", async () => {
+    const root = temporaryDirectory();
+    const { async: provider } = createNodeProvider({ root });
+    const parent = path.dirname(root);
+
+    expect(await code(provider.fs.stat({ path: parent, follow: false }))).toBe("none");
+    expect(await code(provider.fs.realpath({ path: parent }))).toBe("none");
+    expect(await code(provider.fs.readdir({ path: parent }))).toBe("EACCES");
+    expect(
+      await code(provider.fs.stat({ path: path.join(parent, "sibling"), follow: false })),
+    ).toBe("EACCES");
+    expect(
+      await code(provider.fs.readFile({ path: path.join(root, "..", path.basename(parent)) })),
+    ).toBe("EACCES");
+  });
+
   it("refuses to run programs unless they were allowed, and a working directory outside the root", async () => {
     const root = temporaryDirectory();
     const request = {

@@ -57,10 +57,17 @@ export function createNodeFileSystem(confinement: Readonly<Confinement>): SyncFi
   };
   const run = <T>(syscall: string, target: string, work: (checked: string) => T): T =>
     guarded(syscall, target, () => work(within(target, syscall)));
+  /** Like `run`, for the operations that only read what a path is, so that the root's ancestors may be asked about. */
+  const runMetadata = <T>(syscall: string, target: string, work: (checked: string) => T): T =>
+    guarded(syscall, target, () => {
+      confinement.checkMetadata(target, syscall);
+
+      return work(target);
+    });
 
   return {
     stat: ({ path: target, follow }) =>
-      run(follow ? "stat" : "lstat", target, (checked) =>
+      runMetadata(follow ? "stat" : "lstat", target, (checked) =>
         describe(follow ? fs.statSync(checked) : fs.lstatSync(checked)),
       ),
     readFile: ({ path: target }) =>
@@ -111,8 +118,10 @@ export function createNodeFileSystem(confinement: Readonly<Confinement>): SyncFi
         fs.symlinkSync(target, checked);
       });
     },
-    readlink: ({ path: target }) => run("readlink", target, (checked) => fs.readlinkSync(checked)),
-    realpath: ({ path: target }) => run("realpath", target, (checked) => fs.realpathSync(checked)),
+    readlink: ({ path: target }) =>
+      runMetadata("readlink", target, (checked) => fs.readlinkSync(checked)),
+    realpath: ({ path: target }) =>
+      runMetadata("realpath", target, (checked) => fs.realpathSync(checked)),
     chmod: ({ path: target, mode }) => {
       run("chmod", target, (checked) => {
         fs.chmodSync(checked, mode);

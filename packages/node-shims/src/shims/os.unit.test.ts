@@ -1,5 +1,6 @@
 import nodeOs from "node:os";
 import { describe, expect, it, vi } from "vitest";
+import { currentProvider, installProvider } from "./provider.ts";
 import * as shim from "./os.ts";
 
 describe("os", () => {
@@ -11,7 +12,6 @@ describe("os", () => {
       "LE",
     ]);
     expect(shim.hostname()).toBe("browser");
-    expect(shim.tmpdir()).toBe("/tmp");
     expect(shim.devNull).toBe("/dev/null");
     expect(shim.loadavg()).toEqual([0, 0, 0]);
     expect(shim.networkInterfaces()).toEqual({});
@@ -38,5 +38,46 @@ describe("os", () => {
     vi.stubEnv("HOME", "");
     expect(shim.homedir()).toBe("/home/user");
     vi.unstubAllEnvs();
+  });
+
+  it("takes the temporary directory from the environment, else from the host", () => {
+    vi.stubEnv("TMPDIR", "/scratch/");
+    expect(shim.tmpdir()).toBe("/scratch");
+    vi.stubEnv("TMPDIR", "");
+    vi.stubEnv("TMP", "");
+    vi.stubEnv("TEMP", "");
+    expect(shim.tmpdir()).toBe("/tmp");
+    vi.unstubAllEnvs();
+  });
+
+  it("reports the facts of the provider it runs against", () => {
+    const real = currentProvider();
+    installProvider({
+      ...real,
+      sync: {
+        ...real.sync,
+        process: {
+          info: () => ({
+            ...real.sync.process.info({}),
+            platform: "darwin",
+            arch: "arm64",
+            hostname: "sandbox",
+            cpuCount: 7,
+          }),
+        },
+      },
+    });
+    try {
+      expect([shim.platform(), shim.type(), shim.machine(), shim.hostname()]).toEqual([
+        "darwin",
+        "Darwin",
+        "arm64",
+        "sandbox",
+      ]);
+      expect(shim.availableParallelism()).toBe(7);
+      expect(shim.cpus()).toHaveLength(7);
+    } finally {
+      installProvider(real);
+    }
   });
 });

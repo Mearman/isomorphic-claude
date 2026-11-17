@@ -1,7 +1,9 @@
 /**
  * The provider backed by this machine: the file system of the process, confined to a root, and its programs.
  */
+import { mkdirSync } from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { toAsync } from "providers-contract/adapt.ts";
 import type { HostInfo } from "providers-contract/operations.ts";
 import type { AsyncProvider, SyncProvider } from "providers-contract/provider.ts";
@@ -34,8 +36,8 @@ function environment(): Record<string, string> {
   );
 }
 
-/** The facts of this machine as the contract names them. */
-function hostInfo(cwd: string): HostInfo {
+/** The facts of this machine as the contract names them, except that the home and temporary directories are inside the root, the only place the client may write. */
+function hostInfo(home: string, temporary: string, cwd: string): HostInfo {
   const user = os.userInfo();
 
   return {
@@ -43,8 +45,8 @@ function hostInfo(cwd: string): HostInfo {
     arch: os.arch(),
     release: os.release(),
     hostname: os.hostname(),
-    homedir: os.homedir(),
-    tmpdir: os.tmpdir(),
+    homedir: home,
+    tmpdir: temporary,
     username: user.username,
     uid: user.uid,
     gid: user.gid,
@@ -61,6 +63,8 @@ function hostInfo(cwd: string): HostInfo {
 export function createNodeProvider(options: Readonly<NodeProviderOptions>): NodeProvider {
   const confinement = confineTo(options.root);
   const cwd = options.cwd ?? confinement.root;
+  const temporary = path.join(confinement.root, ".tmp");
+  mkdirSync(temporary, { recursive: true });
   const sync: SyncProvider = {
     fs: createNodeFileSystem(confinement),
     exec:
@@ -73,7 +77,7 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
               );
             },
           },
-    process: { info: () => hostInfo(cwd) },
+    process: { info: () => hostInfo(confinement.root, temporary, cwd) },
   };
 
   return {

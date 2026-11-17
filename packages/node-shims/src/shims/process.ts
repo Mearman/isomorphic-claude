@@ -4,6 +4,7 @@
 import { Buffer } from "buffer";
 import { toBuffer } from "./bytes.ts";
 import EventEmitter from "./events.ts";
+import { hostInfo } from "./provider.ts";
 import { Readable, Writable } from "./stream.ts";
 
 /** The standard output and error text collected when the process has no terminal. */
@@ -78,7 +79,6 @@ const DEFAULT_TTY_ROWS = 30;
 const PLAIN_COLUMNS = 120;
 const COLOR_DEPTH = 24;
 const DEFAULT_COLORS = 16;
-const FIXED_ID = 1000;
 const FIXED_RSS = 1e8;
 const LOG_LIMIT = 200;
 const LOG_DECIMALS = 2;
@@ -262,9 +262,13 @@ export class ShimProcess extends EventEmitter {
 
   versions = { node: NODE_VERSION, v8: "13.6.0" };
 
-  arch = "x64";
+  get arch(): string {
+    return hostInfo().arch;
+  }
 
-  platform = "linux";
+  get platform(): string {
+    return hostInfo().platform;
+  }
 
   release = { name: "node" };
 
@@ -369,13 +373,13 @@ export class ShimProcess extends EventEmitter {
 
   emitWarning = (): void => undefined;
 
-  getuid = (): number => FIXED_ID;
+  getuid = (): number => hostInfo().uid;
 
-  geteuid = (): number => FIXED_ID;
+  geteuid = (): number => hostInfo().uid;
 
-  getgid = (): number => FIXED_ID;
+  getgid = (): number => hostInfo().gid;
 
-  getegid = (): number => FIXED_ID;
+  getegid = (): number => hostInfo().gid;
 
   kill = (): boolean => true;
 
