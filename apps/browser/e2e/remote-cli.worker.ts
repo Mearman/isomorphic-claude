@@ -1,6 +1,7 @@
 /**
  * Runs the CLI bundle in a worker thread against a provider that lives in another process: the shims call it synchronously through the blocking bridge, which sends each call to the sandbox agent. This is the browser runner's job without a browser, so it sets the same globals before the bundle loads and ends when the CLI exits.
  */
+import { writeFileSync } from "node:fs";
 import process from "node:process";
 import { parentPort, workerData } from "node:worker_threads";
 import { z } from "zod";
@@ -49,6 +50,39 @@ function exitOf(value: unknown): number | undefined {
 /** The text of anything the CLI printed to the console. */
 function lineOf(args: readonly unknown[]): string {
   return args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" ");
+}
+
+const WATCH_SETTLE_MS = 300;
+const WATCH_WAIT_MS = 15_000;
+const WATCH_STEP_MS = 50;
+
+/**
+ * Makes the shim's `fs.watch` (the one the bundle's `require("fs")` returns) watch a file of the agent's root through the remote provider, edits that file on the agent's machine with a plain `writeFileSync` that does not go through the provider, and reports whether the watcher heard of it.
+ */
+async function probeWatch(): Promise<{ heard: boolean; detail: string }> {
+  const shimFs = globalThis.__NODE_MODULES?.fs;
+  if (shimFs === undefined) return { heard: false, detail: "the shims were not registered" };
+  const file = `${settings.cwd}/watch-probe.txt`;
+  writeFileSync(file, "one");
+  const events: string[] = [];
+  const watcher = shimFs.watch(file, (event, filename) => {
+    events.push(`${event} ${filename}`);
+  });
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, WATCH_SETTLE_MS);
+  });
+  writeFileSync(file, "two");
+  const waitForEvent = async (waited: number): Promise<void> => {
+    if (events.length > 0 || waited >= WATCH_WAIT_MS) return;
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, WATCH_STEP_MS);
+    });
+    await waitForEvent(waited + WATCH_STEP_MS);
+  };
+  await waitForEvent(0);
+  watcher.close();
+
+  return { heard: events.length > 0, detail: events.join("; ") || "no event" };
 }
 
 const remote = await startNodeSyncRemote({ url: settings.url, token: settings.token });
@@ -122,5 +156,12 @@ await new Promise<void>((resolve) => {
 await new Promise<void>((resolve) => {
   setTimeout(resolve, SETTLE_MS);
 });
-parentPort.postMessage({ exit: globalThis.__EXIT ?? null, out, errors, calls: [...calls].sort() });
+const watchProbe = await probeWatch();
+parentPort.postMessage({
+  exit: globalThis.__EXIT ?? null,
+  out,
+  errors,
+  calls: [...calls].sort(),
+  watch: watchProbe,
+});
 remote.close();

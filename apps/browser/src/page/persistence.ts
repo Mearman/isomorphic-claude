@@ -208,7 +208,7 @@ export function createPageSession(provider: IdbProvider): PageSession {
     },
 
     watch: (onChange) =>
-      fs.watch((change) => {
+      fs.onChange((change) => {
         const pathsOutside = change.paths.some((path) => segmentsOf(path)[0] !== ".page");
         if (pathsOutside || change.paths.some((path) => path.startsWith(TURNS_DIRECTORY)))
           onChange();

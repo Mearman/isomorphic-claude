@@ -22,7 +22,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  node?.endProcesses();
+  node?.endConnection();
   if (before !== undefined) installProvider(before);
   rmSync(root, { recursive: true, force: true });
 });

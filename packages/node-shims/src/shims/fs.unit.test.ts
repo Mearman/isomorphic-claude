@@ -447,7 +447,7 @@ describe("fs behaviour of the shim", () => {
   it("exposes the same promise functions as fs.promises", () => {
     expect(fs.promises.readFile).toBeTypeOf("function");
     expect(fsPromises).toBe(fs.promises);
-    expect(fs.watch().close).toBeTypeOf("function");
+    expect(fs.watch).toBeTypeOf("function");
     expect(fs.constants.O_APPEND).toBe(0o2000);
     expect(fs.realpathSync.native).toBe(fs.realpathSync);
   });

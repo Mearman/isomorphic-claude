@@ -1044,27 +1044,199 @@ export function createWriteStream(target: PathLike, options?: WriteOptions | str
   });
 }
 
-/** An emitter that never fires: changes to the tree are not observed. */
-class Watcher extends EventEmitter {
-  /** Nothing to release. */
-  close = (): void => undefined;
+/** How soon a watcher reads again after a read that found changes, and the longest it waits after quiet ones. */
+const WATCH_FIRST_POLL_MS = 1;
+const WATCH_LONGEST_POLL_MS = 50;
+const WATCH_POLL_GROWTH = 2;
+/** The interval of `watchFile` when the caller names none, as Node's. */
+const WATCH_FILE_INTERVAL_MS = 5007;
+
+/** What `fs.watch` may be told. */
+export interface WatchOptions {
+  /** Watch everything below a directory too. Default false. */
+  recursive?: boolean;
+  /** Accepted and ignored: the process lives as long as the page. */
+  persistent?: boolean;
+  encoding?: string;
 }
 
-/** Marks a function as one that does nothing yet, so the audit of a session's calls can tell it from a working one. */
-function inert<F extends () => unknown>(work: F): F {
-  Reflect.set(work, "inert", true);
+/** A listener of `fs.watch`: the event, `rename` or `change`, and the name of the entry, relative to the watched path. */
+export type WatchListener = (event: string, filename: string) => void;
 
-  return work;
+/** What `fs.watch` returns: it asks the provider for the changes of its path on a timer and emits each as `change`; `close` ends it. */
+export class FSWatcher extends EventEmitter {
+  private readonly watched: string;
+
+  private readonly id: string;
+
+  private cursor = 0;
+
+  private delay = WATCH_FIRST_POLL_MS;
+
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  private closed = false;
+
+  constructor(target: string, id: string) {
+    super();
+    this.watched = target;
+    this.id = id;
+    this.timer = setTimeout(() => {
+      this.poll();
+    }, this.delay);
+  }
+
+  private poll(): void {
+    if (this.closed) return;
+    try {
+      const result = provider().changes({ id: this.id, cursor: this.cursor });
+      this.cursor = result.cursor;
+      for (const change of result.changes) {
+        const relative = path.relative(this.watched, change.path);
+        this.emit("change", change.event, relative === "" ? path.basename(this.watched) : relative);
+      }
+      this.delay =
+        result.changes.length > 0
+          ? WATCH_FIRST_POLL_MS
+          : Math.min(this.delay * WATCH_POLL_GROWTH, WATCH_LONGEST_POLL_MS);
+      this.timer = setTimeout(() => {
+        this.poll();
+      }, this.delay);
+    } catch (error) {
+      this.close();
+      this.emit("error", error);
+    }
+  }
+
+  /** Stops watching: no event follows, and the provider forgets the watch. */
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    clearTimeout(this.timer);
+    try {
+      provider().unwatch({ id: this.id });
+    } catch {
+      // The provider has already forgotten the watch (its connection ended): nothing is left to release.
+    }
+    this.emit("close");
+  }
+
+  ref(): this {
+    return this;
+  }
+
+  unref(): this {
+    return this;
+  }
 }
 
-/** Returns a watcher that never fires. */
-export const watch = inert((): Watcher => new Watcher());
+/** Watches a file or directory for changes made by anyone, through the provider's polled watch. */
+export function watch(
+  target: PathLike,
+  second?: WatchOptions | string | WatchListener,
+  third?: WatchListener,
+): FSWatcher {
+  const options = typeof second === "object" ? second : {};
+  const listener = typeof second === "function" ? second : third;
+  let id: string;
+  const absolute = abs(target);
+  try {
+    id = provider().watch({ path: absolute, recursive: options.recursive === true }).id;
+  } catch (error) {
+    return rethrow(error, "watch", target);
+  }
+  const watcher = new FSWatcher(absolute, id);
+  if (listener !== undefined) {
+    watcher.on("change", (event: string, filename: string) => {
+      listener(event, filename);
+    });
+  }
 
-/** Accepts and ignores a request to poll a file. Changes are not observed. */
-export const watchFile = inert((): void => undefined);
+  return watcher;
+}
 
-/** Accepts and ignores a request to stop polling a file. */
-export const unwatchFile = inert((): void => undefined);
+/** What `fs.watchFile` may be told. */
+export interface WatchFileOptions {
+  /** How often the file is looked at, in milliseconds. */
+  interval?: number;
+  persistent?: boolean;
+}
+
+/** The listener of `fs.watchFile`: the stats now and before. */
+export type WatchFileListener = (current: Stats, previous: Stats) => void;
+
+/** The files being polled, by absolute path, each with its listeners and timer. */
+const polled = new Map<
+  string,
+  { listeners: Set<WatchFileListener>; timer: ReturnType<typeof setInterval>; last: Stats }
+>();
+
+/** The stats of a path, or a zeroed set for one that is not there, as `watchFile` reports it. */
+function statOrNothing(target: string): Stats {
+  return (
+    statSync(target, { throwIfNoEntry: false }) ??
+    new Stats({
+      type: "file",
+      mode: 0,
+      size: 0,
+      uid: 0,
+      gid: 0,
+      ino: 0,
+      nlink: 0,
+      atimeMs: 0,
+      mtimeMs: 0,
+      ctimeMs: 0,
+      birthtimeMs: 0,
+    })
+  );
+}
+
+/** Looks at a file every `interval` milliseconds and calls `listener` when its modification time, size or identity changed. */
+export function watchFile(
+  target: PathLike,
+  second?: WatchFileOptions | WatchFileListener,
+  third?: WatchFileListener,
+): void {
+  const options = typeof second === "object" ? second : {};
+  const listener = typeof second === "function" ? second : third;
+  if (listener === undefined) throw new TypeError("watchFile needs a listener");
+  const absolute = abs(target);
+  const known = polled.get(absolute);
+  if (known !== undefined) {
+    known.listeners.add(listener);
+
+    return;
+  }
+  const entry = {
+    listeners: new Set([listener]),
+    last: statOrNothing(absolute),
+    timer: setInterval(() => {
+      const current = statOrNothing(absolute);
+      const before = entry.last;
+      if (
+        current.mtimeMs !== before.mtimeMs ||
+        current.size !== before.size ||
+        current.ino !== before.ino
+      ) {
+        entry.last = current;
+        for (const each of entry.listeners) each(current, before);
+      }
+    }, options.interval ?? WATCH_FILE_INTERVAL_MS),
+  };
+  polled.set(absolute, entry);
+}
+
+/** Stops polling a file for one listener, or for all of them when none is named. */
+export function unwatchFile(target: PathLike, listener?: WatchFileListener): void {
+  const absolute = abs(target);
+  const entry = polled.get(absolute);
+  if (entry === undefined) return;
+  if (listener !== undefined) entry.listeners.delete(listener);
+  if (listener === undefined || entry.listeners.size === 0) {
+    clearInterval(entry.timer);
+    polled.delete(absolute);
+  }
+}
 
 /** The numeric constants of Node's `fs.constants` that the CLI reads. */
 export const constants = fsConstants;

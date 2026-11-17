@@ -9,8 +9,4 @@ export const UNSUPPORTED: Readonly<Record<string, string>> = {};
 export const KNOWN_MISSING: Readonly<Record<string, string>> = {};
 
 /** Members that exist but do nothing yet, by `module.member`, each with what tracks it. A call to one is known and not a new gap. */
-export const KNOWN_INERT: Readonly<Record<string, string>> = {
-  "fs.watch": "ExaDev/browser-claude-code#50",
-  "fs.watchFile": "ExaDev/browser-claude-code#50",
-  "fs.unwatchFile": "ExaDev/browser-claude-code#50",
-};
+export const KNOWN_INERT: Readonly<Record<string, string>> = {};

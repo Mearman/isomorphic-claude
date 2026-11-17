@@ -49,6 +49,8 @@ const TOOL_ASSERTIONS: Readonly<Record<string, string>> = {
     "[tool-mcp__e2e__echo][mcp-stdio] a stdio MCP server the CLI started on the agent's machine answered a tool call",
 };
 
+const WATCH_ASSERTION =
+  "[fs-watch-remote] the CLI's fs.watch heard an edit made on the agent's machine, outside the provider";
 const LEFT_ASSERTION = "[agent-clean] no program the run started is left on the agent's machine";
 const CLASSIFIED_ASSERTION =
   "[tools-classified] every tool the CLI offered the model is classified";
@@ -74,6 +76,7 @@ export const ASSERTIONS: readonly string[] = [
   BACKGROUND_ASSERTION,
   TIMEOUT_ASSERTION,
   STOP_ASSERTION,
+  WATCH_ASSERTION,
   LEFT_ASSERTION,
   "the CLI's own state was written into the agent's root through the provider",
   "nothing was written outside the agent's root",
@@ -139,6 +142,7 @@ const doneSchema = z.object({
   out: z.object({ stdout: z.string(), stderr: z.string() }),
   errors: z.array(z.string()),
   calls: z.array(z.string()),
+  watch: z.object({ heard: z.boolean(), detail: z.string() }),
 });
 
 /** Runs the CLI bundle in a worker against the agent and resolves with how it ended. */
@@ -455,6 +459,7 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
       ok("stop") && result("check-stop").text.trim() === "0",
       `${showing("stop")}; left ${showing("check-stop")}`,
     );
+    check(WATCH_ASSERTION, done.watch.heard, done.watch.detail);
     await pause();
     const left = await leftOf(MARKER_PATTERN);
     check(
