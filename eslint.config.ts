@@ -42,7 +42,7 @@ export default defineConfig([
   },
   {
     // The shims mirror Node's positional APIs (write(chunk, encoding, callback), once(name, listener), the callback-last convention): moving the trailing optional parameters into an options object would make them differ from the modules they stand in for.
-    files: ["packages/node-shims/src/shims/**/*.ts"],
+    files: ["packages/node-shims/src/shims/**/*.ts", "packages/provider-memory/src/exec/**/*.ts"],
     rules: { "exadev/prefer-options-object-param": "off" },
   },
   {
@@ -64,6 +64,7 @@ export default defineConfig([
       "packages/node-shims/src/shims/fs.unit.test.ts",
       "packages/node-shims/src/shims/child_process.ts",
       "packages/node-shims/src/shims/child_process/**/*.ts",
+      "packages/provider-memory/src/exec/**/*.ts",
       "packages/node-shims/src/shims/crypto.ts",
       "packages/node-shims/src/shims/netstubs.ts",
     ],
@@ -72,9 +73,9 @@ export default defineConfig([
   {
     // The shell interpreter is built from radixes, ASCII codes, exit statuses (126, 127, 255) and token lengths that are the language's own constants: naming each would hide what the parser or formatter is doing.
     files: [
-      "packages/node-shims/src/shims/child_process/shell/**/*.ts",
-      "packages/node-shims/src/shims/child_process/coreutils.ts",
-      "packages/node-shims/src/shims/child_process/awk.ts",
+      "packages/provider-memory/src/exec/shell/**/*.ts",
+      "packages/provider-memory/src/exec/coreutils.ts",
+      "packages/provider-memory/src/exec/awk.ts",
     ],
     rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },

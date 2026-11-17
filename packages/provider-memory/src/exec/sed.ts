@@ -1,7 +1,7 @@
 /**
  * `sed` for the shim shell: the address forms (line, `$`, range, `/re/`), the commands `s`, `d`, `p`, `q` and `=`, and the options `-n`, `-e`, `-E`, `-r` and `-i`, which cover what scripts written by the CLI's model use.
  */
-import * as fs from "../fs.ts";
+import * as fs from "./fs-port.ts";
 import type { Program, ProgramContext } from "./types.ts";
 
 const FAILURE = 1;
@@ -251,7 +251,7 @@ export const sed: Program = (context) => {
     for (const file of options.files) {
       let text: string;
       try {
-        text = fs.readFileSync(context.abs(file), "utf8");
+        text = fs.readFileSync(context.abs(file));
       } catch {
         context.err(`sed: can't read ${file}: No such file or directory\n`);
 

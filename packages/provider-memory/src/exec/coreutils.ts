@@ -1,7 +1,7 @@
 /**
  * The programs of the `child_process` shim other than the shell: ripgrep (also as `grep`), the coreutils the CLI calls, and stubs for git, ps and tmux that report "not available" the way the real ones would on a machine without them.
  */
-import * as fs from "../fs.ts";
+import * as fs from "./fs-port.ts";
 import { formatPrintf } from "./shell/printf.ts";
 import { decodeAnsiC } from "./shell/expansion.ts";
 import { rg } from "./ripgrep.ts";
@@ -22,7 +22,7 @@ const operands = (args: readonly string[]): string[] =>
 
 /** The text of a file or, with no file, of standard input. */
 function textOf(context: ProgramContext, file: string | undefined): string {
-  return file === undefined ? context.stdinText() : fs.readFileSync(context.abs(file), "utf8");
+  return file === undefined ? context.stdinText() : fs.readFileSync(context.abs(file));
 }
 
 const echo: Program = (context) => {
@@ -64,7 +64,7 @@ const cat: Program = (context) => {
   }
   for (const file of context.args) {
     try {
-      context.out(fs.readFileSync(context.abs(file), "utf8"));
+      context.out(fs.readFileSync(context.abs(file)));
     } catch {
       context.err(`cat: ${file}: No such file or directory\n`);
 
@@ -622,7 +622,7 @@ const file: Program = (context) => {
       const info = fs.statSync(context.abs(target));
       if (info.isDirectory()) description = mime ? "inode/directory" : "directory";
       else {
-        const text = fs.readFileSync(context.abs(target), "utf8");
+        const text = fs.readFileSync(context.abs(target));
         const binary = text.includes("\u0000");
         const script = /^#!\s*(\S+)/.exec(text);
         if (info.size === 0) description = mime ? "inode/x-empty" : "empty";
