@@ -221,6 +221,55 @@ export function runConformance(
         );
       });
 
+      it("link creates a second name for a file", async () => {
+        await write(at("one"), "shared");
+        await fs().link({ existing: at("one"), path: at("two") });
+
+        expect((await fs().stat({ path: at("one"), follow: true })).nlink).toBe(2);
+        expect((await fs().stat({ path: at("two"), follow: true })).ino).toBe(
+          (await fs().stat({ path: at("one"), follow: true })).ino,
+        );
+        await write(at("two"), "changed through two");
+        expect(await read(at("one"))).toBe("changed through two");
+        await fs().unlink({ path: at("one") });
+        expect(await read(at("two"))).toBe("changed through two");
+        expect((await fs().stat({ path: at("two"), follow: true })).nlink).toBe(1);
+        expect(await codeOf(fs().link({ existing: at("two"), path: at("two") }))).toBe("EEXIST");
+        expect(await codeOf(fs().link({ existing: at("missing"), path: at("three") }))).toBe(
+          "ENOENT",
+        );
+        await fs().mkdir({ path: at("d"), recursive: false });
+        expect(["EPERM", "EISDIR"]).toContain(
+          await codeOf(fs().link({ existing: at("d"), path: at("d2") })),
+        );
+      });
+
+      it("lutimes changes the times of a symlink itself", async () => {
+        await write(at("target"), "x");
+        await fs().symlink({ target: at("target"), path: at("link") });
+        const before = await fs().stat({ path: at("target"), follow: true });
+        await fs().lutimes({ path: at("link"), atimeMs: 3_000_000, mtimeMs: 4_000_000 });
+
+        expect((await fs().stat({ path: at("link"), follow: false })).mtimeMs).toBe(4_000_000);
+        expect((await fs().stat({ path: at("target"), follow: true })).mtimeMs).toBe(
+          before.mtimeMs,
+        );
+        expect(await codeOf(fs().lutimes({ path: at("missing"), atimeMs: 1, mtimeMs: 1 }))).toBe(
+          "ENOENT",
+        );
+      });
+
+      it("statfs reports the size of the file system", async () => {
+        const stats = await fs().statfs({ path: target.root });
+
+        expect(stats.blockSize).toBeGreaterThan(0);
+        expect(stats.blocks).toBeGreaterThan(0);
+        expect(stats.blocksFree).toBeLessThanOrEqual(stats.blocks);
+        expect(stats.blocksAvailable).toBeLessThanOrEqual(stats.blocksFree);
+        expect(stats.filesFree).toBeLessThanOrEqual(stats.files);
+        expect(await codeOf(fs().statfs({ path: at("missing") }))).toBe("ENOENT");
+      });
+
       it("reports a symlink loop as ELOOP", async () => {
         await fs().symlink({ target: at("two"), path: at("one") });
         await fs().symlink({ target: at("one"), path: at("two") });

@@ -17,6 +17,10 @@ const FIRST_DESCRIPTOR = 3;
 const TEMP_SUFFIX_LENGTH = 6;
 const RADIX = 36;
 const OWNER_ID = 1000;
+/** The block size, and the blocks and file slots the file system reports having: a plausible disk, not a limit. */
+const BLOCK_SIZE = 4096;
+const TOTAL_BLOCKS = 2_000_000;
+const TOTAL_FILES = 1_000_000;
 const DIRECTORY_SIZE = 4096;
 
 /** A node and its path with every symlink resolved. */
@@ -89,7 +93,7 @@ const describe = (node: Readonly<NodeRecord>): StatData => ({
   uid: OWNER_ID,
   gid: OWNER_ID,
   ino: node.id,
-  nlink: node.type === "directory" ? 2 : 1,
+  nlink: node.type === "directory" ? 2 : node.nlink,
   atimeMs: node.atimeMs,
   mtimeMs: node.mtimeMs,
   ctimeMs: node.ctimeMs,
@@ -132,6 +136,7 @@ function fresh(id: number, type: NodeRecord["type"], mode: number): NodeRecord {
     birthtimeMs: now,
     size: 0,
     target: "",
+    nlink: 1,
   };
 }
 
@@ -286,6 +291,11 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
           if (child !== undefined) await destroy(txn, child);
         }),
       );
+    }
+    if (node.type === "file" && node.nlink > 1) {
+      txn.putNode({ ...node, nlink: node.nlink - 1 });
+
+      return;
     }
     if ((references.get(node.id) ?? 0) > 0) orphans.add(node.id);
     else txn.deleteNode(node.id);
@@ -526,6 +536,45 @@ export function createIdbFileSystem(settings: Readonly<IdbFileSystemOptions>): I
         node.atimeMs = atimeMs;
         node.mtimeMs = mtimeMs;
         txn.putNode(node);
+      }),
+
+    link: async ({ existing, path }) =>
+      mutate({ operation: "link", paths: [existing, path] }, async (txn) => {
+        const { node } = await locate(txn, existing, "link", { follow: false });
+        if (node.type === "directory") {
+          throw providerError("EPERM", "link", { path: existing, dest: path });
+        }
+        const { dir, name } = await locateParent(txn, path, "link");
+        if ((await txn.child(dir.id, name)) !== undefined) {
+          throw providerError("EEXIST", "link", { path: existing, dest: path });
+        }
+        txn.link(dir.id, name, node.id);
+        txn.putNode({ ...node, nlink: node.nlink + 1 });
+        touch(txn, dir);
+      }),
+
+    lutimes: async ({ path, atimeMs, mtimeMs }) =>
+      mutate({ operation: "lutimes", paths: [path] }, async (txn) => {
+        const { node } = await locate(txn, path, "lutime", { follow: false });
+        txn.putNode({ ...node, atimeMs, mtimeMs });
+      }),
+
+    statfs: async ({ path }) =>
+      read(async (txn) => {
+        await locate(txn, path, "statfs");
+        const nodes = await txn.allNodes();
+        const used = Math.ceil(
+          nodes.reduce((sum, node) => sum + (node.type === "file" ? node.size : 0), 0) / BLOCK_SIZE,
+        );
+
+        return {
+          blockSize: BLOCK_SIZE,
+          blocks: TOTAL_BLOCKS,
+          blocksFree: Math.max(0, TOTAL_BLOCKS - used),
+          blocksAvailable: Math.max(0, TOTAL_BLOCKS - used),
+          files: TOTAL_FILES,
+          filesFree: Math.max(0, TOTAL_FILES - nodes.length),
+        };
       }),
 
     truncate: async ({ path, length }) =>

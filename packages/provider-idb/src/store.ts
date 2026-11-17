@@ -20,6 +20,8 @@ export interface NodeRecord {
   size: number;
   /** A symlink's target text; empty for the other kinds. */
   target: string;
+  /** The names a file has: more than one once it is linked; one for every other kind. */
+  nlink: number;
 }
 
 /** The id of the root directory, created with the database. */
@@ -96,6 +98,7 @@ export async function openStore(
       birthtimeMs: now,
       size: 0,
       target: "",
+      nlink: 1,
     } satisfies NodeRecord);
     meta.put(ROOT_ID + 1, NEXT_ID_KEY);
   });
@@ -120,6 +123,13 @@ export class Txn {
     const record = await resultOf(this.transaction.objectStore(NODES).get(id));
 
     return isNodeRecord(record) ? record : undefined;
+  }
+
+  /** Every node of the file system. */
+  async allNodes(): Promise<NodeRecord[]> {
+    const records = await resultOf(this.transaction.objectStore(NODES).getAll());
+
+    return Array.isArray(records) ? records.filter(isNodeRecord) : [];
   }
 
   putNode(record: Readonly<NodeRecord>): void {

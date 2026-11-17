@@ -34,6 +34,8 @@ interface NodeBase extends Times {
 export interface FileNode extends NodeBase {
   type: "file";
   data: Uint8Array;
+  /** The names the file has: more than one once it is linked. */
+  nlink: number;
 }
 
 /** A directory and its entries by name. */
@@ -96,7 +98,7 @@ export class Tree {
   }
 
   file(mode: number, data: Uint8Array): FileNode {
-    return { type: "file", mode, ino: this.inode(), ...this.stamp(), data };
+    return { type: "file", mode, ino: this.inode(), ...this.stamp(), data, nlink: 1 };
   }
 
   link(target: string): LinkNode {

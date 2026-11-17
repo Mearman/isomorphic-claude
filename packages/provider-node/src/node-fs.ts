@@ -132,6 +132,29 @@ export function createNodeFileSystem(confinement: Readonly<Confinement>): SyncFi
         fs.utimesSync(checked, atimeMs / MS_PER_SECOND, mtimeMs / MS_PER_SECOND);
       });
     },
+    link: ({ existing, path: target }) => {
+      guarded("link", existing, () => {
+        fs.linkSync(within(existing, "link"), within(target, "link"));
+      });
+    },
+    lutimes: ({ path: target, atimeMs, mtimeMs }) => {
+      run("lutime", target, (checked) => {
+        fs.lutimesSync(checked, atimeMs / MS_PER_SECOND, mtimeMs / MS_PER_SECOND);
+      });
+    },
+    statfs: ({ path: target }) =>
+      run("statfs", target, (checked) => {
+        const stats = fs.statfsSync(checked);
+
+        return {
+          blockSize: stats.bsize,
+          blocks: stats.blocks,
+          blocksFree: stats.bfree,
+          blocksAvailable: stats.bavail,
+          files: stats.files,
+          filesFree: stats.ffree,
+        };
+      }),
     truncate: ({ path: target, length }) => {
       run("open", target, (checked) => {
         fs.truncateSync(checked, length);

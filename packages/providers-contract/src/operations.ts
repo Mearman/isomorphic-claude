@@ -30,6 +30,19 @@ export const statSchema = z.object({
 /** The metadata of a node. */
 export type StatData = z.infer<typeof statSchema>;
 
+/** The size of a file system: its block size, its blocks in all, the free ones and the ones a user may use, and its file slots in all and free. */
+export const statfsSchema = z.object({
+  blockSize: z.number().int().positive(),
+  blocks: z.number().nonnegative(),
+  blocksFree: z.number().nonnegative(),
+  blocksAvailable: z.number().nonnegative(),
+  files: z.number().nonnegative(),
+  filesFree: z.number().nonnegative(),
+});
+
+/** The size of a file system. */
+export type StatfsData = z.infer<typeof statfsSchema>;
+
 /** One operation: the schema its request must satisfy and the one its response does. */
 function operation<Request extends z.ZodType, Response extends z.ZodType>(
   request: Request,
@@ -78,6 +91,15 @@ export const fileSystemOperations = {
     z.object({ path: absolutePath, atimeMs: z.number(), mtimeMs: z.number() }),
     none,
   ),
+  /** A second name for the file `existing`, in the same file system. It shares the file's data and its inode, and the file's `nlink` counts both. A directory cannot be linked (`EPERM`), `path` must not exist (`EEXIST`), and a file is removed when its last name is. */
+  link: operation(z.object({ existing: absolutePath, path: absolutePath }), none),
+  /** Like `utimes`, for the symlink at `path` itself and not what it points to. For a path that is not a symlink it is `utimes`. */
+  lutimes: operation(
+    z.object({ path: absolutePath, atimeMs: z.number(), mtimeMs: z.number() }),
+    none,
+  ),
+  /** The size of the file system holding `path`, in blocks of `blockSize` bytes. */
+  statfs: operation(z.object({ path: absolutePath }), statfsSchema),
   truncate: operation(
     z.object({ path: absolutePath, length: z.number().int().nonnegative() }),
     none,

@@ -12,6 +12,26 @@ const FIRST_DESCRIPTOR = 3;
 const TEMP_SUFFIX_LENGTH = 6;
 const RADIX = 36;
 const OWNER_ID = 1000;
+/** The block size, and the blocks and file slots the in-memory file system reports having: a plausible disk, not a limit. */
+const BLOCK_SIZE = 4096;
+const TOTAL_BLOCKS = 2_000_000;
+const TOTAL_FILES = 1_000_000;
+
+/** The bytes the files below a directory hold. */
+function totalBytes(node: TreeNode): number {
+  if (node.type === "file") return node.data.length;
+  if (node.type !== "directory") return 0;
+
+  return [...node.children.values()].reduce((sum, child) => sum + totalBytes(child), 0);
+}
+
+/** The nodes in a tree, the directory itself included. */
+function countNodes(node: TreeNode): number {
+  if (node.type !== "directory") return 1;
+
+  return 1 + [...node.children.values()].reduce((sum, child) => sum + countNodes(child), 0);
+}
+
 /** The size POSIX reports for a directory: one block. */
 const DIRECTORY_SIZE = 4096;
 
@@ -52,7 +72,7 @@ function describe(node: TreeNode): StatData {
     uid: OWNER_ID,
     gid: OWNER_ID,
     ino: node.ino,
-    nlink: node.type === "directory" ? 2 : 1,
+    nlink: node.type === "directory" ? 2 : node.type === "file" ? node.nlink : 1,
     atimeMs: node.atimeMs,
     mtimeMs: node.mtimeMs,
     ctimeMs: node.ctimeMs,
@@ -140,12 +160,18 @@ export function createMemoryFileSystem(): MemoryFileSystem {
     touch(existing);
   };
 
+  /** Counts a name of a file as gone. */
+  const forget = (node: TreeNode): void => {
+    if (node.type === "file") node.nlink -= 1;
+  };
+
   /** Removes `path` from its directory, whatever it is. */
   const detach = (path: string, syscall: string): TreeNode => {
     const { dir, name } = tree.locateParent(path, syscall);
     const child = dir.children.get(name);
     if (child === undefined) throw providerError("ENOENT", syscall, { path });
     dir.children.delete(name);
+    forget(child);
     touch(dir);
 
     return child;
@@ -226,6 +252,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       if (child === undefined) throw providerError("ENOENT", "unlink", { path });
       if (child.type === "directory") throw providerError("EISDIR", "unlink", { path });
       dir.children.delete(name);
+      forget(child);
       touch(dir);
     },
 
@@ -258,6 +285,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
         throw providerError("ENOTEMPTY", "rename", { path: from, dest: to });
       }
       source.dir.children.delete(source.name);
+      if (replaced !== undefined && replaced !== node) forget(replaced);
       destination.dir.children.set(destination.name, node);
       touch(source.dir);
       touch(destination.dir);
@@ -294,6 +322,38 @@ export function createMemoryFileSystem(): MemoryFileSystem {
       const { node } = tree.locate(path, "utime");
       node.atimeMs = atimeMs;
       node.mtimeMs = mtimeMs;
+    },
+
+    link: ({ existing, path }) => {
+      const { node } = tree.locate(existing, "link", { follow: false });
+      if (node.type === "directory")
+        throw providerError("EPERM", "link", { path: existing, dest: path });
+      const { dir, name } = tree.locateParent(path, "link");
+      if (dir.children.has(name))
+        throw providerError("EEXIST", "link", { path: existing, dest: path });
+      dir.children.set(name, node);
+      if (node.type === "file") node.nlink += 1;
+      touch(dir);
+    },
+
+    lutimes: ({ path, atimeMs, mtimeMs }) => {
+      const { node } = tree.locate(path, "lutime", { follow: false });
+      node.atimeMs = atimeMs;
+      node.mtimeMs = mtimeMs;
+    },
+
+    statfs: ({ path }) => {
+      tree.locate(path, "statfs");
+      const used = Math.ceil(totalBytes(tree.root) / BLOCK_SIZE);
+
+      return {
+        blockSize: BLOCK_SIZE,
+        blocks: TOTAL_BLOCKS,
+        blocksFree: Math.max(0, TOTAL_BLOCKS - used),
+        blocksAvailable: Math.max(0, TOTAL_BLOCKS - used),
+        files: TOTAL_FILES,
+        filesFree: Math.max(0, TOTAL_FILES - countNodes(tree.root)),
+      };
     },
 
     truncate: ({ path, length }) => {
