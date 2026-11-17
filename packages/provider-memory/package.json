@@ -3,6 +3,7 @@
   "description": "The in-memory provider: a POSIX file system tree in memory and, with it, the shell and programs that run against that tree. It implements the providers contract and runs where no real machine is available, a browser tab above all. Private: the Anthropic terms constraint in the repository README applies.",
   "version": "0.0.0",
   "dependencies": {
+    "path-browserify": "1.0.1",
     "providers-contract": "workspace:*"
   },
   "exports": {

@@ -5,8 +5,8 @@ import { Buffer } from "buffer";
 import EventEmitter from "./events.ts";
 import type { Listener } from "./events.ts";
 import { hostLog } from "./host-log.ts";
-import type { RunOptions } from "./child_process/shell.ts";
-import { runProgram } from "./child_process/shell.ts";
+import type { RunOptions } from "./child_process/run.ts";
+import { runProgram } from "./child_process/run.ts";
 import { fdDuplicateWriter } from "./fs.ts";
 import { Readable, Writable } from "./stream.ts";
 

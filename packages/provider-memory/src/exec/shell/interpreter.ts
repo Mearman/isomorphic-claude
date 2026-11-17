@@ -2,7 +2,7 @@
  * The interpreter of the shim's shell: it runs the parsed commands of `grammar.ts` over the in-memory file system. Scripts, functions, loops, conditionals, pipelines, redirections, arrays and the builtins that scripts use are supported; external programs are the JavaScript implementations in `coreutils.ts`.
  */
 import path from "path-browserify";
-import * as fs from "../../fs.ts";
+import * as fs from "../fs-port.ts";
 import { programs } from "../coreutils.ts";
 import type { Environment, ProgramContext } from "../types.ts";
 import { evaluateArithmetic } from "./arith.ts";
@@ -832,7 +832,7 @@ export class Shell {
             ? ""
             : target === "/dev/stdin"
               ? current.stdin.takeRest()
-              : fs.readFileSync(this.abs(target), "utf8");
+              : fs.readFileSync(this.abs(target));
 
         return { stdin: new Stdin(text, true) };
       }
@@ -1035,7 +1035,7 @@ export class Shell {
 
   /** Runs a file as a shell script in a new shell with the given arguments. */
   private runScriptFile(file: string, shown: string, args: readonly string[], io: Io): number {
-    const text = fs.readFileSync(file, "utf8");
+    const text = fs.readFileSync(file);
     const shebang = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(text);
     if (shebang !== null) {
       const interpreter =
@@ -1106,7 +1106,7 @@ export class Shell {
         return NOT_FOUND_STATUS;
       }
       child = this.freshShell(rest[0], rest.slice(1), io);
-      text = fs.readFileSync(file, "utf8");
+      text = fs.readFileSync(file);
     } else {
       child = this.freshShell("bash", [], io);
       text = io.stdin.takeRest();
@@ -1341,7 +1341,7 @@ export class Shell {
     const previous = frame?.args;
     if (frame !== undefined && args.length > 1) frame.args = args.slice(1);
     try {
-      return this.runSourceIn(fs.readFileSync(resolved, "utf8"), io);
+      return this.runSourceIn(fs.readFileSync(resolved), io);
     } catch (error) {
       if (error instanceof ReturnSignal) return error.code;
       throw error;

@@ -419,6 +419,9 @@ importers:
 
   packages/provider-memory:
     dependencies:
+      path-browserify:
+        specifier: 1.0.1
+        version: 1.0.1
       providers-contract:
         specifier: workspace:*
         version: link:../providers-contract

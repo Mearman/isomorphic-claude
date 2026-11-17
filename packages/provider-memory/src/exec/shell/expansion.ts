@@ -2,7 +2,7 @@
  * Word expansion for the shim's shell: brace, tilde, parameter, command and arithmetic expansion, field splitting, pathname expansion and quote removal, in the order bash applies them.
  */
 import path from "path-browserify";
-import * as fs from "../../fs.ts";
+import * as fs from "../fs-port.ts";
 import { hasGlob, matchesPattern, patternSource } from "./pattern.ts";
 import { skipBackticked, skipBraced, skipParenthesised } from "./parser.ts";
 

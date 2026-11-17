@@ -1,7 +1,7 @@
 /**
  * `awk` for the shim shell: patterns (BEGIN, END, expressions, ranges), the statements `print`, `printf`, `if`, `while`, `do`, `for`, `for in`, `delete`, `next`, `exit`, `break`, `continue` and `return`, user functions, associative arrays, regular expression matching and the common built-in functions. It follows gawk where POSIX leaves a choice. `getline`, pipes and `system` are not provided and report an error.
  */
-import * as fs from "../fs.ts";
+import * as fs from "./fs-port.ts";
 import { formatPrintf } from "./shell/printf.ts";
 import type { Program, ProgramContext } from "./types.ts";
 
@@ -403,7 +403,7 @@ class Runtime {
       const resolved = this.context.abs(target.path);
       fs.writeFileSync(
         resolved,
-        this.truncated.has(resolved) ? fs.readFileSync(resolved, "utf8") + text : text,
+        this.truncated.has(resolved) ? fs.readFileSync(resolved) + text : text,
       );
       this.truncated.add(resolved);
     }
@@ -1351,7 +1351,7 @@ function assignmentOperand(runtime: Runtime, text: string): boolean {
 function inputText(context: ProgramContext, file: string | undefined): string | undefined {
   if (file === undefined || file === "-") return context.stdinText();
   try {
-    return fs.readFileSync(context.abs(file), "utf8");
+    return fs.readFileSync(context.abs(file));
   } catch {
     context.err(`awk: cannot open ${file} (No such file or directory)\n`);
 
@@ -1459,7 +1459,7 @@ export const awk: Program = (context) => {
     else if (program === undefined && argument === "-v")
       assignmentOperand(runtime, args[++index] ?? "");
     else if (program === undefined && argument === "-f")
-      program = fs.readFileSync(context.abs(args[++index] ?? ""), "utf8");
+      program = fs.readFileSync(context.abs(args[++index] ?? ""));
     else if (program === undefined && argument === "--") continue;
     else if (program === undefined && argument.startsWith("-") && argument !== "-") continue;
     else if (program === undefined) program = argument;

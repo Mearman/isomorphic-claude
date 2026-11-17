@@ -2,7 +2,7 @@
  * A ripgrep subset over the in-memory file system: patterns (regular expressions or fixed strings), globs, context lines, counts, file lists and `--json` output with byte offsets. Also serves `grep`.
  */
 import path from "path-browserify";
-import * as fs from "../fs.ts";
+import * as fs from "./fs-port.ts";
 import type { Program, ProgramContext } from "./types.ts";
 
 /** Debug trace of the first ripgrep invocations of a run, so a failing search can be reproduced from the page; bounded. */
@@ -336,7 +336,7 @@ function searchFiles(
   for (const [file, shown] of files) {
     let text: string;
     try {
-      text = fs.readFileSync(file, "utf8");
+      text = fs.readFileSync(file);
     } catch {
       continue;
     }

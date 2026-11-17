@@ -2,7 +2,7 @@
  * The shell of the `child_process` shim, run for `bash`, `sh` and the like and by `exec`, `execSync` and friends. The language lives in `shell/`: a parser, an expander and an interpreter over the in-memory file system. This module runs a program by name: a shell with its arguments, a script file, or one of the JavaScript programs of `coreutils.ts`.
  */
 import path from "path-browserify";
-import * as fs from "../fs.ts";
+import * as fs from "./fs-port.ts";
 import { programs } from "./coreutils.ts";
 import type { Environment } from "./types.ts";
 import { SHELL_NAMES, Shell } from "./shell/interpreter.ts";
