@@ -58,7 +58,11 @@ export default defineConfig([
   },
   {
     // The tree's functions build and change nodes they are handed: setting a node's fields is what they are for.
-    files: ["packages/provider-memory/src/memory-fs.ts", "packages/provider-memory/src/tree.ts"],
+    files: [
+      "packages/provider-memory/src/memory-fs.ts",
+      "packages/provider-memory/src/tree.ts",
+      "packages/provider-idb/src/idb-fs.ts",
+    ],
     rules: { "no-param-reassign": ["error", { props: false }] },
   },
   {

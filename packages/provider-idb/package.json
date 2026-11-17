@@ -1,0 +1,16 @@
+{
+  "name": "provider-idb",
+  "description": "The provider that keeps its file system in IndexedDB, so it survives a reload and any number of tabs open the same sessions at once with no leader: every operation is one transaction, and the browser orders the tabs' transactions. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "providers-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.8"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}
