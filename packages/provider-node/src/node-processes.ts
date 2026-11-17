@@ -13,6 +13,8 @@ import type { ProcessExit, ReadResult } from "providers-contract/operations.ts";
 import type { RequestOf } from "providers-contract/provider.ts";
 
 const SHELL = "bash";
+/** Where a program is looked for when the environment it is started with names no `PATH`, as the C library does. */
+const DEFAULT_PATH = "/usr/bin:/bin";
 /** The status a process that could not be started reports, as a shell does for a program it cannot run. */
 const NOT_RUNNABLE_STATUS = 127;
 
@@ -84,7 +86,7 @@ interface Entry {
 function resolves(file: string, environment: Readonly<Record<string, string>>): boolean {
   const candidates = file.includes("/")
     ? [file]
-    : (environment["PATH"] ?? "")
+    : (environment["PATH"] ?? DEFAULT_PATH)
         .split(path.delimiter)
         .map((directory) => path.join(directory, file));
 
