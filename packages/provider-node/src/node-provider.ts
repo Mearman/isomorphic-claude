@@ -9,6 +9,7 @@ import type { HostInfo } from "providers-contract/operations.ts";
 import type { AsyncProvider, SyncProvider } from "providers-contract/provider.ts";
 import { confineTo } from "./confine.ts";
 import { createNodeExec } from "./node-exec.ts";
+import type { NodeExec } from "./node-exec.ts";
 import { createNodeFileSystem } from "./node-fs.ts";
 
 /** What a node provider is configured with. */
@@ -19,12 +20,16 @@ export interface NodeProviderOptions {
   allowExec?: boolean;
   /** Where a new process starts. Default the root. */
   cwd?: string;
+  /** The most background processes, running or finished and not yet released, at once. Default `DEFAULT_MAX_PROCESSES`. */
+  maxProcesses?: number;
 }
 
 /** A node provider in both forms. */
 export interface NodeProvider {
   readonly sync: SyncProvider;
   readonly async: AsyncProvider;
+  /** Kills every process the provider started that still runs, and forgets them all. Call it when the provider's client is gone: nothing else ends a background process. */
+  endProcesses: () => void;
 }
 
 /** The environment of this process without the variables it left unset. */
@@ -51,6 +56,7 @@ function hostInfo(home: string, temporary: string, cwd: string): HostInfo {
     uid: user.uid,
     gid: user.gid,
     shell: user.shell ?? "/bin/sh",
+    background: true,
     cpuCount: os.availableParallelism(),
     totalMemory: os.totalmem(),
     freeMemory: os.freemem(),
@@ -65,18 +71,26 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
   const cwd = options.cwd ?? confinement.root;
   const temporary = path.join(confinement.root, ".tmp");
   mkdirSync(temporary, { recursive: true });
+  const refused = (): never => {
+    throw new Error("programs are not allowed: the provider was created without allowExec");
+  };
+  const execution: NodeExec =
+    options.allowExec === true
+      ? createNodeExec(confinement, options.maxProcesses)
+      : {
+          exec: {
+            run: refused,
+            start: refused,
+            read: refused,
+            write: refused,
+            signal: refused,
+            release: refused,
+          },
+          endAll: () => undefined,
+        };
   const sync: SyncProvider = {
     fs: createNodeFileSystem(confinement),
-    exec:
-      options.allowExec === true
-        ? createNodeExec(confinement)
-        : {
-            run: () => {
-              throw new Error(
-                "programs are not allowed: the provider was created without allowExec",
-              );
-            },
-          },
+    exec: execution.exec,
     process: { info: () => hostInfo(confinement.root, temporary, cwd) },
   };
 
@@ -87,5 +101,6 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
       exec: toAsync<"exec">(sync.exec),
       process: toAsync<"process">(sync.process),
     },
+    endProcesses: execution.endAll,
   };
 }

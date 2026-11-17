@@ -4,7 +4,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isProviderError } from "./errors.ts";
 import type { ErrorCode } from "./errors.ts";
-import type { CapabilityName } from "./operations.ts";
+import { RETAINED_OUTPUT_BYTES } from "./operations.ts";
+import type { CapabilityName, ReadResult } from "./operations.ts";
+import { pause, pollUntil } from "./polling.ts";
 import type { AsyncProvider } from "./provider.ts";
 
 /** A provider under test and the empty directory the suite may use freely. */
@@ -13,8 +15,11 @@ export interface ConformanceTarget {
   /** An absolute path to an existing, empty directory. */
   readonly root: string;
   /** Called after each test, to stop servers and remove what the provider created outside its own file system. */
-  readonly close?: () => Promise<void>;
+  readonly close?: () => Promise<void> | void;
 }
+
+/** A position in the two output channels of a process. */
+type Cursor = ReadResult["cursor"];
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -35,7 +40,7 @@ async function codeOf(promise: Readonly<Promise<unknown>>): Promise<ErrorCode> {
  */
 export function runConformance(
   name: string,
-  create: () => Promise<ConformanceTarget>,
+  create: () => Promise<ConformanceTarget> | ConformanceTarget,
   options: Readonly<{ capabilities?: readonly CapabilityName[] }> = {},
 ): void {
   const enabled = (capability: CapabilityName): boolean =>
@@ -341,6 +346,208 @@ export function runConformance(
         const result = await shell("no-such-program-anywhere");
 
         expect(result.status).toBe(127);
+      });
+    });
+
+    describe.runIf(enabled("exec"))("background programs", () => {
+      const env = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/tmp", LC_ALL: "C" };
+      /** The most reads of a process a test makes before it decides the process will not change. */
+      const MAX_POLLS = 3000;
+      const FLOOD_READ_BYTES = 8_000_000;
+      /** Three runs of the six-digit numbers, one per line: `seq` prints a seven-digit number in exponent form on some systems, so the runs stay below it, and together they write more than the retention limit. */
+      const FLOOD_COMMAND = "seq 100000 999999; seq 100000 999999; seq 100000 999999";
+      const FLOOD_BYTES = 3 * 900_000 * 7;
+      const exec = (): AsyncProvider["exec"] => target.provider.exec;
+      const begin = async (line: string, endStdin = true): Promise<string> =>
+        (
+          await exec().start({
+            command: { kind: "shell", line },
+            cwd: target.root,
+            env,
+            endStdin,
+          })
+        ).id;
+      const background = async (): Promise<boolean> =>
+        (await target.provider.process.info({})).background;
+
+      /** What a reader of a process has seen so far. */
+      interface Seen {
+        readonly stdout: string;
+        readonly stderr: string;
+        readonly exited: boolean;
+        readonly end: boolean;
+        readonly last: ReadResult;
+      }
+
+      /** Reads a process from the start, following the cursor, until `done` holds of everything seen. */
+      const follow = async (id: string, done: (seen: Readonly<Seen>) => boolean): Promise<Seen> => {
+        const next = async (
+          from: Readonly<{ cursor: Cursor; stdout: string; stderr: string }>,
+          attempts: number,
+        ): Promise<Seen> => {
+          const result = await exec().read({ id, cursor: from.cursor });
+          const seen: Seen = {
+            stdout: from.stdout + decoder.decode(result.stdout),
+            stderr: from.stderr + decoder.decode(result.stderr),
+            exited: result.exit !== null,
+            end: result.end,
+            last: result,
+          };
+          if (done(seen) || attempts <= 1) return seen;
+          await pause();
+
+          return next(
+            { cursor: result.cursor, stdout: seen.stdout, stderr: seen.stderr },
+            attempts - 1,
+          );
+        };
+
+        return next({ cursor: { stdout: 0, stderr: 0 }, stdout: "", stderr: "" }, MAX_POLLS);
+      };
+      const over = (seen: Readonly<{ exited: boolean; end: boolean }>): boolean =>
+        seen.exited && seen.end;
+
+      it("start returns before the program ends", async () => {
+        if (await background()) {
+          const id = await begin("sleep 30");
+
+          expect((await exec().read({ id, cursor: { stdout: 0, stderr: 0 } })).exit).toBeNull();
+          await exec().signal({ id, signal: "SIGKILL" });
+          await follow(id, over);
+        } else {
+          const id = await begin("echo finished");
+          const result = await exec().read({ id, cursor: { stdout: 0, stderr: 0 } });
+
+          expect(result.exit).toMatchObject({ status: 0 });
+          expect(decoder.decode(result.stdout)).toBe("finished\n");
+        }
+      });
+
+      it("read returns output as it is produced", async () => {
+        if (await background()) {
+          const id = await begin("echo first; sleep 30");
+          const seen = await follow(id, (so) => so.stdout.includes("first"));
+
+          expect(seen.exited).toBe(false);
+          const again = await exec().read({ id, cursor: seen.last.cursor });
+
+          expect(again.stdout.length).toBe(0);
+          expect(again.dropped).toEqual({ stdout: 0, stderr: 0 });
+          await exec().signal({ id, signal: "SIGKILL" });
+          await follow(id, over);
+        } else {
+          const id = await begin("echo one; echo two >&2");
+          const seen = await follow(id, over);
+
+          expect(seen.stdout).toBe("one\n");
+          expect(seen.stderr).toBe("two\n");
+          const repeat = await exec().read({ id, cursor: { stdout: 0, stderr: 0 } });
+
+          expect(decoder.decode(repeat.stdout)).toBe("one\n");
+        }
+      });
+
+      it("write reaches a running program", async () => {
+        if (await background()) {
+          const id = await begin("cat", false);
+          await exec().write({ id, data: encoder.encode("hello\n"), end: false });
+          await follow(id, (seen) => seen.stdout === "hello\n");
+          await exec().write({ id, data: encoder.encode("bye\n"), end: true });
+          const seen = await follow(id, over);
+
+          expect(seen.stdout).toBe("hello\nbye\n");
+          expect(seen.last.exit).toMatchObject({ status: 0, signal: null });
+        } else {
+          const id = await begin("cat");
+          await follow(id, over);
+
+          expect(await codeOf(exec().write({ id, data: encoder.encode("late"), end: false }))).toBe(
+            "EPIPE",
+          );
+        }
+      });
+
+      it("signal ends a running program", async () => {
+        if (await background()) {
+          const id = await begin("sleep 30");
+          await exec().signal({ id, signal: "SIGTERM" });
+          const seen = await follow(id, over);
+
+          expect(seen.last.exit).toEqual({ status: null, signal: "SIGTERM" });
+        } else {
+          const id = await begin("exit 4");
+          await exec().signal({ id, signal: "SIGKILL" });
+          const seen = await follow(id, over);
+
+          expect(seen.last.exit).toEqual({ status: 4, signal: null });
+        }
+      });
+
+      it("output past the limit is bounded without failing the process", async () => {
+        const id = await begin(FLOOD_COMMAND);
+        const start: Cursor = { stdout: 0, stderr: 0 };
+        // Reading from the start without moving on keeps everything the process wrote that the limit allows.
+        const finished = await pollUntil(
+          async () => exec().read({ id, cursor: start, maxBytes: 1 }),
+          (result) => result.exit !== null,
+        );
+
+        expect(finished.exit).toMatchObject({ status: 0 });
+        let kept = 0;
+        let dropped = 0;
+        const drain = async (cursor: Readonly<Cursor>): Promise<void> => {
+          const result = await exec().read({ id, cursor, maxBytes: FLOOD_READ_BYTES });
+          kept += result.stdout.length;
+          dropped += result.dropped.stdout;
+          if (!result.end) await drain(result.cursor);
+        };
+        await drain(start);
+
+        expect(kept).toBeLessThanOrEqual(RETAINED_OUTPUT_BYTES);
+        expect(kept + dropped).toBe(FLOOD_BYTES);
+        expect(dropped).toBeGreaterThan(0);
+      });
+
+      it("release frees a finished process", async () => {
+        const id = await begin("true");
+        await follow(id, over);
+        await exec().release({ id });
+
+        expect(await codeOf(exec().read({ id, cursor: { stdout: 0, stderr: 0 } }))).toBe("ESRCH");
+        expect(await codeOf(exec().release({ id }))).toBe("ESRCH");
+        expect(await codeOf(exec().signal({ id, signal: "SIGTERM" }))).toBe("ESRCH");
+      });
+
+      it("release refuses a program that still runs", async () => {
+        if (await background()) {
+          const id = await begin("sleep 30");
+
+          expect(await codeOf(exec().release({ id }))).toBe("EBUSY");
+          await exec().signal({ id, signal: "SIGKILL" });
+          await follow(id, over);
+          await exec().release({ id });
+        } else {
+          const id = await begin("echo done");
+
+          await exec().release({ id });
+          expect(await codeOf(exec().release({ id }))).toBe("ESRCH");
+        }
+      });
+
+      it("start reports an unknown program as ENOENT and an unknown id as ESRCH", async () => {
+        expect(
+          await codeOf(
+            exec().start({
+              command: { kind: "program", file: "no-such-program-anywhere", args: [] },
+              cwd: target.root,
+              env,
+              endStdin: true,
+            }),
+          ),
+        ).toBe("ENOENT");
+        expect(await codeOf(exec().read({ id: "none", cursor: { stdout: 0, stderr: 0 } }))).toBe(
+          "ESRCH",
+        );
       });
     });
 

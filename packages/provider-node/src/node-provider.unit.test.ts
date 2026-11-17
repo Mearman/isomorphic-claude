@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runConformance } from "providers-contract/conformance.ts";
+import { pollUntil } from "providers-contract/polling.ts";
 import { isProviderError } from "providers-contract/errors.ts";
 import { createNodeProvider } from "./node-provider.ts";
 
@@ -21,11 +22,86 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-runConformance("the node provider", async () => {
+runConformance("the node provider", () => {
   const root = temporaryDirectory();
   const provider = createNodeProvider({ root, allowExec: true });
 
-  return Promise.resolve({ provider: provider.async, root });
+  return { provider: provider.async, root, close: provider.endProcesses };
+});
+
+describe("the node provider's background processes", () => {
+  const env = { PATH: "/usr/local/bin:/usr/bin:/bin" };
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const settle = async (until: () => boolean): Promise<boolean> => pollUntil(until, (done) => done);
+  const firstLine = async (
+    provider: Readonly<ReturnType<typeof createNodeProvider>>,
+    id: string,
+  ): Promise<string> =>
+    pollUntil(
+      () =>
+        new TextDecoder().decode(
+          provider.sync.exec.read({ id, cursor: { stdout: 0, stderr: 0 } }).stdout,
+        ),
+      (text) => text.includes("\n"),
+    );
+
+  it("signal reaches what the program started", async () => {
+    const root = temporaryDirectory();
+    const provider = createNodeProvider({ root, allowExec: true });
+    const { id } = provider.sync.exec.start({
+      command: { kind: "shell", line: "sleep 30 & echo $!; wait" },
+      cwd: root,
+      env,
+      endStdin: true,
+    });
+    const child = Number((await firstLine(provider, id)).trim());
+
+    expect(alive(child)).toBe(true);
+    provider.sync.exec.signal({ id, signal: "SIGKILL" });
+
+    expect(await settle(() => !alive(child))).toBe(true);
+    provider.endProcesses();
+  });
+
+  it("endProcesses kills what still runs and forgets every process", async () => {
+    const root = temporaryDirectory();
+    const provider = createNodeProvider({ root, allowExec: true });
+    const { id } = provider.sync.exec.start({
+      command: { kind: "shell", line: "echo $$; exec sleep 30" },
+      cwd: root,
+      env,
+      endStdin: true,
+    });
+    const pid = Number((await firstLine(provider, id)).trim());
+    provider.endProcesses();
+
+    expect(await settle(() => !alive(pid))).toBe(true);
+    expect(() => provider.sync.exec.read({ id, cursor: { stdout: 0, stderr: 0 } })).toThrow(
+      /no such process/,
+    );
+  });
+
+  it("refuses a program outside the confined working directory", () => {
+    const root = temporaryDirectory();
+    const provider = createNodeProvider({ root, allowExec: true });
+
+    expect(() =>
+      provider.sync.exec.start({
+        command: { kind: "shell", line: "true" },
+        cwd: "/",
+        env,
+        endStdin: true,
+      }),
+    ).toThrow(/permission denied/);
+  });
 });
 
 describe("the node provider's confinement", () => {

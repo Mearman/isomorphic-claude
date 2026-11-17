@@ -99,6 +99,10 @@ const MESSAGES = {
   EXDEV: "cross-device link not permitted",
   ENOSYS: "function not implemented",
   EIO: "i/o error",
+  ESRCH: "no such process",
+  EAGAIN: "resource temporarily unavailable",
+  EPIPE: "broken pipe",
+  EBUSY: "resource busy or locked",
 } as const;
 
 const ERRNOS = {
@@ -116,6 +120,10 @@ const ERRNOS = {
   EXDEV: 18,
   ENOSYS: 38,
   EIO: 5,
+  ESRCH: 3,
+  EAGAIN: 11,
+  EPIPE: 32,
+  EBUSY: 16,
 } as const;
 
 type ErrorCode = keyof typeof MESSAGES;

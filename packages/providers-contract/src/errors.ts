@@ -17,6 +17,10 @@ export const ERROR_CODES = [
   "EXDEV",
   "ENOSYS",
   "EIO",
+  "ESRCH",
+  "EAGAIN",
+  "EPIPE",
+  "EBUSY",
 ] as const;
 
 /** One of the codes in `ERROR_CODES`. */
@@ -59,6 +63,10 @@ const DESCRIPTIONS: Record<ErrorCode, string> = {
   EXDEV: "cross-device link not permitted",
   ENOSYS: "function not implemented",
   EIO: "i/o error",
+  ESRCH: "no such process",
+  EAGAIN: "resource temporarily unavailable",
+  EPIPE: "broken pipe",
+  EBUSY: "resource busy or locked",
 };
 
 /** A `ProviderError` for a failed call (`paths` names the path and, for a rename or link, the destination), with the message Node would print: `ENOENT: no such file or directory, open '/x'`. */
