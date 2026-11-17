@@ -292,6 +292,12 @@ importers:
       node-shims:
         specifier: workspace:*
         version: link:../../packages/node-shims
+      provider-remote:
+        specifier: workspace:*
+        version: link:../../packages/provider-remote
+      providers-contract:
+        specifier: workspace:*
+        version: link:../../packages/providers-contract
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -341,12 +347,24 @@ importers:
       playwright-core:
         specifier: 1.65.0
         version: 1.65.0
+      sandbox-agent:
+        specifier: workspace:*
+        version: link:../sandbox-agent
       storybook:
         specifier: 10.6.6
         version: 10.6.6(@types/react@19.3.0)(prettier@3.9.10)(react@19.3.1)
       vite:
         specifier: 8.3.6
         version: 8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+
+  apps/sandbox-agent:
+    dependencies:
+      provider-node:
+        specifier: workspace:*
+        version: link:../../packages/provider-node
+      provider-remote:
+        specifier: workspace:*
+        version: link:../../packages/provider-remote
 
   packages/claude-runtime:
     dependencies:
