@@ -365,6 +365,10 @@ importers:
       provider-remote:
         specifier: workspace:*
         version: link:../../packages/provider-remote
+    devDependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../../packages/providers-contract
 
   packages/claude-runtime:
     dependencies:
@@ -468,6 +472,9 @@ importers:
       provider-memory:
         specifier: workspace:*
         version: link:../provider-memory
+      provider-node:
+        specifier: workspace:*
+        version: link:../provider-node
 
   packages/providers-contract:
     dependencies:

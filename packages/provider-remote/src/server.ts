@@ -27,6 +27,8 @@ export interface ServeOptions {
   maxMessageBytes?: number;
   /** How long a connection may stay silent before it shows its token, in milliseconds. */
   helloTimeoutMs?: number;
+  /** Called when an authorised client's connection ends, however it ends, and when the server is closed with one connected. A provider that holds state for its client (background processes) lets go of it here. */
+  onClientClose?: () => void;
 }
 
 /** A running server. */
@@ -79,6 +81,7 @@ export async function serve(options: Readonly<ServeOptions>): Promise<RunningSer
     socket.on("close", () => {
       clearTimeout(timer);
       if (active === socket) active = undefined;
+      if (authorised) options.onClientClose?.();
     });
     socket.on("message", (data) => {
       let message: unknown;
