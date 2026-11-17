@@ -59,6 +59,15 @@ describe("a stored page session", () => {
     expect(read.sessionId).toBe("abc");
   });
 
+  it("keeps the order of many turns created by one save, whatever the clock does", async () => {
+    const [a, b] = await tabs();
+    await open(a);
+    const prompts = Array.from({ length: 40 }, (_unused, index) => `turn ${String(index)}`);
+    await a.save({ files: {}, turns: prompts.map((prompt) => turn(prompt)), sessionId: null });
+
+    expect((await b.load()).turns.map((t) => t.prompt)).toEqual(prompts);
+  });
+
   it("two tabs saving at once each keep their own turn and the files of both", async () => {
     const [a, b] = await tabs();
     await Promise.all([open(a), open(b)]);

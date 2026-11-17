@@ -11,6 +11,7 @@ const PAGE_DIRECTORY = "/.page";
 const SESSION_FILE = `${PAGE_DIRECTORY}/session-id`;
 const TURNS_DIRECTORY = `${PAGE_DIRECTORY}/turns`;
 const TIME_DIGITS = 15;
+const POSITION_DIGITS = 6;
 const RADIX = 36;
 const ID_SUFFIX_LENGTH = 8;
 
@@ -51,9 +52,9 @@ function isTurn(value: unknown): value is Turn {
   );
 }
 
-/** A name that sorts by creation time, then is unique. */
-function newTurnName(): string {
-  const time = String(Date.now()).padStart(TIME_DIGITS, "0");
+/** A name that sorts by creation time, then by position among the turns one save creates, then is unique: two turns made in the same millisecond keep their order. */
+function newTurnName(position: number): string {
+  const time = `${String(Date.now()).padStart(TIME_DIGITS, "0")}-${String(position).padStart(POSITION_DIGITS, "0")}`;
   const suffix = Math.random()
     .toString(RADIX)
     .slice(2, 2 + ID_SUFFIX_LENGTH)
@@ -175,7 +176,7 @@ export function createPageSession(provider: IdbProvider): PageSession {
           Object.entries(snapshot.files).filter(([path]) => !path.startsWith(`${PAGE_DIRECTORY}/`)),
         ),
         turns: snapshot.turns.map((turn, index) => ({
-          name: before.turns[index]?.name ?? newTurnName(),
+          name: before.turns[index]?.name ?? newTurnName(index),
           text: turnText(turn),
         })),
         sessionId: snapshot.sessionId,
