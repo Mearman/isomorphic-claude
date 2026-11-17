@@ -1,0 +1,14 @@
+{
+  "name": "sandbox-agent",
+  "description": "Serves the tool-provider contract from inside a VM or container: one directory and, when allowed, the programs of the machine it runs on, to one authenticated client at a time over a WebSocket. Private: the Anthropic terms constraint in the repository README applies.",
+  "version": "0.0.0",
+  "dependencies": {
+    "provider-node": "workspace:*",
+    "provider-remote": "workspace:*"
+  },
+  "private": true,
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "type": "module"
+}
