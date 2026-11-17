@@ -1,6 +1,7 @@
 /**
  * The provider the shims run against: what backs `fs`, `child_process` and `os`. The host page may put one on `globalThis.__PROVIDER` before the bundle loads (a remote provider, say); without one the first use creates the in-memory provider, seeded from `globalThis.__VFS` and started in the working directory of `globalThis.__PROCESS_INIT`.
  */
+import type { HostInfo } from "providers-contract/operations.ts";
 import type { AsyncProvider, SyncProvider } from "providers-contract/provider.ts";
 import { createMemoryProvider } from "provider-memory/memory-provider.ts";
 
@@ -38,6 +39,7 @@ function createDefaultProvider(): InstalledProvider {
     ...(globalThis.__VFS === undefined ? {} : { files: globalThis.__VFS }),
     ...(globalThis.__PROCESS_INIT?.cwd === undefined ? {} : { cwd: globalThis.__PROCESS_INIT.cwd }),
     env: definedEnvironment(),
+    ...(navigator.hardwareConcurrency > 0 ? { cpuCount: navigator.hardwareConcurrency } : {}),
   });
 
   return { sync: memory.sync, async: memory.async, dump: memory.fs.dump };
@@ -53,4 +55,17 @@ export function currentProvider(): InstalledProvider {
   installed ??= globalThis.__PROVIDER ?? createDefaultProvider();
 
   return installed;
+}
+
+const infos = new WeakMap<object, HostInfo>();
+
+/** The facts of the host the provider serves, asked of it once for each provider. */
+export function hostInfo(): HostInfo {
+  const provider = currentProvider();
+  const known = infos.get(provider);
+  if (known !== undefined) return known;
+  const fresh = provider.sync.process.info({});
+  infos.set(provider, fresh);
+
+  return fresh;
 }

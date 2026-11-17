@@ -79,7 +79,24 @@ export function providerError(
   });
 }
 
-/** Whether a thrown value is a `ProviderError`. */
+/** Whether a value has the shape of `ErrorData`. */
+function isErrorData(value: unknown): value is ErrorData {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    ERROR_CODES.some((code) => code === Reflect.get(value, "code")) &&
+    typeof Reflect.get(value, "syscall") === "string" &&
+    typeof Reflect.get(value, "message") === "string"
+  );
+}
+
+/** Whether a thrown value is a `ProviderError`. It is recognised by its shape as well as its class, because the shim bundle and the host that serves it each carry their own copy of this module, and an error made by one must be recognised by the other. */
 export function isProviderError(value: unknown): value is ProviderError {
-  return value instanceof ProviderError;
+  if (value instanceof ProviderError) return true;
+
+  return (
+    value instanceof Error &&
+    value.name === "ProviderError" &&
+    isErrorData(Reflect.get(value, "data"))
+  );
 }

@@ -23,20 +23,33 @@ export interface Confinement {
   readonly root: string;
   /** Throws `EACCES` unless `target` is the root or below it. */
   check: (target: string, syscall: string) => void;
+  /** Throws `EACCES` unless `target` is the root, below it, or one of the directories above it: for operations that only read what a path is (`stat`, `readlink`, `realpath`), which programs run on every ancestor of a path they are about to use. Nothing in an ancestor is reachable, only its own metadata. */
+  checkMetadata: (target: string, syscall: string) => void;
+}
+
+/** Whether `relative` (from a base to a path) stays inside the base. */
+function isInside(relative: string): boolean {
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 /** A confinement to `root`, which must exist. */
 export function confineTo(root: string): Confinement {
   const real = realpathSync(root);
 
+  const check = (target: string, syscall: string): void => {
+    if (!isInside(path.relative(real, resolvedWhereItExists(target)))) {
+      throw providerError("EACCES", syscall, { path: target });
+    }
+  };
+
   return {
     root: real,
-    check: (target, syscall) => {
+    check,
+    checkMetadata: (target, syscall) => {
       const resolved = resolvedWhereItExists(target);
-      const relative = path.relative(real, resolved);
-      if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-        throw providerError("EACCES", syscall, { path: target });
-      }
+      if (isInside(path.relative(real, resolved)) || isInside(path.relative(resolved, real)))
+        return;
+      throw providerError("EACCES", syscall, { path: target });
     },
   };
 }
