@@ -12,6 +12,12 @@ const APP_BOUNDARY = {
   message: "A package does not import an app that consumes it.",
 };
 
+/** What no provider may import: another provider. A provider is a replacement for the others, so each stands alone; only a test that composes them, or an app, may name more than one. */
+const PROVIDER_BOUNDARY = {
+  group: ["provider-*", "provider-*/**"],
+  message: "A provider does not import another provider: compose them in an app or a test.",
+};
+
 export default defineConfig([
   {
     ignores: [
@@ -83,6 +89,11 @@ export default defineConfig([
     // The packages are consumed by the apps and must not know them: nothing under packages/ may import anything under apps/.
     files: ["packages/**/*.{ts,tsx}"],
     rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY] }] },
+  },
+  {
+    files: ["packages/provider-*/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.unit.test.ts", "**/testing/**"],
+    rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY, PROVIDER_BOUNDARY] }] },
   },
   {
     // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, PATH, HOME) by design, and this repository has no turbo pipeline to declare it in.
