@@ -1,13 +1,13 @@
 /**
- * Loads the newest Claude Code with a guaranteed fallback: resolve the release, download the executable, extract and bundle it, smoke test the bundle and use it only if every stage passed, caching the built bundle by version. Any failure becomes the build-time bundle, with the stage and message that caused it.
+ * Loads one Claude Code release: resolve it, download the executable, extract and bundle it with the shims, smoke test the bundle and use it only if every stage passed, caching the built bundle by version. A failure rejects with the stage and message that caused it; there is nothing to fall back to.
  */
 import type { BundleCache } from "./cache.ts";
 import { StageError, messageOf } from "./errors.ts";
 import type { LatestStage } from "./errors.ts";
 import type { BrowserBuild, BuildStage } from "./browser-build.ts";
-import type { LatestRelease } from "./registry.ts";
+import type { Release } from "./registry.ts";
 
-/** A bundle ready to run, from the build step or the latest one. */
+/** A bundle ready to run. */
 export interface Loaded {
   /** The Claude Code version. */
   readonly version: string;
@@ -17,8 +17,8 @@ export interface Loaded {
   readonly assets: Readonly<Record<string, string>>;
 }
 
-/** Why the latest bundle was not used. */
-export interface FallbackReason {
+/** Why a load failed. */
+export interface LoadFailure {
   /** The stage that failed. */
   readonly stage: LatestStage;
   /** The error's name and message. */
@@ -26,19 +26,12 @@ export interface FallbackReason {
 }
 
 /** The outcome of `loadClaudeCode`. */
-export type LoadResult =
-  | (Loaded & {
-      readonly source: "latest";
-      /** True when the bundle came from the cache. */
-      readonly fromCache: boolean;
-      /** Set when the cache could not be read or written; the bundle is used regardless. */
-      readonly cacheWarning?: string;
-    })
-  | (Loaded & {
-      readonly source: "build";
-      /** Why the latest bundle was not used; absent when latest mode was off. */
-      readonly reason?: FallbackReason;
-    });
+export type LoadResult = Loaded & {
+  /** True when the bundle came from the cache. */
+  readonly fromCache: boolean;
+  /** Set when the cache could not be read or written; the bundle is used regardless. */
+  readonly cacheWarning?: string;
+};
 
 /** What the orchestrator reports as it goes. */
 export type LoadProgress =
@@ -49,22 +42,21 @@ export type LoadProgress =
       readonly total: number | undefined;
     }
   | { readonly kind: "cache"; readonly hit: boolean; readonly version: string }
-  | { readonly kind: "failed"; readonly reason: FallbackReason }
-  | { readonly kind: "fallback" };
+  | { readonly kind: "failed"; readonly reason: LoadFailure };
 
 /** The work of each stage, injected so the page, the tests and `createLatestSteps` can each supply theirs. */
 export interface LoadSteps {
-  /** Finds the newest release. */
-  readonly resolve: () => Promise<LatestRelease>;
+  /** Finds the release to load. */
+  readonly resolve: () => Promise<Release>;
   /** Downloads the release and returns the executable's bytes. */
   readonly download: (
-    release: LatestRelease,
+    release: Release,
     onProgress: (read: number, total: number | undefined) => void,
   ) => Promise<Uint8Array>;
   /** Extracts and bundles the executable; failures are `StageError`s naming `extract` or `bundle`. */
   readonly build: (
     binary: Uint8Array,
-    release: LatestRelease,
+    release: Release,
     onStage: (stage: BuildStage) => void,
   ) => Promise<BrowserBuild>;
   /** Smoke tests a bundle; rejects when it should not be used. */
@@ -73,10 +65,6 @@ export interface LoadSteps {
 
 /** Options of `loadClaudeCode`. */
 export interface LoadOptions {
-  /** Whether latest mode is on; off returns the fallback at once, with no reason. */
-  readonly latest: boolean;
-  /** Loads the build-time bundle. Its own failure is not caught: there is nothing left to fall back to. */
-  readonly fallback: () => Promise<Loaded>;
   /** The stages' work. */
   readonly steps: LoadSteps;
   /** The cache of built bundles; without one nothing is cached. */
@@ -179,35 +167,27 @@ async function obtain(
 }
 
 /**
- * Loads the newest Claude Code, or the build-time bundle when anything goes wrong.
- * @param options - Whether latest mode is on, the fallback loader, the stages' work, an optional cache and a progress callback.
- * @returns `source: "latest"` with the bundle that passed its smoke test, or `source: "build"` with the fallback's bundle and, when latest mode was on, the stage and message of the failure. Never rejects because of a latest-mode failure; rejects only if `fallback` does.
+ * Loads one Claude Code release with the shims applied.
+ * @param options - The stages' work, an optional cache and a progress callback.
+ * @returns The bundle that passed its smoke test, whether it came from the cache, and a warning when the cache could not be read or written.
+ * @throws `StageError` naming the stage that failed. It is reported as a `failed` progress first.
  */
 export async function loadClaudeCode(options: LoadOptions): Promise<LoadResult> {
   const report = options.onProgress ?? (() => undefined);
-  if (!options.latest) {
-    return { source: "build", ...(await options.fallback()) };
-  }
   try {
     const { loaded, fromCache, warning } = await obtain(options, report);
     await stage("smoke", report, async () => options.steps.smoke(loaded));
     const writeWarning = fromCache ? undefined : await writeCache(options.cache, loaded);
     const cacheWarning = writeWarning ?? warning;
 
-    return {
-      source: "latest",
-      ...loaded,
-      fromCache,
-      ...(cacheWarning === undefined ? {} : { cacheWarning }),
-    };
+    return { ...loaded, fromCache, ...(cacheWarning === undefined ? {} : { cacheWarning }) };
   } catch (error) {
-    const reason: FallbackReason =
+    const failure =
       error instanceof StageError
-        ? { stage: error.stage, message: error.message }
-        : { stage: "packument", message: messageOf(error) };
-    report({ kind: "failed", reason });
-    report({ kind: "fallback" });
+        ? error
+        : new StageError("packument", messageOf(error), { cause: error });
+    report({ kind: "failed", reason: { stage: failure.stage, message: failure.message } });
 
-    return { source: "build", ...(await options.fallback()), reason };
+    throw failure;
   }
 }

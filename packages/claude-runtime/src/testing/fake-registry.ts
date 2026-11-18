@@ -35,6 +35,8 @@ export interface FakeRegistryOptions {
   readonly fault?: RegistryFault;
   /** The version published as `latest`; defaults to `9.9.9`. */
   readonly version?: string;
+  /** Further versions published beside `latest`, each with a tarball of its own whose program declares that version. Defaults to none. */
+  readonly otherVersions?: readonly string[];
   /** The platform package published; defaults to `linux-x64`. */
   readonly platform?: PlatformOption;
   /** The synthetic executable's layout; defaults to `elf-appended`. */
@@ -164,7 +166,26 @@ export async function startFakeRegistry(options: FakeRegistryOptions = {}): Prom
       ? integrityOf(new TextEncoder().encode("other"))
       : integrityOf(tarball);
   const requests: RegistryRequest[] = [];
-  const tarballPath = `/${platformPackage}/-/${platformPackage.split("/")[1] ?? ""}-${version}.tgz`;
+  const others = new Map(
+    (options.otherVersions ?? []).map((other) => {
+      const bytes = buildSyntheticBinary({
+        layout: options.layout ?? "elf-appended",
+        modules: defaultModules(other, false),
+      });
+      const archive = buildTarGz([
+        { path: `package/${EXECUTABLE_NAME}`, contents: bytes },
+        {
+          path: "package/package.json",
+          contents: JSON.stringify({ name: platformPackage, version: other }),
+        },
+      ]);
+
+      return [other, { archive, integrity: integrityOf(archive) }] as const;
+    }),
+  );
+  const tarballPathOf = (of: string): string =>
+    `/${platformPackage}/-/${platformPackage.split("/")[1] ?? ""}-${of}.tgz`;
+  const tarballPath = tarballPathOf(version);
   let baseUrl = "";
 
   const handle = (request: IncomingMessage, response: ServerResponse): void => {
@@ -185,14 +206,17 @@ export async function startFakeRegistry(options: FakeRegistryOptions = {}): Prom
         sendJson(response, OK, {
           name: MAIN_PACKAGE,
           "dist-tags": fault === "no-latest-tag" ? {} : { latest: version },
-          versions: {
-            [version]: {
-              version,
-              bin: { claude: "bin/claude.exe" },
-              optionalDependencies:
-                fault === "no-platform-package" ? {} : { [platformPackage]: version },
-            },
-          },
+          versions: Object.fromEntries(
+            [version, ...others.keys()].map((published) => [
+              published,
+              {
+                version: published,
+                bin: { claude: "bin/claude.exe" },
+                optionalDependencies:
+                  fault === "no-platform-package" ? {} : { [platformPackage]: published },
+              },
+            ]),
+          ),
         });
       }
 
@@ -207,6 +231,28 @@ export async function startFakeRegistry(options: FakeRegistryOptions = {}): Prom
       });
 
       return;
+    }
+    for (const [other, built] of others) {
+      if (path === `/${platformPackage}/${other}`) {
+        sendJson(response, OK, {
+          name: platformPackage,
+          version: other,
+          ...(options.omitBin === true ? {} : { bin: { claude: EXECUTABLE_NAME } }),
+          dist: { tarball: `${baseUrl}${tarballPathOf(other)}`, integrity: built.integrity },
+        });
+
+        return;
+      }
+      if (path === tarballPathOf(other)) {
+        response.writeHead(OK, {
+          ...CORS,
+          "content-type": "application/octet-stream",
+          "content-length": String(built.archive.length),
+        });
+        response.end(built.archive);
+
+        return;
+      }
     }
     if (path === tarballPath) {
       response.writeHead(OK, {

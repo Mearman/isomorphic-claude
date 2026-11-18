@@ -5,15 +5,15 @@ import { buildInBrowser } from "./browser-build.ts";
 import type { BrowserBuildOptions } from "./browser-build.ts";
 import { downloadExecutable } from "./download.ts";
 import type { Loaded, LoadSteps } from "./orchestrator.ts";
-import { fetchLatest } from "./registry.ts";
-import type { FetchLatestOptions } from "./registry.ts";
+import { fetchRelease } from "./registry.ts";
+import type { FetchReleaseOptions } from "./registry.ts";
 import { smokeTest } from "./smoke.ts";
 import type { SmokeRun } from "./smoke.ts";
 
 /** Options of `createLatestSteps`. */
 export interface LatestStepsOptions {
-  /** The registry, platform and `fetch`, as `fetchLatest` takes them. */
-  readonly registry: FetchLatestOptions;
+  /** The registry, platform and `fetch`, as `fetchRelease` takes them. */
+  readonly registry: FetchReleaseOptions;
   /** esbuild's `build`, as `buildInBrowser` takes it. */
   readonly esbuild: BrowserBuildOptions["esbuild"];
   /** Where the shims, entry and polyfills are, as `buildInBrowser` takes them. */
@@ -31,7 +31,7 @@ export interface LatestStepsOptions {
  */
 export function createLatestSteps(options: LatestStepsOptions): LoadSteps {
   return {
-    resolve: async () => fetchLatest(options.registry),
+    resolve: async () => fetchRelease(options.registry),
     download: async (release, onProgress) =>
       downloadExecutable({ fetch: options.registry.fetch, release, onProgress }),
     build: async (binary, release, onStage) =>

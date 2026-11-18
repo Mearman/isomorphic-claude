@@ -22,21 +22,23 @@ export const MAIN_PACKAGE = "@anthropic-ai/claude-code";
 /** The `fetch` the page or a test supplies. */
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** Options of `fetchLatest`. */
-export interface FetchLatestOptions {
+/** Options of `fetchRelease`. */
+export interface FetchReleaseOptions {
   /** The `fetch` to use. */
   readonly fetch: FetchLike;
   /** The registry's base URL, without a trailing slash; defaults to the public registry. */
   readonly registry?: string;
   /** The platform package to read; defaults to `DEFAULT_PLATFORM`. */
   readonly platform?: PlatformOption;
+  /** The version to find, or a dist-tag naming one; defaults to `latest`. */
+  readonly version?: string;
   /** Aborts the requests. */
   readonly signal?: AbortSignal;
 }
 
-/** What `fetchLatest` found. */
-export interface LatestRelease {
-  /** The version of the `latest` dist-tag. */
+/** What `fetchRelease` found. */
+export interface Release {
+  /** The version found. */
   readonly version: string;
   /** The platform package's name, such as `@anthropic-ai/claude-code-linux-x64`. */
   readonly platformPackage: string;
@@ -70,9 +72,9 @@ export class PackumentMalformedError extends Error {
   override name = "PackumentMalformedError";
 }
 
-/** The package has no `latest` dist-tag. */
-export class NoLatestTagError extends Error {
-  override name = "NoLatestTagError";
+/** The registry publishes no such version or dist-tag. */
+export class UnknownVersionError extends Error {
+  override name = "UnknownVersionError";
 }
 
 /** The release has no package for the requested platform, or the registry has no such package. */
@@ -103,7 +105,7 @@ const PlatformManifest = z.object({
 });
 
 /** Fetches a JSON document, naming the URL and the way it failed. */
-async function getJson(options: FetchLatestOptions, url: string): Promise<unknown> {
+async function getJson(options: FetchReleaseOptions, url: string): Promise<unknown> {
   let response: Response;
   try {
     response = await options.fetch(
@@ -127,6 +129,14 @@ async function getJson(options: FetchLatestOptions, url: string): Promise<unknow
       cause: error,
     });
   }
+}
+
+/** Reads and checks the launcher's packument. */
+async function readMain(
+  options: FetchReleaseOptions,
+  mainUrl: string,
+): Promise<z.output<typeof MainPackument>> {
+  return parseDocument(MainPackument, await getJson(options, mainUrl), mainUrl);
 }
 
 /** Parses a document with a schema, naming the URL and the first issue. */
@@ -159,20 +169,18 @@ function executableOf(bin: z.output<typeof PlatformManifest>["bin"]): string | u
  * Finds the newest Claude Code and where the executable of one platform can be downloaded.
  * @param options - The `fetch`, the registry and the platform.
  * @returns The version, the platform package, its tarball URL and, when the registry gives them, its integrity and executable path.
- * @throws `PackumentUnreachableError` when a request fails or is not 2xx, `PackumentMalformedError` when a document is not what is expected, `NoLatestTagError` when there is no `latest` tag, `NoPlatformPackageError` when the release has no package for the platform.
+ * @throws `PackumentUnreachableError` when a request fails or is not 2xx, `PackumentMalformedError` when a document is not what is expected, `UnknownVersionError` when there is no `latest` tag, `NoPlatformPackageError` when the release has no package for the platform.
  */
-export async function fetchLatest(options: FetchLatestOptions): Promise<LatestRelease> {
+export async function fetchRelease(options: FetchReleaseOptions): Promise<Release> {
   const registry = options.registry ?? DEFAULT_REGISTRY;
   const platform = options.platform ?? DEFAULT_PLATFORM;
+  const wanted = options.version ?? "latest";
   const mainUrl = `${registry}/${MAIN_PACKAGE}`;
-  const main = parseDocument(MainPackument, await getJson(options, mainUrl), mainUrl);
-  const version = main["dist-tags"]["latest"];
-  if (version === undefined) {
-    throw new NoLatestTagError(`${mainUrl} has no latest dist-tag`);
-  }
+  const main = await readMain(options, mainUrl);
+  const version = main["dist-tags"][wanted] ?? wanted;
   const release = main.versions[version];
   if (release === undefined) {
-    throw new PackumentMalformedError(`${mainUrl} lists no version ${version}, its latest tag`);
+    throw new UnknownVersionError(`${mainUrl} publishes no version or dist-tag "${wanted}"`);
   }
   const platformPackage = `${MAIN_PACKAGE}-${platform}`;
   if (release.optionalDependencies?.[platformPackage] === undefined) {
@@ -200,4 +208,34 @@ export async function fetchLatest(options: FetchLatestOptions): Promise<LatestRe
     ...(manifest.dist.integrity === undefined ? {} : { integrity: manifest.dist.integrity }),
     ...(executablePath === undefined ? {} : { executablePath }),
   };
+}
+
+/** One published release that has a package for the platform. */
+export interface ListedRelease {
+  /** The version. */
+  readonly version: string;
+  /** The dist-tags that name it, such as `latest`. */
+  readonly tags: readonly string[];
+}
+
+/**
+ * Lists the releases that carry a package for one platform.
+ * @param options - The `fetch`, the registry and the platform; `version` is ignored.
+ * @returns The releases, newest first by version number, each with the dist-tags that name it.
+ * @throws `PackumentUnreachableError` when the request fails or is not 2xx, and `PackumentMalformedError` when the document is not what is expected.
+ */
+export async function listReleases(options: FetchReleaseOptions): Promise<ListedRelease[]> {
+  const registry = options.registry ?? DEFAULT_REGISTRY;
+  const platformPackage = `${MAIN_PACKAGE}-${options.platform ?? DEFAULT_PLATFORM}`;
+  const main = await readMain(options, `${registry}/${MAIN_PACKAGE}`);
+
+  return Object.entries(main.versions)
+    .filter(([, release]) => release.optionalDependencies?.[platformPackage] !== undefined)
+    .map(([version]) => ({
+      version,
+      tags: Object.entries(main["dist-tags"]).flatMap(([tag, tagged]) =>
+        tagged === version ? [tag] : [],
+      ),
+    }))
+    .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
 }

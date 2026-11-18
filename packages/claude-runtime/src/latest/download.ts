@@ -3,7 +3,7 @@
  */
 import { messageOf } from "./errors.ts";
 import { verifyIntegrity } from "./integrity.ts";
-import type { FetchLike, LatestRelease } from "./registry.ts";
+import type { FetchLike, Release } from "./registry.ts";
 import { readTarGz } from "./tarball.ts";
 import type { TarEntryInfo, TarSelector } from "./tarball.ts";
 
@@ -11,8 +11,8 @@ import type { TarEntryInfo, TarSelector } from "./tarball.ts";
 export interface DownloadOptions {
   /** The `fetch` to use. */
   readonly fetch: FetchLike;
-  /** The release `fetchLatest` found. */
-  readonly release: LatestRelease;
+  /** The release `fetchRelease` found. */
+  readonly release: Release;
   /** Called with the compressed bytes read so far and the Content-Length when the response has one. */
   readonly onProgress?: (read: number, total: number | undefined) => void;
   /** Aborts the download. */
@@ -33,7 +33,7 @@ const HTTP_OK_MIN = 200;
 const HTTP_OK_MAX = 299;
 
 /** The executable's selector: its named path, else the first regular file big enough to be one. */
-function selectorOf(release: LatestRelease): TarSelector {
+function selectorOf(release: Release): TarSelector {
   return release.executablePath ?? ((entry: TarEntryInfo) => entry.size >= MIN_EXECUTABLE_BYTES);
 }
 

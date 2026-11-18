@@ -7,11 +7,10 @@ import { createMemoryCache } from "./cache.ts";
 import type { BundleCache } from "./cache.ts";
 import type { LatestStage } from "./errors.ts";
 import { loadClaudeCode } from "./orchestrator.ts";
-import type { LoadProgress, LoadResult, Loaded } from "./orchestrator.ts";
+import type { LoadProgress, LoadResult } from "./orchestrator.ts";
 import { createLatestSteps } from "./steps.ts";
 
 const fixture = createBuildFixture();
-const BUILD_TIME: Loaded = { version: "1.0.0", bundle: "build-time", assets: {} };
 const started: FakeRegistry[] = [];
 let smokeRuns = 0;
 
@@ -27,6 +26,8 @@ afterAll(() => {
 interface LoadCase {
   /** A registry already started, so a test can inspect it or give it modules. */
   readonly registry?: FakeRegistry;
+  /** The version to load; the registry's `latest` when absent. */
+  readonly version?: string;
   readonly cache?: BundleCache;
   readonly progress?: LoadProgress[];
 }
@@ -49,7 +50,11 @@ async function registryFor(
 async function load(fault: RegistryFault, options: LoadCase = {}): Promise<LoadResult> {
   const registry = await registryFor(fault, options.registry);
   const steps = createLatestSteps({
-    registry: { fetch, registry: registry.url },
+    registry: {
+      fetch,
+      registry: registry.url,
+      ...(options.version === undefined ? {} : { version: options.version }),
+    },
     esbuild: build,
     layout: fixture.layout,
     run: (candidate) => async (args, context) => {
@@ -60,8 +65,6 @@ async function load(fault: RegistryFault, options: LoadCase = {}): Promise<LoadR
   });
 
   return loadClaudeCode({
-    latest: true,
-    fallback: async () => Promise.resolve(BUILD_TIME),
     steps,
     ...(options.cache === undefined ? {} : { cache: options.cache }),
     ...(options.progress === undefined
@@ -75,11 +78,11 @@ async function load(fault: RegistryFault, options: LoadCase = {}): Promise<LoadR
 }
 
 describe("loadClaudeCode against the fake registry", () => {
-  it("downloads, bundles, smoke tests and returns the latest bundle", async () => {
+  it("downloads, bundles, smoke tests and returns the bundle", async () => {
     const progress: LoadProgress[] = [];
     const result = await load("none", { progress });
-    expect(result).toMatchObject({ source: "latest", version: "9.9.9", fromCache: false });
-    expect(result.source === "latest" && result.bundle.length).toBeGreaterThan(0);
+    expect(result).toMatchObject({ version: "9.9.9", fromCache: false });
+    expect(result.bundle.length).toBeGreaterThan(0);
     expect(progress.some((p) => p.kind === "download" && p.total !== undefined)).toBe(true);
   });
 
@@ -93,13 +96,16 @@ describe("loadClaudeCode against the fake registry", () => {
     ["wrong-integrity", "download"],
     ["unrecognised-layout", "extract"],
     ["bundle-fails-to-boot", "smoke"],
-  ])("falls back to the build-time bundle naming the stage for %s", async (fault, stage) => {
-    const result = await load(fault);
-    expect(result).toMatchObject({ source: "build", ...BUILD_TIME, reason: { stage } });
-    expect(result.source === "build" && result.reason?.message.length).toBeGreaterThan(0);
+  ])("rejects naming the stage for %s", async (fault, stage) => {
+    const error: unknown = await load(fault).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(error).toMatchObject({ stage });
+    expect(error instanceof Error && error.message.length).toBeGreaterThan(0);
   });
 
-  it("falls back at the bundle stage when the program imports what the executable lacks", async () => {
+  it("rejects at the bundle stage when the program imports what the executable lacks", async () => {
     const fake = await startFakeRegistry({
       modules: [
         {
@@ -109,15 +115,12 @@ describe("loadClaudeCode against the fake registry", () => {
       ],
     });
     started.push(fake);
-    expect(await load("none", { registry: fake })).toMatchObject({
-      source: "build",
-      reason: { stage: "bundle" },
-    });
+    await expect(load("none", { registry: fake })).rejects.toMatchObject({ stage: "bundle" });
   });
 
   it("does not cache a bundle that fails to boot", async () => {
     const cache = createMemoryCache();
-    await load("bundle-fails-to-boot", { cache });
+    await load("bundle-fails-to-boot", { cache }).catch(() => undefined);
     expect(await cache.get("9.9.9")).toBeUndefined();
   });
 
@@ -131,8 +134,22 @@ describe("loadClaudeCode against the fake registry", () => {
     expect(tarballRequests()).toBe(1);
     const before = smokeRuns;
     const second = await load("none", { registry: fake, cache });
-    expect(second).toMatchObject({ source: "latest", fromCache: true, version: "9.9.9" });
+    expect(second).toMatchObject({ fromCache: true, version: "9.9.9" });
     expect(tarballRequests()).toBe(1);
     expect(smokeRuns).toBe(before + 1);
+  });
+
+  it("loads the version asked for, and caches each version on its own", async () => {
+    const fake = await startFakeRegistry({ version: "9.9.9", otherVersions: ["9.8.0"] });
+    started.push(fake);
+    const cache = createMemoryCache();
+    const older = await load("none", { registry: fake, cache, version: "9.8.0" });
+    expect(older).toMatchObject({ version: "9.8.0", fromCache: false });
+    const newest = await load("none", { registry: fake, cache });
+    expect(newest).toMatchObject({ version: "9.9.9", fromCache: false });
+    expect(await load("none", { registry: fake, cache, version: "9.8.0" })).toMatchObject({
+      version: "9.8.0",
+      fromCache: true,
+    });
   });
 });

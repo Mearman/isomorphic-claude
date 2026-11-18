@@ -3,7 +3,7 @@ import { startFakeRegistry } from "../testing/fake-registry.ts";
 import type { FakeRegistry, RegistryFault } from "../testing/fake-registry.ts";
 import { DownloadError, MIN_EXECUTABLE_BYTES, downloadExecutable } from "./download.ts";
 import { IntegrityMismatchError } from "./integrity.ts";
-import { fetchLatest } from "./registry.ts";
+import { fetchRelease } from "./registry.ts";
 import { TarCorruptError } from "./tarball.ts";
 
 const started: FakeRegistry[] = [];
@@ -18,7 +18,7 @@ interface DownloadCase {
 async function download(fault: RegistryFault, options: DownloadCase = {}): Promise<Uint8Array> {
   const fake = await startFakeRegistry({ ...options.registry, fault });
   started.push(fake);
-  const release = await fetchLatest({ fetch, registry: fake.url });
+  const release = await fetchRelease({ fetch, registry: fake.url });
 
   return downloadExecutable({
     fetch,
@@ -76,7 +76,7 @@ describe("downloadExecutable", () => {
   it("fails on a damaged body even without an integrity to check", async () => {
     const fake = await startFakeRegistry({ fault: "tarball-corrupt" });
     started.push(fake);
-    const release = await fetchLatest({ fetch, registry: fake.url });
+    const release = await fetchRelease({ fetch, registry: fake.url });
     const withoutIntegrity = {
       version: release.version,
       platformPackage: release.platformPackage,

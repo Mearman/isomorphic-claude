@@ -3,10 +3,9 @@ import { createMemoryCache } from "./cache.ts";
 import type { BundleCache } from "./cache.ts";
 import { StageError } from "./errors.ts";
 import { loadClaudeCode } from "./orchestrator.ts";
-import type { LoadProgress, LoadSteps, Loaded } from "./orchestrator.ts";
+import type { LoadProgress, LoadSteps } from "./orchestrator.ts";
 
 const RELEASE = { version: "2.0.0", platformPackage: "p", tarballUrl: "http://x/t.tgz" };
-const BUILD_TIME: Loaded = { version: "1.0.0", bundle: "build-time", assets: {} };
 
 /** Steps that succeed, each overridable and counted. */
 function steps(overrides: Partial<LoadSteps> = {}): LoadSteps & { calls: string[] } {
@@ -46,30 +45,16 @@ function steps(overrides: Partial<LoadSteps> = {}): LoadSteps & { calls: string[
 }
 
 describe("loadClaudeCode", () => {
-  it("returns the fallback with no reason and runs nothing when latest is off", async () => {
-    const s = steps();
-    const result = await loadClaudeCode({
-      latest: false,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: s,
-    });
-    expect(result).toEqual({ source: "build", ...BUILD_TIME });
-    expect(s.calls).toEqual([]);
-  });
-
-  it("runs the stages in order and returns the latest bundle", async () => {
+  it("runs the stages in order and returns the bundle", async () => {
     const s = steps();
     const progress: LoadProgress[] = [];
     const result = await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
       steps: s,
       onProgress: (p) => {
         progress.push(p);
       },
     });
     expect(result).toEqual({
-      source: "latest",
       version: "2.0.0",
       bundle: "latest-bundle",
       assets: { a: "b" },
@@ -98,90 +83,71 @@ describe("loadClaudeCode", () => {
     ["bundle", { build: async () => Promise.reject(new StageError("bundle", "bad import")) }],
     ["bundle", { build: async () => Promise.reject(new Error("unnamed failure")) }],
     ["smoke", { smoke: async () => Promise.reject(new Error("exit 1")) }],
-  ] as const)("falls back naming the %s stage when it fails", async (stage, overrides) => {
+  ] as const)("rejects naming the %s stage when it fails", async (stage, overrides) => {
     const progress: LoadProgress[] = [];
-    const result = await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: steps(overrides),
-      onProgress: (p) => {
-        progress.push(p);
-      },
-    });
-    expect(result).toMatchObject({ source: "build", ...BUILD_TIME, reason: { stage } });
-    expect(progress.map((p) => p.kind).slice(-2)).toEqual(["failed", "fallback"]);
+    await expect(
+      loadClaudeCode({
+        steps: steps(overrides),
+        onProgress: (p) => {
+          progress.push(p);
+        },
+      }),
+    ).rejects.toMatchObject({ stage });
+    expect(progress.at(-1)).toMatchObject({ kind: "failed", reason: { stage } });
   });
 
-  it("names the error class and message in the reason", async () => {
+  it("names the error class and message in the failure", async () => {
     class OddError extends Error {
       override name = "OddError";
     }
-    const result = await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: steps({ download: async () => Promise.reject(new OddError("the detail")) }),
-    });
-    expect(result).toMatchObject({
-      reason: { stage: "download", message: "OddError: the detail" },
-    });
+    await expect(
+      loadClaudeCode({
+        steps: steps({ download: async () => Promise.reject(new OddError("the detail")) }),
+      }),
+    ).rejects.toMatchObject({ stage: "download", message: "OddError: the detail" });
   });
 
   it("does not run later stages after a failure", async () => {
     const s = steps({ download: async () => Promise.reject(new Error("x")) });
-    await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: s,
-    });
+    await expect(loadClaudeCode({ steps: s })).rejects.toThrow();
     expect(s.calls).toEqual(["resolve"]);
   });
 
   it("caches a bundle that passed its smoke test and skips download and bundling on a hit, still smoke testing", async () => {
     const cache = createMemoryCache();
-    const first = steps();
-    await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: first,
-      cache,
-    });
+    await loadClaudeCode({ steps: steps(), cache });
     expect(await cache.get("2.0.0")).toEqual({ bundle: "latest-bundle", assets: { a: "b" } });
     const second = steps();
     const progress: LoadProgress[] = [];
     const result = await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
       steps: second,
       cache,
       onProgress: (p) => {
         progress.push(p);
       },
     });
-    expect(result).toMatchObject({ source: "latest", fromCache: true, bundle: "latest-bundle" });
+    expect(result).toMatchObject({ fromCache: true, bundle: "latest-bundle" });
     expect(second.calls).toEqual(["resolve", "smoke"]);
     expect(progress).toContainEqual({ kind: "cache", hit: true, version: "2.0.0" });
   });
 
-  it("falls back when a cached bundle fails its smoke test", async () => {
+  it("rejects when a cached bundle fails its smoke test", async () => {
     const cache = createMemoryCache();
     await cache.put("2.0.0", { bundle: "stale", assets: {} });
-    const result = await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: steps({ smoke: async () => Promise.reject(new Error("crashes")) }),
-      cache,
-    });
-    expect(result).toMatchObject({ source: "build", reason: { stage: "smoke" } });
+    await expect(
+      loadClaudeCode({
+        steps: steps({ smoke: async () => Promise.reject(new Error("crashes")) }),
+        cache,
+      }),
+    ).rejects.toMatchObject({ stage: "smoke" });
   });
 
   it("does not cache a bundle that failed its smoke test", async () => {
     const cache = createMemoryCache();
     await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
       steps: steps({ smoke: async () => Promise.reject(new Error("crashes")) }),
       cache,
-    });
+    }).catch(() => undefined);
     expect(await cache.get("2.0.0")).toBeUndefined();
   });
 
@@ -190,26 +156,10 @@ describe("loadClaudeCode", () => {
       get: async () => Promise.reject(new Error("storage disabled")),
       put: async () => Promise.reject(new Error("quota exceeded")),
     };
-    const result = await loadClaudeCode({
-      latest: true,
-      fallback: async () => Promise.resolve(BUILD_TIME),
-      steps: steps(),
-      cache: broken,
-    });
+    const result = await loadClaudeCode({ steps: steps(), cache: broken });
     expect(result).toMatchObject({
-      source: "latest",
       fromCache: false,
       cacheWarning: "the cache could not be written: quota exceeded",
     });
-  });
-
-  it("rejects only when the fallback itself rejects", async () => {
-    await expect(
-      loadClaudeCode({
-        latest: true,
-        fallback: async () => Promise.reject(new Error("no build-time bundle")),
-        steps: steps({ resolve: async () => Promise.reject(new Error("offline")) }),
-      }),
-    ).rejects.toThrow("no build-time bundle");
   });
 });
