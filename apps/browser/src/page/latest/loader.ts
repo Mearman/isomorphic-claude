@@ -42,6 +42,20 @@ async function openCache(): Promise<BundleCache> {
 }
 
 /**
+ * Runs a load under a lock shared by every tab of the origin, so tabs asking for the same version take turns: the first downloads and builds, the others then find its bundle in the cache instead of each building one at once (a build holds a full Claude Code bundle in memory). Without the Web Locks API the load runs unguarded.
+ * @param name - The lock name, one per version and shim build.
+ * @param load - The load to run while holding the lock.
+ * @returns What the load resolves with; its rejection is passed on and releases the lock.
+ */
+async function exclusively<T>(name: string, load: () => Promise<T>): Promise<T> {
+  if (typeof navigator === "undefined" || !("locks" in navigator)) {
+    return load();
+  }
+
+  return navigator.locks.request(name, load);
+}
+
+/**
  * The page's loader: the registry through `fetch`, the bundle built with esbuild-wasm over the pack of shims, the cache in OPFS (keyed by version and the shim build) and the smoke test in a throwaway runner frame.
  * @returns The loader. The cache is opened once, on the first request.
  */
@@ -62,11 +76,16 @@ export function createPageLoader(): CodeLoader {
       run: createSmokeRun,
     });
 
-    return loadClaudeCode({
-      steps,
-      cache: await cache,
-      onProgress,
-    });
+    const opened = await cache;
+    const lockName = `claude-code-load-${await pageShimKey()}-${request.version}`;
+
+    return exclusively(lockName, async () =>
+      loadClaudeCode({
+        steps,
+        cache: opened,
+        onProgress,
+      }),
+    );
   };
 }
 
