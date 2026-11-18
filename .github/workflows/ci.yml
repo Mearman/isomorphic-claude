@@ -50,7 +50,6 @@ jobs:
           tar xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
       - run: ./actionlint -color
 
-  # No job here fetches, extracts or holds Claude Code: the bundle is built from an installed copy on a machine that has one, never in CI.
   verify:
     name: Verify (${{ matrix.check }})
     strategy:
@@ -71,11 +70,76 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm run ${{ matrix.check }}
 
+  # The end-to-end scripts drive the built page in headless Chromium against the CLI bundle, which `build:bundle` builds from an installed Claude Code. The job installs a pinned copy of each from the npm registry and Playwright's download host, caches only those two installs, builds the bundle on the runner and leaves it there: the bundle and everything extracted from the binary are never cached, uploaded or printed (the README's terms section).
+  e2e:
+    name: E2E
+    runs-on: exadev-runners
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      # Bumped by hand with the same care as a dependency: the bundle must still build and every script still pass.
+      CLAUDE_CODE_VERSION: "2.1.309"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Pick the Claude Code platform package
+        run: |
+          case "$(uname -m)" in
+            aarch64) platform=linux-arm64 ;;
+            x86_64) platform=linux-x64 ;;
+            *) echo "unsupported machine $(uname -m)"; exit 1 ;;
+          esac
+          echo "CLAUDE_PLATFORM=$platform" >> "$GITHUB_ENV"
+          echo "CLAUDE_DIR=$RUNNER_TEMP/claude-code" >> "$GITHUB_ENV"
+      - name: Cache Claude Code
+        id: claude-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CLAUDE_DIR }}
+          key: claude-code-${{ env.CLAUDE_PLATFORM }}-${{ env.CLAUDE_CODE_VERSION }}
+      - name: Install Claude Code
+        if: steps.claude-cache.outputs.cache-hit != 'true'
+        # npm checks the tarball against the registry's integrity hash; scripts stay off.
+        run: npm install --prefix "$CLAUDE_DIR" --ignore-scripts --no-audit --no-fund "@anthropic-ai/claude-code-${CLAUDE_PLATFORM}@${CLAUDE_CODE_VERSION}"
+      - name: Cache Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-headless-shell-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium
+        run: pnpm --filter claude-browser exec playwright-core install chromium-headless-shell
+      - name: Install system libraries and ripgrep
+        run: |
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y -qq --no-install-recommends ripgrep
+          sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
+      - name: Build the bundle
+        run: |
+          binary="$CLAUDE_DIR/node_modules/@anthropic-ai/claude-code-${CLAUDE_PLATFORM}/claude"
+          chmod +x "$binary"
+          CLAUDE_BINARY="$binary" pnpm run build:bundle
+      - name: pnpm run e2e
+        run: pnpm run e2e
+      - name: pnpm run e2e:credentials
+        run: pnpm run e2e:credentials
+      - name: pnpm run e2e:storage
+        run: pnpm run e2e:storage
+      - name: pnpm run e2e:calls
+        run: pnpm run e2e:calls
+      - name: pnpm run e2e:remote
+        run: pnpm run e2e:remote
+
   # A single stable target aggregating every job that runs on every pull request, so a job can be added, renamed or split without changing the repository's settings. if: always() so it still runs and fails when a needed job failed or was cancelled.
   required-checks:
     name: Required Checks
     if: always()
-    needs: [commitlint, actionlint, verify]
+    needs: [commitlint, actionlint, verify, e2e]
     runs-on: exadev-runners
     timeout-minutes: 5
     steps:

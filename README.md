@@ -10,7 +10,7 @@ This repository is private and stays private. Anthropic's terms bar reverse engi
 - nothing built here ships, is published or is offered to anyone else without Anthropic's say-so;
 - the repository holds only the shim, the build tooling, the server and the chat page, written here.
 
-CI never fetches, extracts or holds Claude Code.
+CI is the one exception, and only for the end-to-end job: on the repository's own runners it installs a pinned Claude Code from the npm registry and builds the bundle there, caching just that install and the browser. The bundle and everything extracted stay on the runner, and are never cached, uploaded as an artifact or printed.
 
 ## How it works
 
@@ -59,6 +59,7 @@ By default a run reaches a model through the gateway. The auth control beside th
 ## Checks
 
 - `pnpm run verify` runs typecheck, lint and the unit tests (the DOM tests use jsdom).
+- The `E2E` job in CI runs every end-to-end script below on the runner fleet (a pinned Claude Code and Chromium headless shell, installed and cached by the job) and is part of the required checks; the scripts run the same way on a developer machine.
 - `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero when it is missing.
 - `pnpm run e2e:credentials` checks, against a mock standing in for the Anthropic API, that a key and a token typed on the page arrive as the right headers, that no stored database or web storage holds either, and that the gateway path still works.
 - `pnpm run e2e:fallback` forces each latest-mode failure and checks the page falls back and says why; `pnpm run e2e:latest-fixture` runs latest mode against a local fake registry serving a synthetic package.
