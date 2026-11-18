@@ -1,5 +1,5 @@
 import http from "node:http";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
 import { z } from "zod";
 
@@ -62,6 +62,8 @@ export interface RequestSummary {
   result?: string;
   /** Whether that tool result was an error. */
   resultIsError?: boolean;
+  /** The credential headers the request carried, as sent: `x-api-key` for a key, `authorization` for a token. */
+  auth: { readonly apiKey?: string; readonly authorization?: string };
 }
 
 /** A running mock: its port, the requests it has seen so far and how to stop it. */
@@ -226,7 +228,12 @@ function describeBlock(block: Block): string {
 }
 
 /** The summary the mock records of a request. */
-function summarise(method: string, url: string, request: MessagesRequest): RequestSummary {
+function summarise(
+  method: string,
+  url: string,
+  request: MessagesRequest,
+  headers: IncomingHttpHeaders,
+): RequestSummary {
   const messages = request.messages ?? [];
   const shape = messages
     .slice(-SHAPE_MESSAGES)
@@ -237,9 +244,16 @@ function summarise(method: string, url: string, request: MessagesRequest): Reque
     ? blocksOf(last.content).find((block) => block.type === "tool_result")
     : undefined;
 
+  const apiKey = headers["x-api-key"];
+  const authorization = headers.authorization;
+
   return {
     method,
     url,
+    auth: {
+      ...(typeof apiKey === "string" ? { apiKey } : {}),
+      ...(typeof authorization === "string" ? { authorization } : {}),
+    },
     toolCount: request.tools?.length ?? 0,
     toolNames: toolNamesOf(request),
     deferredToolNames: deferredToolNamesOf(request),
@@ -460,7 +474,7 @@ export async function startMockMessages(
       return;
     }
     const body = parseRequest(await text(request));
-    requests.push(summarise(method, url, body));
+    requests.push(summarise(method, url, body, request.headers));
     if ((body.tools?.length ?? 0) > 0) latestResults = toolResultsOf(body);
     if (url.startsWith("/v1/messages/count_tokens")) {
       sendJson(response, { input_tokens: INPUT_TOKENS });

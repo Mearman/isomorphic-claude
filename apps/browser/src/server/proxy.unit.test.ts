@@ -3,7 +3,15 @@ import type { IncomingHttpHeaders } from "node:http";
 import { text } from "node:stream/consumers";
 import { afterEach, describe, expect, it } from "vitest";
 import { call, closeServer, listenOnFreePort } from "claude-runtime/testing/http-client.ts";
-import { gatewayTarget, isGatewayUrl, proxyToGateway, refuse } from "./proxy.ts";
+import {
+  anthropicPath,
+  gatewayTarget,
+  isAnthropicUrl,
+  isGatewayUrl,
+  proxyToAnthropic,
+  proxyToGateway,
+  refuse,
+} from "./proxy.ts";
 
 const open: http.Server[] = [];
 
@@ -228,5 +236,97 @@ describe("proxyToGateway", () => {
     request.destroy();
     await closed.promise;
     expect(upstreamClosed).toBe(true);
+  });
+});
+
+describe("the Anthropic relay", () => {
+  /** A front server that relays every `/anthropic` request to the server on `upstreamPort`. */
+  async function anthropicFront(upstreamPort: number): Promise<number> {
+    const { port } = await listen((request, response) => {
+      const path = anthropicPath(request.url ?? "");
+      if (path === undefined) refuse(response);
+      else {
+        proxyToAnthropic(
+          request,
+          response,
+          new URL(`http://127.0.0.1:${String(upstreamPort)}`),
+          path,
+        );
+      }
+    });
+
+    return port;
+  }
+
+  it("names its own urls and the path to ask for", () => {
+    expect(isAnthropicUrl("/anthropic/v1/messages")).toBe(true);
+    expect(isAnthropicUrl("/anthropic")).toBe(true);
+    expect(isAnthropicUrl("/anthropic?x=1")).toBe(true);
+    expect(isAnthropicUrl("/anthropic-evil/v1")).toBe(false);
+    expect(isAnthropicUrl("/gw/8080")).toBe(false);
+    expect(anthropicPath("/anthropic/v1/messages?beta=true")).toBe("/v1/messages?beta=true");
+    expect(anthropicPath("/anthropic?x=1")).toBe("/?x=1");
+    expect(anthropicPath("/anthropic")).toBeUndefined();
+  });
+
+  it("passes the key and the body on, drops the browser's origin, referer, cookie and sec headers, and always asks the fixed upstream", async () => {
+    let seen: IncomingHttpHeaders = {};
+    let seenUrl = "";
+    let seenBody = "";
+    const upstream = await listen((request, response) => {
+      seen = request.headers;
+      seenUrl = request.url ?? "";
+      void text(request).then((body) => {
+        seenBody = body;
+        response.writeHead(200, { "content-type": "text/plain" });
+        response.end("ok");
+      });
+    });
+    const port = await anthropicFront(upstream.port);
+    const reply = await new Promise<string>((resolve, reject) => {
+      const outgoing = http.request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/anthropic/v1/messages",
+          method: "POST",
+          headers: {
+            "x-api-key": "canary-key",
+            authorization: "Bearer canary-token",
+            origin: "http://127.0.0.1:5173",
+            referer: "http://127.0.0.1:5173/",
+            cookie: "a=b",
+            "sec-fetch-mode": "cors",
+            "x-forwarded-for": "1.2.3.4",
+          },
+        },
+        (incoming) => {
+          void text(incoming).then(resolve, reject);
+        },
+      );
+      outgoing.on("error", reject);
+      outgoing.end('{"model":"m"}');
+    });
+
+    expect(reply).toBe("ok");
+    expect(seenUrl).toBe("/v1/messages");
+    expect(seenBody).toBe('{"model":"m"}');
+    expect(seen["x-api-key"]).toBe("canary-key");
+    expect(seen.authorization).toBe("Bearer canary-token");
+    expect(seen.host).toBe(`127.0.0.1:${String(upstream.port)}`);
+    for (const name of ["origin", "referer", "cookie", "sec-fetch-mode", "x-forwarded-for"]) {
+      expect(seen[name]).toBeUndefined();
+    }
+  });
+
+  it("answers 502 with the reason when the upstream cannot be reached", async () => {
+    const dead = await listen(() => undefined);
+    const deadPort = dead.port;
+    await closeServer(dead.server);
+    const port = await anthropicFront(deadPort);
+    const reply = await call({ port, path: "/anthropic/v1/messages" });
+
+    expect(reply.status).toBe(502);
+    expect(reply.body).toContain("unreachable");
   });
 });

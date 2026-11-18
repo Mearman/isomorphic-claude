@@ -1,6 +1,8 @@
 import http from "node:http";
+import https from "node:https";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
+import { ANTHROPIC_PREFIX } from "claude-runtime/host/scenario.ts";
 import { isIsolationHeader } from "./isolation.ts";
 
 /** The path prefix under which the server relays to a gateway on this machine. */
@@ -119,4 +121,89 @@ export function proxyToGateway(
     upstream.destroy();
   });
   request.pipe(upstream);
+}
+
+/** The one host the Anthropic relay connects to unless a test names another. */
+export const ANTHROPIC_UPSTREAM = "https://api.anthropic.com";
+
+/** Whether a request URL belongs to the Anthropic relay, so a malformed one is refused and not served as a file. */
+export function isAnthropicUrl(url: string): boolean {
+  return (
+    url === ANTHROPIC_PREFIX ||
+    url.startsWith(`${ANTHROPIC_PREFIX}/`) ||
+    url.startsWith(`${ANTHROPIC_PREFIX}?`)
+  );
+}
+
+/** The path and query to ask the Anthropic upstream for, or `undefined` for a URL that is only the prefix. */
+export function anthropicPath(url: string): string | undefined {
+  const rest = url.slice(ANTHROPIC_PREFIX.length);
+  if (rest === "") return undefined;
+
+  return rest.startsWith("?") ? `/${rest}` : rest;
+}
+
+/** Request headers the relay never forwards: the page's own origin and storage (the API refuses a browser origin it has not been told to allow), hop-by-hop headers and anything the browser adds about where the request came from. */
+function isBrowserHeader(name: string): boolean {
+  return (
+    name === "origin" ||
+    name === "referer" ||
+    name === "cookie" ||
+    name === "host" ||
+    name === "connection" ||
+    name.startsWith("sec-") ||
+    name.startsWith("x-forwarded-")
+  );
+}
+
+/**
+ * Relays `request` to the Anthropic API at `upstream` and streams the reply back unbuffered.
+ * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
+ */
+export function proxyToAnthropic(
+  request: IncomingMessage,
+  response: ServerResponse,
+  upstream: Readonly<URL>,
+  path: string,
+): void {
+  const send = upstream.protocol === "https:" ? https.request : http.request;
+  const outgoing = send(
+    {
+      host: upstream.hostname,
+      port: upstream.port === "" ? undefined : Number(upstream.port),
+      path,
+      method: request.method,
+      headers: {
+        ...Object.fromEntries(
+          Object.entries(request.headers).filter(([name]) => !isBrowserHeader(name)),
+        ),
+        host: upstream.host,
+      },
+    },
+    (reply) => {
+      response.writeHead(
+        reply.statusCode ?? BAD_GATEWAY,
+        reply.statusMessage,
+        withoutIsolation(reply.headers),
+      );
+      response.flushHeaders();
+      reply.on("error", () => {
+        response.destroy();
+      });
+      reply.pipe(response);
+    },
+  );
+  outgoing.on("error", (error) => {
+    if (response.headersSent) {
+      response.destroy();
+
+      return;
+    }
+    response.writeHead(BAD_GATEWAY, { "content-type": "text/plain; charset=utf-8" });
+    response.end(`${upstream.host} unreachable: ${error.message}`);
+  });
+  response.on("close", () => {
+    outgoing.destroy();
+  });
+  request.pipe(outgoing);
 }

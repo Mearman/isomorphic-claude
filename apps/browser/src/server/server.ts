@@ -6,7 +6,16 @@ import { isIP } from "node:net";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ISOLATION_HEADERS } from "./isolation.ts";
-import { gatewayTarget, isGatewayUrl, proxyToGateway, refuse } from "./proxy.ts";
+import {
+  ANTHROPIC_UPSTREAM,
+  anthropicPath,
+  gatewayTarget,
+  isAnthropicUrl,
+  isGatewayUrl,
+  proxyToAnthropic,
+  proxyToGateway,
+  refuse,
+} from "./proxy.ts";
 
 /** Where the server finds what it serves and which address it may listen on. */
 export interface ServerOptions {
@@ -16,6 +25,8 @@ export interface ServerOptions {
   bundleDir: string;
   /** The address to listen on, which must be a loopback address. */
   host: string;
+  /** The origin the `/anthropic` relay connects to, read for each request; defaults to the Anthropic API. Only a test names another. */
+  anthropicUpstream?: () => string;
 }
 
 /** The options of `startServer`: the server's own and the port to listen on (0 picks a free one). */
@@ -161,7 +172,10 @@ function reply(response: ServerResponse, status: number, message: string): void 
   response.end(message);
 }
 
-/** Serves a request: the gateway relay, or a file from the page or bundle directory. */
+/** The Anthropic API, which the relay reaches unless a test says otherwise. */
+const defaultUpstream = (): string => ANTHROPIC_UPSTREAM;
+
+/** Serves a request: the gateway relay, the Anthropic relay, or a file from the page or bundle directory. */
 async function handle(
   request: IncomingMessage,
   response: ServerResponse,
@@ -172,6 +186,20 @@ async function handle(
     const target = gatewayTarget(url);
     if (target === undefined) refuse(response);
     else proxyToGateway(request, response, target);
+
+    return;
+  }
+  if (isAnthropicUrl(url)) {
+    const upstreamPath = anthropicPath(url);
+    if (upstreamPath === undefined) refuse(response);
+    else {
+      proxyToAnthropic(
+        request,
+        response,
+        new URL((options.anthropicUpstream ?? defaultUpstream)()),
+        upstreamPath,
+      );
+    }
 
     return;
   }
@@ -212,7 +240,7 @@ async function handle(
 }
 
 /**
- * Builds the server for the page, the shim bundle and the `/gw/<port>` relay, without listening: `startServer` starts it.
+ * Builds the server for the page, the shim bundle and the `/gw/<port>` and `/anthropic` relays, without listening: `startServer` starts it.
  * Every response, a 404 and a relayed reply included, carries the cross-origin isolation headers.
  * Throws when `options.host` is not a loopback address.
  */

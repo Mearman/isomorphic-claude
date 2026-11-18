@@ -18,9 +18,26 @@ export interface LatestSettings {
   readonly platform: PlatformOption;
 }
 
+/** What a run authenticates with: the loopback gateway, which needs nothing, an Anthropic API key, or the token `claude setup-token` mints for a Claude subscription. */
+export type CredentialKind = "gateway" | "apiKey" | "oauthToken";
+
+/** The credential as typed: its kind and the secret. It is held in page memory only and is never part of a saved session. */
+export interface Credential {
+  readonly kind: CredentialKind;
+  readonly value: string;
+}
+
+/** The credential of a page nobody has set one on: the gateway, with no secret. */
+export const noCredential: Credential = { kind: "gateway", value: "" };
+
+/** How a validated run reaches a model: a gateway port on this machine, or the Anthropic API with a key or a subscription token. */
+export type Auth =
+  | { readonly kind: "gateway"; readonly port: number }
+  | { readonly kind: "apiKey" | "oauthToken"; readonly secret: string };
+
 /** Options that have passed validation. */
 export interface RunOptions {
-  readonly port: number;
+  readonly auth: Auth;
   readonly model: string;
   readonly effort: string;
   readonly minutes: number;
@@ -87,21 +104,36 @@ const SHIM_PROGRAMS = [
 
 const SHIM_MARKER = "#!shim\n";
 
-/** Checks the typed options: the gateway port is a whole number from 1024 to 65535, an empty effort means medium, an unusable limit means fifteen minutes. */
-export function validateOptions(options: Options): Validation {
+/** How a run authenticates, from the typed options and credential: a real key or token needs a value and no port, the gateway needs a whole port from 1024 to 65535. */
+function authOf(options: Options, credential: Credential): Auth | string {
+  if (credential.kind !== "gateway") {
+    const secret = credential.value.trim();
+
+    return secret === ""
+      ? "enter the key or token, or choose the gateway"
+      : { kind: credential.kind, secret };
+  }
   const port = Number(options.gateway);
   if (!Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT) {
-    return {
-      ok: false,
-      message: `the gateway port is a number from ${String(MIN_PORT)} to ${String(MAX_PORT)}`,
-    };
+    return `the gateway port is a number from ${String(MIN_PORT)} to ${String(MAX_PORT)}`;
   }
+
+  return { kind: "gateway", port };
+}
+
+/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an unusable limit means fifteen minutes. */
+export function validateOptions(
+  options: Options,
+  credential: Credential = noCredential,
+): Validation {
+  const auth = authOf(options, credential);
+  if (typeof auth === "string") return { ok: false, message: auth };
   const minutes = Number(options.limit);
 
   return {
     ok: true,
     value: {
-      port,
+      auth,
       model: options.model.trim(),
       effort: options.effort.trim() || DEFAULT_EFFORT,
       minutes: minutes || DEFAULT_MINUTES,
@@ -117,7 +149,7 @@ export interface ScenarioInput {
   readonly files: Files;
   /** The conversation to resume, or none for a new one. */
   readonly sessionId: string | null;
-  /** The page's own origin, which proxies the gateway at `/gw/<port>`. */
+  /** The page's own origin, which proxies the gateway at `/gw/<port>` and the Anthropic API at `/anthropic`. */
   readonly origin: string;
 }
 
@@ -164,6 +196,24 @@ export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInp
   };
 }
 
+/** The path under the page's origin that the server relays to the Anthropic API. */
+export const ANTHROPIC_PREFIX = "/anthropic";
+
+/** The environment that points the CLI at its model: the gateway relay with a throwaway key, or the API relay with the person's own key or token (the only place the secret goes). */
+function authEnv(auth: Auth, origin: string): Record<string, string> {
+  if (auth.kind === "gateway") {
+    return {
+      ANTHROPIC_BASE_URL: `${origin}/gw/${String(auth.port)}`,
+      ANTHROPIC_API_KEY: "sk-throwaway-loopback-gateway",
+    };
+  }
+  const base = { ANTHROPIC_BASE_URL: `${origin}${ANTHROPIC_PREFIX}` };
+
+  return auth.kind === "apiKey"
+    ? { ...base, ANTHROPIC_API_KEY: auth.secret }
+    : { ...base, CLAUDE_CODE_OAUTH_TOKEN: auth.secret };
+}
+
 /** The scenario for one message: the CLI arguments and environment of the earlier plain page, resuming `sessionId` when there is one. */
 export function buildScenario({
   prompt,
@@ -190,8 +240,7 @@ export function buildScenario({
     ],
     env: {
       ...BASE_ENV,
-      ANTHROPIC_BASE_URL: `${origin}/gw/${String(options.port)}`,
-      ANTHROPIC_API_KEY: "sk-throwaway-loopback-gateway",
+      ...authEnv(options.auth, origin),
       ANTHROPIC_MODEL: options.model,
       ANTHROPIC_SMALL_FAST_MODEL: options.model,
       CLAUDE_CODE_EFFORT_LEVEL: options.effort,

@@ -25,6 +25,8 @@ export interface HarnessOptions {
   bundleDir?: string;
   /** The built page. Defaults to `dist/page` under the repository. */
   pageDir?: string;
+  /** The index in `mock` of the mock the page server's `/anthropic` relay reaches in place of the Anthropic API, so a test can see the credential headers that arrive. Without it the relay would reach the real API. */
+  anthropicUpstreamMock?: number;
   /** Extra routes answered ahead of the server's own, keyed by exact request path (query string excluded). They carry the isolation headers. */
   extraRoutes?: Readonly<Record<string, RouteHandler>>;
 }
@@ -169,6 +171,16 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
     pageDir: options.pageDir ?? path.join(REPOSITORY, "dist", "page"),
     bundleDir: options.bundleDir ?? path.join(REPOSITORY, "dist"),
     host: LOOPBACK,
+    ...(options.anthropicUpstreamMock === undefined
+      ? {}
+      : {
+          anthropicUpstream: () => {
+            const mock = mocks[options.anthropicUpstreamMock ?? 0];
+            if (mock === undefined) throw new Error("anthropicUpstreamMock names no started mock");
+
+            return `http://${LOOPBACK}:${String(mock.port)}`;
+          },
+        }),
   });
   const server =
     options.extraRoutes === undefined ? pageServer : withRoutes(pageServer, options.extraRoutes);

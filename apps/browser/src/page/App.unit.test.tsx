@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import { App } from "./App.tsx";
+import type { PageSession } from "./persistence.ts";
 import type { LatestLoader, LatestRequest } from "./latest/loader.ts";
 import { assistant, done, init, lines } from "./stream.fixtures.ts";
 
@@ -292,5 +293,114 @@ describe("App with latest mode", () => {
 
     expect(status()).toBe("latest: /version.json answered 404");
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  describe("with a real credential", () => {
+    const CANARY = "e2e-credential-canary";
+
+    /** Picks the credential kind and types the secret, as a person would. */
+    async function enter(kind: string): Promise<void> {
+      await userEvent.click(document.getElementById("credential-kind") ?? document.body);
+      await userEvent.click(await screen.findByRole("option", { name: kind }));
+      await userEvent.type(document.getElementById("credential") ?? document.body, CANARY);
+    }
+
+    /** A stored session that records everything the page writes to it. */
+    function recordingSession(): { session: PageSession; written: string[] } {
+      const written: string[] = [];
+      const snapshot = { files: {}, turns: [], sessionId: null };
+      const session: PageSession = {
+        id: "s",
+        load: async () => Promise.resolve(snapshot),
+        adopt: () => undefined,
+        seed: async (files) => {
+          written.push(JSON.stringify(files));
+
+          return Promise.resolve();
+        },
+        replaceFiles: async (files) => {
+          written.push(JSON.stringify(files));
+
+          return Promise.resolve();
+        },
+        save: async (saved) => {
+          written.push(JSON.stringify(saved));
+
+          return Promise.resolve();
+        },
+        watch: () => () => undefined,
+      };
+
+      return { session, written };
+    }
+
+    it("an api key from the page reaches the run as ANTHROPIC_API_KEY", async () => {
+      render(<App />);
+      await enter("apiKey");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
+      expect(window.__SCENARIO?.env["ANTHROPIC_BASE_URL"]).toBe(
+        `${window.location.origin}/anthropic`,
+      );
+    });
+
+    it("an oauth token from the page reaches the run as CLAUDE_CODE_OAUTH_TOKEN", async () => {
+      render(<App />);
+      await enter("oauthToken");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      expect(window.__SCENARIO?.env["CLAUDE_CODE_OAUTH_TOKEN"]).toBe(CANARY);
+      expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBeUndefined();
+    });
+
+    it("the credential is not saved with the session", async () => {
+      const { session, written } = recordingSession();
+      render(<App session={session} />);
+      await enter("apiKey");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      const frame = document.querySelector("iframe");
+      if (frame === null) throw new Error("no frame");
+      fromFrame(frame, {
+        type: "done",
+        out: { stdout: lines(init, done), stderr: "" },
+        exit: 0,
+        errors: [],
+      });
+      await act(async () => Promise.resolve());
+
+      expect(written.length).toBeGreaterThan(0);
+      expect(written.join("\n")).not.toContain(CANARY);
+    });
+
+    it("the scenario is not kept on the window once the run ends", async () => {
+      render(<App />);
+      await enter("apiKey");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await userEvent.keyboard("{Escape}");
+
+      expect(window.__SCENARIO).toBeUndefined();
+    });
+
+    it("the credential is cleared when the page is reloaded", async () => {
+      render(<App />);
+      await enter("apiKey");
+      expect(document.getElementById("credential")).toHaveProperty("value", CANARY);
+      cleanup();
+      render(<App />);
+
+      expect(document.getElementById("credential")).toBeNull();
+      expect(document.getElementById("credential-kind")?.textContent).toContain("gateway");
+    });
+
+    it("does not run with a key or token field left empty", async () => {
+      render(<App />);
+      await userEvent.click(document.getElementById("credential-kind") ?? document.body);
+      await userEvent.click(await screen.findByRole("option", { name: "apiKey" }));
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      expect(status()).toBe("enter the key or token, or choose the gateway");
+      expect(document.querySelector("iframe")).toBeNull();
+    });
   });
 });

@@ -19,7 +19,7 @@ The shim is applied once, when the bundle is built, and runs in the browser:
 1. `pnpm run build:bundle` finds an installed Claude Code (`CLAUDE_BINARY`, then `claude` on the path, then the usual install directories), reads the module graph out of its Bun standalone executable (Mach-O and ELF), and bundles it with esbuild into `dist/cli.browser.mjs` and `dist/assets.json`.
 2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `packages/node-shims/src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
 3. In the page, a runner frame sets `process` (arguments, environment, working directory) and a seed file tree, loads the bundle, and the CLI runs on the browser's own JavaScript engine. File access goes to an in-memory tree, programs run as small JavaScript implementations (a mini shell, a ripgrep subset, the coreutils), and model calls go out through `fetch` to the page's own origin.
-4. The server (`apps/browser/src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, and relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535.
+4. The server (`apps/browser/src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535, and relays `/anthropic` to the Anthropic API.
 
 ### Latest mode
 
@@ -50,12 +50,17 @@ pnpm start                 # ssh forward to a model gateway, then the page serve
 
 `pnpm run dev` and `pnpm run preview` run the page under Vite with hot reload: a plugin in `apps/browser/src/server/vite-plugin.ts` gives it the isolation headers and the same guarded `/gw/<port>` relay, and serves the built bundle when it exists.
 
+### A real Anthropic account
+
+By default a run reaches a model through the gateway. The auth control beside the gateway field switches it to your own Anthropic API key (`apiKey`) or to the token that `claude setup-token` mints for a Claude subscription (`oauthToken`). The secret is masked, is passed to the CLI only as `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`, and lives in page memory only: it is never saved with the session or written to a file, and reloading the page clears it. The CLI's requests go to the page's own `/anthropic` path, which the server relays to the Anthropic API (a fixed host, with the browser's origin, referer and cookies dropped). The page is for your own use under your own credentials; the terms above still apply to anything beyond that.
+
 `pnpm start --dry-run` prints the two commands it would run. The gateway is whatever answers on the forwarded port; the page's gateway-port field and model field choose it. Set the effort field to a level the model's chat template accepts.
 
 ## Checks
 
 - `pnpm run verify` runs typecheck, lint and the unit tests (the DOM tests use jsdom).
 - `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero when it is missing.
+- `pnpm run e2e:credentials` checks, against a mock standing in for the Anthropic API, that a key and a token typed on the page arrive as the right headers, that no stored database or web storage holds either, and that the gateway path still works.
 - `pnpm run e2e:fallback` forces each latest-mode failure and checks the page falls back and says why; `pnpm run e2e:latest-fixture` runs latest mode against a local fake registry serving a synthetic package.
 - `pnpm run e2e:remote` runs the CLI bundle in a worker thread whose shims call a provider in another process: a sandbox agent over a real temporary directory. It lists every tool the CLI offers the model and classifies each as touching the agent's machine or not, failing on a name it does not know, and calls every one that does: Bash (in the foreground, in the background, past its timeout, and stopped as a background task), Read, Write, Edit, Glob, Grep, NotebookEdit, Skill, the worktree tools and the tool of a stdio MCP server the CLI starts there. It needs the bundle, no browser, and a machine with `bash`, `git` and ripgrep.
 - CI runs typecheck, lint, format, tests and the Storybook build on the organisation's self-hosted runners.

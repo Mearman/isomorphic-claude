@@ -12,9 +12,11 @@ import type { Files, FrameMessage, Output, Scenario } from "claude-runtime/host/
 import {
   buildScenario,
   defaultLatest,
+  noCredential,
   defaultOptions,
   STARTING_FILES,
   validateOptions,
+  type Credential,
   type LatestSettings,
   type Options,
 } from "claude-runtime/host/scenario.ts";
@@ -47,6 +49,8 @@ export interface State {
   readonly status: string;
   readonly draft: string;
   readonly options: Options;
+  /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
+  readonly credential: Credential;
   /** The Latest control: whether the newest Claude Code is loaded before the first message, from which registry and platform. */
   readonly latest: LatestSettings;
   /** How far the loader has got while it works, or none. */
@@ -64,6 +68,7 @@ export interface State {
 export type Action =
   | { readonly type: "draft"; readonly value: string }
   | { readonly type: "option"; readonly key: keyof Options; readonly value: string }
+  | { readonly type: "credential"; readonly patch: Partial<Credential> }
   | { readonly type: "latest-setting"; readonly patch: Partial<LatestSettings> }
   | { readonly type: "latest-start" }
   | { readonly type: "latest-progress"; readonly progress: LoadProgress }
@@ -90,6 +95,7 @@ export function initialState(): State {
     status: "idle",
     draft: DEFAULT_DRAFT,
     options: defaultOptions,
+    credential: noCredential,
     latest: defaultLatest,
     loading: null,
     source: null,
@@ -120,7 +126,7 @@ function finalStatus(exit: number | null, errors: readonly string[]): string {
 function send(state: State, origin: string, session: string | undefined): State {
   const prompt = state.draft.trim();
   if (state.run !== null || state.loading !== null || prompt === "") return state;
-  const checked = validateOptions(state.options);
+  const checked = validateOptions(state.options, state.credential);
   if (!checked.ok) return { ...state, status: checked.message };
   const runs = state.runs + 1;
 
@@ -248,6 +254,8 @@ export function reduce(state: State, action: Action): State {
       return { ...state, draft: action.value };
     case "option":
       return { ...state, options: { ...state.options, [action.key]: action.value } };
+    case "credential":
+      return { ...state, credential: { ...state.credential, ...action.patch } };
     case "latest-setting":
       return latestSetting(state, action.patch);
     case "latest-start":

@@ -28,16 +28,21 @@ export function RunnerFrame({ run, onMessage }: RunnerFrameProps): ReactElement 
   useLayoutEffect(() => {
     if (run === null) return undefined;
     const { scenario, bundle } = run;
+    // The frame reads the scenario, which carries any key or token in its environment, once as it loads; the page does not keep it past the run.
+    const clear = (): void => {
+      delete window.__SCENARIO;
+    };
     if (bundle === null) {
       window.__SCENARIO = scenario;
 
-      return undefined;
+      return clear;
     }
     // The frame imports the bundle from this URL, which the page revokes when the run ends.
     const bundleUrl = URL.createObjectURL(new Blob([bundle.bundle], { type: "text/javascript" }));
     window.__SCENARIO = { ...scenario, bundleUrl, assets: { ...bundle.assets } };
 
     return () => {
+      clear();
       URL.revokeObjectURL(bundleUrl);
     };
   }, [run]);

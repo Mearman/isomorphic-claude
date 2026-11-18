@@ -333,7 +333,7 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
     const scenario = buildScenario({
       prompt: "walk the tools",
       options: {
-        port: mock.port,
+        auth: { kind: "gateway", port: mock.port },
         model: "mock",
         effort: "medium",
         minutes: TIMEOUT_MS / MS_PER_MINUTE,

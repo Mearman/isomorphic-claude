@@ -39,7 +39,13 @@ beforeAll(async () => {
   await writeFile(path.join(workspace, "outside.txt"), "outside");
   await writeFile(path.join(workspace, "page-secret.txt"), "sibling with the same prefix");
   await symlink(path.join(workspace, "outside.txt"), path.join(pageDir, "assets", "link.txt"));
-  running = await startServer({ pageDir, bundleDir, host: "127.0.0.1", port: 0 });
+  running = await startServer({
+    pageDir,
+    bundleDir,
+    host: "127.0.0.1",
+    port: 0,
+    anthropicUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
+  });
   upstream = http.createServer((request, response) => {
     response.writeHead(200, {
       "content-type": "text/plain",
@@ -160,6 +166,21 @@ describe("the gateway relay", () => {
     expect(relayed.body).toBe("upstream GET /v1/x?y=1");
     expectIsolated(relayed.headers);
     const refused = await call({ port: running.port, path: "/gw/80/v1/x" });
+    expect(refused.status).toBe(403);
+    expectIsolated(refused.headers);
+  });
+});
+
+describe("the Anthropic relay", () => {
+  it("relays to the named upstream with the isolation headers, and refuses the bare prefix", async () => {
+    const relayed = await call({
+      port: running.port,
+      path: "/anthropic/v1/messages?beta=true",
+    });
+    expect(relayed.status).toBe(200);
+    expect(relayed.body).toBe("upstream GET /v1/messages?beta=true");
+    expectIsolated(relayed.headers);
+    const refused = await call({ port: running.port, path: "/anthropic" });
     expect(refused.status).toBe(403);
     expectIsolated(refused.headers);
   });

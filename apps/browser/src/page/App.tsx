@@ -106,7 +106,11 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
         dispatch({ type: "send", origin, session: session.id });
       });
     };
-    if (loadLatest === undefined || !needsLatest(state) || !validateOptions(state.options).ok) {
+    if (
+      loadLatest === undefined ||
+      !needsLatest(state) ||
+      !validateOptions(state.options, state.credential).ok
+    ) {
       dispatchSend();
 
       return;
@@ -160,6 +164,12 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
             options={state.options}
             onChange={(key, value) => {
               dispatch({ type: "option", key, value });
+            }}
+            credential={{
+              settings: state.credential,
+              onChange: (patch) => {
+                dispatch({ type: "credential", patch });
+              },
             }}
             {...(loadLatest === undefined
               ? {}

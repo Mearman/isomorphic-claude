@@ -5,7 +5,16 @@ import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Plugin } from "vite";
 import { ISOLATION_HEADERS } from "./isolation.ts";
-import { gatewayTarget, isGatewayUrl, proxyToGateway, refuse } from "./proxy.ts";
+import {
+  ANTHROPIC_UPSTREAM,
+  anthropicPath,
+  gatewayTarget,
+  isAnthropicUrl,
+  isGatewayUrl,
+  proxyToAnthropic,
+  proxyToGateway,
+  refuse,
+} from "./proxy.ts";
 import { contentTypeOf } from "./server.ts";
 
 /** The status of a successful reply. */
@@ -59,7 +68,7 @@ async function serveBundleFile(
 }
 
 /**
- * A Vite plugin that lets `vite dev` and `vite preview` run the page the way the repository's own server does: the three cross-origin isolation headers (set natively through `server.headers` and `preview.headers`, and again on the responses this plugin answers itself), the loopback-only `/gw/<port>` relay with the same guard as `src/server` (ports 1024 to 65535 on 127.0.0.1, 403 for anything else, replies streamed), and the built bundle served from the site root (a 404 saying how to build it when it does not exist).
+ * A Vite plugin that lets `vite dev` and `vite preview` run the page the way the repository's own server does: the three cross-origin isolation headers (set natively through `server.headers` and `preview.headers`, and again on the responses this plugin answers itself), the `/anthropic` relay to the Anthropic API (a fixed host, the browser origin dropped) and the loopback-only `/gw/<port>` relay with the same guard as `src/server` (ports 1024 to 65535 on 127.0.0.1, 403 for anything else, replies streamed), and the built bundle served from the site root (a 404 saying how to build it when it does not exist).
  * Vite's own `server.proxy` cannot do the relay: its target is fixed and it has no port allow-list.
  */
 export function gatewayRelay(options: Readonly<GatewayRelayOptions> = {}): Plugin {
@@ -71,7 +80,7 @@ export function gatewayRelay(options: Readonly<GatewayRelayOptions> = {}): Plugi
   ): void => {
     const url = request.url ?? "/";
     const bundleFile = BUNDLE_ROUTES[pathOf(url)];
-    if (!isGatewayUrl(url) && bundleFile === undefined) {
+    if (!isGatewayUrl(url) && !isAnthropicUrl(url) && bundleFile === undefined) {
       next();
 
       return;
@@ -83,6 +92,13 @@ export function gatewayRelay(options: Readonly<GatewayRelayOptions> = {}): Plugi
         response.writeHead(NOT_FOUND, { "content-type": "text/plain; charset=utf-8" });
         response.end(NOT_BUILT);
       }, next);
+
+      return;
+    }
+    if (isAnthropicUrl(url)) {
+      const path = anthropicPath(url);
+      if (path === undefined) refuse(response);
+      else proxyToAnthropic(request, response, new URL(ANTHROPIC_UPSTREAM), path);
 
       return;
     }
