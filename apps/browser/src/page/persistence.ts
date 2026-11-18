@@ -34,10 +34,12 @@ export interface PageSession {
   load: () => Promise<Snapshot>;
   /** Records that the page now shows `snapshot` (a result of `load`), so a later `save` writes only what differs from it. */
   adopt: (snapshot: Snapshot) => void;
-  /** Records that the stored files are `files`, which a run wrote through its own connection, so a later `save` leaves them alone; the turns and the conversation id are untouched. */
-  adoptFiles: (files: Readonly<Files>) => void;
-  /** Writes what changed since the last `adopt` or `save` of this connection: files that differ, turns that are new or finished, the conversation id. A file or turn this connection never saw is left alone, so a tab never undoes another's write. */
-  save: (snapshot: Readonly<Snapshot>) => Promise<void>;
+  /** Writes `files` into the session when it holds no kept file at all, so a first run has the starting files. A session that holds any file is left as it is: the CLI's own files are never overwritten or recreated from what a tab last saw. */
+  seed: (files: Readonly<Files>) => Promise<void>;
+  /** Makes the session's files exactly `files`: writes each and removes every other kept file. Only for an explicit new conversation, never while a run works. */
+  replaceFiles: (files: Readonly<Files>) => Promise<void>;
+  /** Writes what changed since the last `adopt` or `save` of this connection: turns that are new or finished, the conversation id. Files are never written here, since the CLI owns them. A file or turn this connection never saw is left alone, so a tab never undoes another's write. */
+  save: (snapshot: Readonly<Pick<Snapshot, "turns" | "sessionId">>) => Promise<void>;
   /** Calls `onChange` after a write by any connection, this one included; returns the way to stop. */
   watch: (onChange: () => void) => () => void;
 }
@@ -70,7 +72,6 @@ function newTurnName(position: number): string {
 
 /** What this connection last took in or wrote, to write only differences. */
 interface Saved {
-  readonly files: Files;
   readonly turns: readonly { name: string; text: string }[];
   readonly sessionId: string | null;
 }
@@ -78,7 +79,7 @@ interface Saved {
 /** The stored session of one `provider-idb` connection. */
 export function createPageSession(provider: IdbProvider): PageSession {
   const { fs } = provider;
-  let saved: Saved = { files: {}, turns: [], sessionId: null };
+  let saved: Saved = { turns: [], sessionId: null };
   const keep = (next: Saved): void => {
     saved = next;
   };
@@ -128,19 +129,15 @@ export function createPageSession(provider: IdbProvider): PageSession {
   };
 
   /** The writes that bring the stored session from `before` to `snapshot`. */
-  const writesFor = (before: Readonly<Saved>, snapshot: Readonly<Snapshot>, next: Saved) => {
-    const changed = Object.entries(next.files).filter(
-      ([path, text]) => before.files[path] !== text,
-    );
-    const removed = Object.keys(before.files).filter((path) => !(path in next.files));
+  const writesFor = (
+    before: Readonly<Saved>,
+    snapshot: Readonly<Pick<Snapshot, "sessionId">>,
+    next: Saved,
+  ) => {
     const newTurns = next.turns.filter((turn, index) => before.turns[index]?.text !== turn.text);
     const goneTurns = before.turns.slice(next.turns.length);
 
     return async (): Promise<void> => {
-      await Promise.all(changed.map(async ([path, text]) => writeText(path, text)));
-      await Promise.all(
-        removed.map(async (path) => fs.rm({ path, recursive: false, force: true })),
-      );
       await Promise.all(
         newTurns.map(async (turn) => writeText(`${TURNS_DIRECTORY}/${turn.name}`, turn.text)),
       );
@@ -186,22 +183,37 @@ export function createPageSession(provider: IdbProvider): PageSession {
 
     adopt: (snapshot) => {
       keep({
-        files: snapshot.files,
         turns: turnFiles.get(snapshot) ?? [],
         sessionId: snapshot.sessionId,
       });
     },
 
-    adoptFiles: (files) => {
-      keep({ ...saved, files });
+    seed: async (files) => {
+      const held = await Promise.all(KEPT_ROOTS.map(filesBelow));
+      if (held.some((part) => Object.keys(part).length > 0)) return;
+      await Promise.all(
+        Object.entries(files)
+          .filter(([path]) => !path.startsWith(`${PAGE_DIRECTORY}/`))
+          .map(async ([path, text]) => writeText(path, text)),
+      );
+    },
+
+    replaceFiles: async (files) => {
+      const stored = (await Promise.all(KEPT_ROOTS.map(filesBelow))).reduce<Files>(
+        (all, part) => ({ ...all, ...part }),
+        {},
+      );
+      await Promise.all(
+        Object.keys(stored)
+          .filter((path) => !(path in files))
+          .map(async (path) => fs.rm({ path, recursive: false, force: true })),
+      );
+      await Promise.all(Object.entries(files).map(async ([path, text]) => writeText(path, text)));
     },
 
     save: async (snapshot) => {
       const before = saved;
       const next: Saved = {
-        files: Object.fromEntries(
-          Object.entries(snapshot.files).filter(([path]) => !path.startsWith(`${PAGE_DIRECTORY}/`)),
-        ),
         turns: snapshot.turns.map((turn, index) => ({
           name: before.turns[index]?.name ?? newTurnName(index),
           text: turnText(turn),

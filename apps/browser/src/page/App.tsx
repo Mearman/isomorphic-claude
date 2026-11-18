@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useReducer, useRef, type ReactElement } from "react";
 import type { LatestLoader } from "./latest/loader.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
 import type { PageSession } from "./persistence.ts";
@@ -44,14 +44,12 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
   useEffect(() => {
     busy.current = running;
   }, [running]);
-  // Whether a run works now and whether the page still has to take in the files it left, which the session holds, before it writes anything of its own.
+  // Whether a run works now: it writes the session's files itself, so a read of them meanwhile only updates the tree.
   const runActive = useRef(false);
-  const finishing = useRef(false);
-  const [finishingRun, setFinishingRun] = useState(false);
   useEffect(() => {
     runActive.current = state.run !== null;
   }, [state.run]);
-  const signature = JSON.stringify([state.files, state.turns, state.sessionId]);
+  const signature = JSON.stringify([state.turns, state.sessionId]);
   const reload = useCallback(() => {
     if (session === undefined) return;
     void session.load().then((snapshot) => {
@@ -61,10 +59,9 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
 
         return;
       }
-      if (busy.current || finishing.current) return;
+      if (busy.current) return;
       session.adopt(snapshot);
-      const files = filesOrStarting(snapshot.files);
-      stored.current = JSON.stringify([files, snapshot.turns, snapshot.sessionId]);
+      stored.current = JSON.stringify([snapshot.turns, snapshot.sessionId]);
       dispatch({ type: "restore", snapshot });
     });
   }, [session]);
@@ -75,38 +72,18 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
     return session.watch(reload);
   }, [session, reload]);
   useEffect(() => {
-    if (session === undefined || running || finishingRun || stored.current === null) return;
+    if (session === undefined || running || stored.current === null) return;
     if (stored.current === signature) return;
     stored.current = signature;
-    void session
-      .save({ files: state.files, turns: state.turns, sessionId: state.sessionId })
-      .then(reload);
-  }, [
-    session,
-    running,
-    finishingRun,
-    signature,
-    state.files,
-    state.turns,
-    state.sessionId,
-    reload,
-  ]);
+    void session.save({ turns: state.turns, sessionId: state.sessionId }).then(reload);
+  }, [session, running, signature, state.turns, state.sessionId, reload]);
   const onMessage = useCallback(
     (message: FrameMessage) => {
       if (session !== undefined && message.type === "done") {
-        // The run's last writes may follow the last change this tab heard of: read the files once more, adopt them as what is stored, and only then let the page write the turn.
-        finishing.current = true;
-        setFinishingRun(true);
-        void session
-          .load()
-          .then((snapshot) => {
-            session.adoptFiles(snapshot.files);
-            dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
-          })
-          .finally(() => {
-            finishing.current = false;
-            setFinishingRun(false);
-          });
+        // The run's last writes may follow the last change this tab heard of: read the files once more.
+        void session.load().then((snapshot) => {
+          dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
+        });
       }
       dispatch({ type: "frame", message });
     },
@@ -118,18 +95,16 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
   }, []);
   const send = (): void => {
     const origin = window.location.origin;
-    // The process works on the session's own files, so what this tab holds that the session lacks (the starting files, an edit) is written first.
+    // The process works on the session's own files: a session that holds none yet is given the starting files first.
     const dispatchSend = (): void => {
       if (session === undefined) {
         dispatch({ type: "send", origin });
 
         return;
       }
-      void session
-        .save({ files: state.files, turns: state.turns, sessionId: state.sessionId })
-        .then(() => {
-          dispatch({ type: "send", origin, session: session.id });
-        });
+      void session.seed(STARTING_FILES).then(() => {
+        dispatch({ type: "send", origin, session: session.id });
+      });
     };
     if (loadLatest === undefined || !needsLatest(state) || !validateOptions(state.options).ok) {
       dispatchSend();
@@ -175,6 +150,7 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
             }}
             onSend={send}
             onReset={() => {
+              if (!running) void session?.replaceFiles(STARTING_FILES);
               dispatch({ type: "reset" });
             }}
           >
