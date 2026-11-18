@@ -49,6 +49,7 @@ export const ASSERTIONS: readonly string[] = [
   ]),
   "both stopped messages stay in the transcript",
   "the page raised no errors",
+  "the script ran to its end",
 ];
 
 /** How long a mock holds back its reply in the Stop test: longer than the test, so only Stop ends the run. */
@@ -98,9 +99,10 @@ async function stopRun({ page, held, how, check }: StopRun): Promise<void> {
     async (error: unknown) => {
       const status = await textOf(page, "status");
       const shown = (await textOf(page, "output")).slice(-300);
+      const raw = (await textOf(page, "raw")).slice(-1500);
       const seen = held.requests.map((request) => request.url).join(", ");
       throw new Error(
-        `${how}: ${String(error)}; page status "${status}", mock saw [${seen}], output ${JSON.stringify(shown)}`,
+        `${how}: ${String(error)}; page status "${status}", mock saw [${seen}], output ${JSON.stringify(shown)}, raw ${JSON.stringify(raw)}`,
       );
     },
   );
@@ -253,6 +255,14 @@ export async function runChat(): Promise<Outcome[]> {
       "the page raised no errors",
       errors.length === 0,
       errors.length === 0 ? "none" : errors.join(" | ").slice(0, 400),
+    );
+    check("the script ran to its end", true, "every step ran");
+  } catch (error) {
+    // The outcomes reached so far are still reported, with the failure that ended the run.
+    check(
+      "the script ran to its end",
+      false,
+      error instanceof Error ? error.message : String(error),
     );
   } finally {
     await harness.close();
