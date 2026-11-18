@@ -1,33 +1,33 @@
 # browser-claude-code
 
-A private compatibility experiment: Claude Code's JavaScript running in a browser page, on a Node compatibility shim, with a chat page in front of it. The code that runs is the user's own installed copy of Claude Code, turned into a browser bundle on their machine. Nothing of Claude Code's is stored in this repository.
+A private compatibility experiment: Claude Code's JavaScript running in a browser page, on a Node compatibility shim, with a chat page in front of it. The code that runs is the published Claude Code release a person picks on the page: the page downloads it from the npm registry and turns it into a browser bundle in their own browser. Nothing of Claude Code's is stored in this repository.
 
 ## Terms and sharing
 
-This repository is private and stays private. Anthropic's terms bar reverse engineering, decompiling or duplicating its services and require the Claude Code binary to be unmodified and run as published when it is offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning an installed copy into a browser bundle sits inside that restriction, so:
+This repository is private and stays private. Anthropic's terms bar reverse engineering, decompiling or duplicating its services and require the Claude Code binary to be unmodified and run as published when it is offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning a published release into a browser bundle sits inside that restriction, so:
 
-- the extracted modules, the built bundle and every Claude Code asset are never committed, pushed, put in an issue or shared; `dist/` and `extract/` are git-ignored and the build reads them from the installed copy;
+- the extracted modules, the built bundle and every Claude Code asset are never committed, pushed, put in an issue or shared; the page builds them in the visitor's browser and keeps them in that browser's own storage, and the Node-side test scripts build theirs under the git-ignored `dist/` and `extract/`;
 - nothing built here ships, is published or is offered to anyone else without Anthropic's say-so;
 - the repository holds only the shim, the build tooling, the server and the chat page, written here.
 
-CI is the one exception, and only for the end-to-end job: on the repository's own runners it installs a pinned Claude Code from the npm registry and builds the bundle there, caching just that install and the browser. The bundle and everything extracted stay on the runner, and are never cached, uploaded as an artifact or printed.
+CI is the one exception, and only for the end-to-end job: on the repository's own runners the page downloads a pinned Claude Code from the npm registry through a mirror the scripts start and builds the bundle in a headless browser, and the two scripts that run a bundle without a browser build one from a pinned install of it. CI caches only the downloaded tarball, that install and the browser. A bundle and everything extracted stay in the browser or on the runner, and are never cached, uploaded as an artifact or printed.
 
 ## How it works
 
-The shim is applied once, when the bundle is built, and runs in the browser:
+The page picks a Claude Code version at run time, applies the shims to it in the browser, caches the result per version and runs it in the browser:
 
-1. `pnpm run build:bundle` finds an installed Claude Code (`CLAUDE_BINARY`, then `claude` on the path, then the usual install directories), reads the module graph out of its Bun standalone executable (Mach-O and ELF), and bundles it with esbuild into `dist/cli.browser.mjs` and `dist/assets.json`.
-2. The bundler redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `packages/node-shims/src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
-3. In the page, a runner frame sets `process` (arguments, environment, working directory) and a seed file tree, loads the bundle, and the CLI runs on the browser's own JavaScript engine. File access goes to an in-memory tree, programs run as small JavaScript implementations (a mini shell, a ripgrep subset, the coreutils), and model calls go out through `fetch` to the page's own origin.
-4. The server (`apps/browser/src/server`) serves the page and bundle with the cross-origin isolation headers the shim needs, relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535, and relays `/anthropic` to the Anthropic API.
+1. The version control lists the releases of the registry (`https://registry.npmjs.org` unless the registry field says another) that carry a package for the chosen platform, and the first message loads the chosen one: the page downloads that platform package's tarball, reads the module graph out of its Bun standalone executable (Mach-O and ELF), bundles it with esbuild-wasm, and smoke tests the bundle by booting it. The platform package is read only for its JavaScript, so it need not match the machine. An address can name the choice (`?version=2.1.9&registry=<url>&platform=<package>`).
+2. The bundling step (the same plugin runs in `pnpm run build:bundle`, which the Node-side test scripts use) redirects every Node built-in the CLI imports (`fs`, `child_process`, `crypto`, `net`, `os` and the rest) to the modules in `packages/node-shims/src/shims`, and makes three mechanical rewrites to the CLI's text (`import.meta.require`, `import.meta.dir` and `import.meta.dirname`). Nothing else in the CLI's code is changed.
+3. In the page, a runner frame sets `process` (arguments, environment, working directory) and a seed file tree, loads the bundle the page built, and the CLI runs on the browser's own JavaScript engine. File access goes to an in-memory tree, programs run as small JavaScript implementations (a mini shell, a ripgrep subset, the coreutils), and model calls go out through `fetch` to the page's own origin.
+4. The server (`apps/browser/src/server`) serves the page with the cross-origin isolation headers the shim needs, relays `/gw/<port>` to a gateway on this machine, loopback only, ports 1024 to 65535, and relays `/anthropic` to the Anthropic API.
 
-### Latest mode
+### Versions and the cache
 
-The page can instead build the newest published Claude Code in the browser: it reads the registry's `latest`, downloads the platform package, streams the tarball, extracts the module graph, bundles it with esbuild-wasm, smoke tests it and uses it only if the smoke test passes. Any failure at any stage falls back to the bundle built at build time, and the page says which one is running and why. The download is large (the platform packages are on the order of 160 MB compressed), so latest mode is opt-in.
+A built bundle is cached in the browser's origin private file system (OPFS) per version and per build of the shims: the cache key carries a hash of the shim sources and the bundler, so a change to either never serves a bundle made by the old code, and storing a bundle removes the entries of other builds. A later visit to a cached version downloads and bundles nothing; it still smoke tests the bundle before it runs. A version that cannot be loaded is not replaced by another: the status names the stage that failed and its message, and picking another version, or sending again, loads again. A release is large (the platform packages are on the order of 160 MB compressed), so the first load of a version takes a while.
 
 ## Layout
 
-The repository is a pnpm workspace with a bare root. `apps/browser` is Claude Code in a browser tab: the chat page (`src/page`), the server (`src/server`), the CLI scripts (`src/cli`), the browser harness and the end-to-end drivers (`e2e`). `packages/node-shims` is the Node API surface the CLI runs against (the shims, the Bun shim and the browser entry). `packages/claude-runtime` builds and runs the CLI on those shims: the bundle build, latest mode, the process host (the runner frame, the frame protocol, the scenario and the smoke frame) and the test helpers they share. The packages are private, like the repository, and import nothing from an app; a lint rule fails the build if one does. The shims reach files, programs and facts about the host through a tool provider (`packages/providers-contract`): async, versioned operations validated with Zod, with an executable conformance suite that every provider passes. `packages/provider-memory` is the in-memory file system and JavaScript shell the browser runs on, `packages/provider-node` is a real machine (files confined to a root, programs through `bash`), and `packages/provider-remote` is a client of the same contract over a WebSocket, with a worker and shared-memory bridge that gives the synchronous shims their synchronous calls over it. `apps/sandbox-agent` serves a node provider from inside a VM or container (the token comes from `SANDBOX_AGENT_TOKEN`, never an argument). A provider imports no other provider; a lint rule fails the build if one does. Apps import a package by name (`claude-runtime/<directory>/<file>.ts`). The root scripts (`pnpm run build:bundle`, `e2e`, `dev` and the rest) run the app's scripts of the same name.
+The repository is a pnpm workspace with a bare root. `apps/browser` is Claude Code in a browser tab: the chat page (`src/page`), the server (`src/server`), the CLI scripts (`src/cli`), the browser harness and the end-to-end drivers (`e2e`). `packages/node-shims` is the Node API surface the CLI runs against (the shims, the Bun shim and the browser entry). `packages/claude-runtime` builds and runs the CLI on those shims: the bundle build, the run-time loading of a chosen version, the process host (the runner frame, the frame protocol, the scenario and the smoke frame) and the test helpers they share. The packages are private, like the repository, and import nothing from an app; a lint rule fails the build if one does. The shims reach files, programs and facts about the host through a tool provider (`packages/providers-contract`): async, versioned operations validated with Zod, with an executable conformance suite that every provider passes. `packages/provider-memory` is the in-memory file system and JavaScript shell the browser runs on, `packages/provider-node` is a real machine (files confined to a root, programs through `bash`), and `packages/provider-remote` is a client of the same contract over a WebSocket, with a worker and shared-memory bridge that gives the synchronous shims their synchronous calls over it. `apps/sandbox-agent` serves a node provider from inside a VM or container (the token comes from `SANDBOX_AGENT_TOKEN`, never an argument). A provider imports no other provider; a lint rule fails the build if one does. Apps import a package by name (`claude-runtime/<directory>/<file>.ts`). The root scripts (`pnpm run build:bundle`, `e2e`, `dev` and the rest) run the app's scripts of the same name.
 
 ## UI stack
 
@@ -39,16 +39,15 @@ Every control and every piece of page chrome has a story. `pnpm run storybook` s
 
 ## Use
 
-Requires Node 22.18 or later, pnpm, and an installed Claude Code on the machine that builds the bundle.
+Requires Node 22.18 or later and pnpm. Claude Code itself is downloaded by the page, so nothing needs installing for it.
 
 ```
 pnpm install
-pnpm run build:bundle      # reads the installed Claude Code, writes apps/browser/dist/ (git-ignored)
 pnpm run build:page        # writes apps/browser/dist/page
 pnpm start                 # ssh forward to a model gateway, then the page server; prints the URL, opens no browser
 ```
 
-`pnpm run dev` and `pnpm run preview` run the page under Vite with hot reload: a plugin in `apps/browser/src/server/vite-plugin.ts` gives it the isolation headers and the same guarded `/gw/<port>` relay, and serves the built bundle when it exists.
+`pnpm run dev` and `pnpm run preview` run the page under Vite with hot reload: a plugin in `apps/browser/src/server/vite-plugin.ts` gives it the isolation headers and the same guarded `/gw/<port>` relay.
 
 ### A real Anthropic account
 
@@ -59,11 +58,11 @@ By default a run reaches a model through the gateway. The auth control beside th
 ## Checks
 
 - `pnpm run verify` runs typecheck, lint and the unit tests (the DOM tests use jsdom).
-- The `E2E` job in CI runs every end-to-end script below on the runner fleet (a pinned Claude Code and Chromium headless shell, installed and cached by the job) and is part of the required checks; the scripts run the same way on a developer machine.
-- `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers. It needs the bundle and exits non-zero when it is missing.
+- The `E2E` job in CI runs every end-to-end script below on the runner fleet (a pinned Claude Code, which the browser scripts download through a mirror that keeps the tarball in `E2E_NPM_CACHE`, and a Chromium headless shell, all cached by the job) and is part of the required checks; the scripts run the same way on a developer machine. `CLAUDE_CODE_VERSION` names the version the page opens on (the registry's `latest` by default) and `E2E_REGISTRY` the registry the mirror reads.
+- `pnpm run e2e` drives the built page in headless Chromium against scripted mock servers, with the real Claude Code the page downloads and builds. It builds the page when `dist/page` is missing.
 - `pnpm run e2e:credentials` checks, against a mock standing in for the Anthropic API, that a key and a token typed on the page arrive as the right headers, that no stored database or web storage holds either, and that the gateway path still works.
-- `pnpm run e2e:fallback` forces each latest-mode failure and checks the page falls back and says why; `pnpm run e2e:latest-fixture` runs latest mode against a local fake registry serving a synthetic package.
-- `pnpm run e2e:remote` runs the CLI bundle in a worker thread whose shims call a provider in another process: a sandbox agent over a real temporary directory. It lists every tool the CLI offers the model and classifies each as touching the agent's machine or not, failing on a name it does not know, and calls every one that does: Bash (in the foreground, in the background, past its timeout, and stopped as a background task), Read, Write, Edit, Glob, Grep, NotebookEdit, Skill, the worktree tools and the tool of a stdio MCP server the CLI starts there. It needs the bundle, no browser, and a machine with `bash`, `git` and ripgrep.
+- `pnpm run e2e:versions` serves synthetic Claude Code versions from a fake registry and checks that the page lists them, loads the one picked, caches each build per version (a new tab on a cached version downloads nothing) and names the stage that failed for each way a load can fail.
+- `pnpm run e2e:remote` runs the CLI bundle in a worker thread whose shims call a provider in another process: a sandbox agent over a real temporary directory. It lists every tool the CLI offers the model and classifies each as touching the agent's machine or not, failing on a name it does not know, and calls every one that does: Bash (in the foreground, in the background, past its timeout, and stopped as a background task), Read, Write, Edit, Glob, Grep, NotebookEdit, Skill, the worktree tools and the tool of a stdio MCP server the CLI starts there. It needs a bundle built with `pnpm run build:bundle` from an installed Claude Code, no browser, and a machine with `bash`, `git` and ripgrep.
 - CI runs typecheck, lint, format, tests and the Storybook build on the organisation's self-hosted runners.
 
 ## Running the tools in a VM or container
@@ -77,4 +76,4 @@ Programs run in the background: a started program returns at once, its output is
 - One prompt per run, not the interactive terminal screen: that needs a native renderer built into Anthropic's own Bun, which no browser or Node provides.
 - No real shell, git, node or network inside the page: the CLI sees only the in-memory files under `/work`.
 - No slash commands or permission prompts; edits are accepted automatically.
-- A Claude Code release can import something the shims do not provide. Latest mode's smoke test and fallback exist for that.
+- A Claude Code release can import something the shims do not provide. The smoke test exists for that: such a release does not load, and the status says why.

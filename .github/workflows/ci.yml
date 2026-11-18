@@ -78,7 +78,7 @@ jobs:
     permissions:
       contents: read
     env:
-      # Bumped by hand with the same care as a dependency: the bundle must still build and every script still pass.
+      # Bumped by hand with the same care as a dependency: the page must still load it and every script still pass. The browser scripts open the page on this version; the two that run a bundle without a browser build it from the install below.
       CLAUDE_CODE_VERSION: "2.1.309"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,6 +107,12 @@ jobs:
         if: steps.claude-cache.outputs.cache-hit != 'true'
         # npm checks the tarball against the registry's integrity hash; scripts stay off.
         run: npm install --prefix "$CLAUDE_DIR" --ignore-scripts --no-audit --no-fund "@anthropic-ai/claude-code-${CLAUDE_PLATFORM}@${CLAUDE_CODE_VERSION}"
+      # The page downloads its Claude Code from the registry through a mirror the scripts start, and the mirror keeps the tarball here, so only the tarball is cached: what the page builds from it lives in the browser and is never written to a file.
+      - name: Cache the tarball the page downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/npm-tarballs
+          key: claude-code-tarball-${{ env.CLAUDE_CODE_VERSION }}
       - name: Cache Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -119,7 +125,7 @@ jobs:
           sudo -n apt-get update -qq
           sudo -n apt-get install -y -qq --no-install-recommends ripgrep
           sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
-      - name: Build the bundle
+      - name: Build the bundle for the scripts that run it without a browser
         run: |
           binary="$CLAUDE_DIR/node_modules/@anthropic-ai/claude-code-${CLAUDE_PLATFORM}/claude"
           chmod +x "$binary"
@@ -130,6 +136,8 @@ jobs:
         run: pnpm run e2e:credentials
       - name: pnpm run e2e:storage
         run: pnpm run e2e:storage
+      - name: pnpm run e2e:versions
+        run: pnpm run e2e:versions
       - name: pnpm run e2e:calls
         run: pnpm run e2e:calls
       - name: pnpm run e2e:remote
