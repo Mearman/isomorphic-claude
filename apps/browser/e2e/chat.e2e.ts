@@ -120,6 +120,12 @@ async function stopRun({ page, held, how, check }: StopRun): Promise<void> {
     (await page.locator("#run").isEnabled()) && (await page.locator("#stop").isHidden()),
     "#run, #stop",
   );
+  // The status changes at once, the transcript when the stopped run's messages have been written back, so it is awaited rather than read.
+  await page.waitForFunction(
+    () => document.querySelector("#output")?.textContent.includes("stopped") === true,
+    null,
+    { timeout: STARTED_TIMEOUT_MS },
+  );
   const output = await textOf(page, "output");
   check(
     `${how}: the transcript says stopped`,
