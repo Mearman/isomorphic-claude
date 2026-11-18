@@ -90,7 +90,11 @@ describe("createOpfsCache", () => {
   it("propagates a storage failure other than a missing file", async () => {
     const cache = createOpfsCache(
       {
-        keys: () => (async function* none() {})(),
+        keys: () =>
+          (async function* none() {
+            await Promise.resolve();
+            yield* [] as string[];
+          })(),
         removeEntry: async () => Promise.resolve(),
         getFileHandle: async () => Promise.reject(new Error("quota exceeded")),
       },

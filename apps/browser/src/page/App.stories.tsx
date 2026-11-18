@@ -1,11 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { App } from "./App.tsx";
 
+/** A registry that lists nothing and a loader that is never asked: the stories show the page unused. */
+const args = {
+  loadCode: async () => new Promise<never>(() => undefined),
+  listReleases: async () => Promise.resolve([]),
+};
+
 /** The whole chat page. It starts idle and keeps its own state, so the stories show it unused; sending a message would start a process in a hidden frame, which Storybook serves as an inert page. */
 const meta = {
   title: "Page/App",
   component: App,
   parameters: { layout: "fullscreen" },
+  args,
 } satisfies Meta<typeof App>;
 
 export default meta;

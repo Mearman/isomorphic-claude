@@ -16,6 +16,5 @@ const running = await startServer({
   host: environment.HOST,
   port: environment.PORT,
   pageDir: environment.PAGE_DIR,
-  bundleDir: environment.BUNDLE_DIR,
 });
 console.log(`serving http://${running.host}:${String(running.port)}/`);

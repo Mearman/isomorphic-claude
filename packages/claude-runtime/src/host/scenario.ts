@@ -1,4 +1,4 @@
-import { DEFAULT_PLATFORM, DEFAULT_REGISTRY } from "../latest/registry.ts";
+import { DEFAULT_PLATFORM, DEFAULT_REGISTRY, DEFAULT_VERSION_TAG } from "../latest/registry.ts";
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import type { Files, Scenario } from "./protocol.ts";
@@ -11,9 +11,9 @@ export interface Options {
   readonly limit: string;
 }
 
-/** What the Latest control holds: whether latest mode is on, which registry to read and which platform package to take the code from. */
-export interface LatestSettings {
-  readonly enabled: boolean;
+/** What the version control holds: which Claude Code version to run (a published version or a dist-tag such as `latest`), which registry to read it from and which platform package to take its code from. */
+export interface CodeChoice {
+  readonly version: string;
   readonly registry: string;
   readonly platform: PlatformOption;
 }
@@ -66,9 +66,9 @@ export const defaultOptions: Options = {
   limit: String(DEFAULT_MINUTES),
 };
 
-/** Latest mode is off until a person turns it on, because its download is large. The platform package is only read for its JavaScript, so it need not match the machine: the process the page presents is a Linux one (`HOME` is `/home/user`, `PATH` is `/usr/bin`), so the platform is the one the registry module defaults to for that, never read from the browser. */
-export const defaultLatest: LatestSettings = {
-  enabled: false,
+/** The newest published release until a person picks another. The platform package is only read for its JavaScript, so it need not match the machine: the process the page presents is a Linux one (`HOME` is `/home/user`, `PATH` is `/usr/bin`), so the platform is the one the registry module defaults to for that, never read from the browser. */
+export const defaultCode: CodeChoice = {
+  version: DEFAULT_VERSION_TAG,
   registry: DEFAULT_REGISTRY,
   platform: DEFAULT_PLATFORM,
 };
@@ -214,6 +214,9 @@ function authEnv(auth: Auth, origin: string): Record<string, string> {
     : { ...base, CLAUDE_CODE_OAUTH_TOKEN: auth.secret };
 }
 
+/** A scenario before the page has said which bundle runs it: the page adds the bundle's URL and assets when it hosts the frame. */
+export type RunScenario = Omit<Scenario, "bundleUrl" | "assets">;
+
 /** The scenario for one message: the CLI arguments and environment of the earlier plain page, resuming `sessionId` when there is one. */
 export function buildScenario({
   prompt,
@@ -221,7 +224,7 @@ export function buildScenario({
   files,
   sessionId,
   origin,
-}: ScenarioInput): Scenario {
+}: ScenarioInput): RunScenario {
   return {
     args: [
       "-p",

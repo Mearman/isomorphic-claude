@@ -9,7 +9,7 @@ export interface RunnerFrameProps {
   readonly onMessage: (message: FrameMessage) => void;
 }
 
-/** Hosts one CLI process in a hidden frame and passes on what it posts. Removing the frame, by ending the run, ends the process with it. A run that carries the latest bundle gives the frame a blob URL of it, in place of the build-time bundle the frame otherwise loads. */
+/** Hosts one CLI process in a hidden frame and passes on what it posts. Removing the frame, by ending the run, ends the process with it. A run gives the frame the loaded bundle as a blob URL of it, in place of the build-time bundle the frame otherwise loads. */
 export function RunnerFrame({ run, onMessage }: RunnerFrameProps): ReactElement | null {
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
@@ -32,11 +32,6 @@ export function RunnerFrame({ run, onMessage }: RunnerFrameProps): ReactElement 
     const clear = (): void => {
       delete window.__SCENARIO;
     };
-    if (bundle === null) {
-      window.__SCENARIO = scenario;
-
-      return clear;
-    }
     // The frame imports the bundle from this URL, which the page revokes when the run ends.
     const bundleUrl = URL.createObjectURL(new Blob([bundle.bundle], { type: "text/javascript" }));
     window.__SCENARIO = { ...scenario, bundleUrl, assets: { ...bundle.assets } };

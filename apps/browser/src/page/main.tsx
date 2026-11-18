@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { openSession } from "provider-idb/session.ts";
-import { createPageLoader } from "./latest/loader.ts";
+import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
 import "./shell/layout.css.ts";
 import "./tokens.css.ts";
@@ -14,6 +14,6 @@ const sessionName = new URLSearchParams(window.location.search).get("session") ?
 const session = createPageSession(await openSession(sessionName));
 createRoot(root).render(
   <StrictMode>
-    <App loadLatest={createPageLoader()} session={session} />
+    <App loadCode={createPageLoader()} listReleases={createPageLister()} session={session} />
   </StrictMode>,
 );

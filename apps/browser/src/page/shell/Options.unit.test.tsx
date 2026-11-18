@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Options } from "./Options.tsx";
-import { defaultLatest, defaultOptions } from "claude-runtime/host/scenario.ts";
+import { defaultCode, defaultOptions } from "claude-runtime/host/scenario.ts";
 
 afterEach(cleanup);
 
@@ -35,24 +35,24 @@ describe("Options", () => {
     expect(onChange).toHaveBeenCalledWith("gateway", "9");
   });
 
-  it("has no Latest control unless it is given one", () => {
+  it("has no version control unless it is given one", () => {
     render(
       <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
     );
 
-    expect(document.getElementById("latest")).toBeNull();
+    expect(document.getElementById("version")).toBeNull();
   });
 
-  it("shows the Latest control in the row when given one", () => {
+  it("shows the version control in the row when given one", () => {
     render(
       <Options
         options={defaultOptions}
         onChange={vi.fn<(key: string, value: string) => void>()}
-        latest={{ settings: defaultLatest, onChange: vi.fn<(patch: object) => void>() }}
+        code={{ settings: defaultCode, releases: [], onChange: vi.fn<(patch: object) => void>() }}
       />,
     );
 
-    expect(document.getElementById("latest")).not.toBeNull();
+    expect(document.getElementById("version")).not.toBeNull();
     expect(document.getElementById("registry")).not.toBeNull();
   });
 });

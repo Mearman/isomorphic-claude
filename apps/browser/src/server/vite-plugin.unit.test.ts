@@ -51,12 +51,11 @@ describe("gatewayRelay under vite dev", () => {
     gatewayPort = (gateway.address() as AddressInfo).port;
     directory = await mkdtemp(join(tmpdir(), "relay-"));
     await writeFile(join(directory, "index.html"), "<!doctype html><title>t</title>");
-    await writeFile(join(directory, "cli.browser.mjs"), "export const bundle = 1;\n");
     vite = await createViteServer({
       configFile: false,
       root: directory,
       logLevel: "silent",
-      plugins: [gatewayRelay({ bundleDir: directory })],
+      plugins: [gatewayRelay()],
       server: { host: "127.0.0.1", port: 0, strictPort: false },
     });
     await vite.listen();
@@ -113,13 +112,9 @@ describe("gatewayRelay under vite dev", () => {
     expect((await fetch(`${base}/gw/${String(unused)}/x`)).status).toBe(502);
   });
 
-  it("serves the built bundle from the site root when it exists and says how to build it when it does not", async () => {
+  it("does not serve a build-time bundle: the page loads Claude Code at run time", async () => {
     const bundle = await fetch(`${base}/cli.browser.mjs`);
-    expect(bundle.status).toBe(200);
-    expect(await bundle.text()).toContain("export const bundle");
-    for (const name of ISOLATION) expect(bundle.headers.get(name)).not.toBeNull();
-    const missing = await fetch(`${base}/assets.json`);
-    expect(missing.status).toBe(404);
-    expect(await missing.text()).toContain("pnpm run build:bundle");
+    expect(bundle.headers.get("content-type")).not.toContain("javascript");
+    expect(await bundle.text()).not.toContain("export const bundle");
   });
 });

@@ -3,6 +3,7 @@
  */
 import { build } from "esbuild";
 import type { Plugin, PluginBuild } from "esbuild";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { PACK_ROOT } from "./pack-types.ts";
@@ -110,4 +111,30 @@ export async function createShimPack(root: string): Promise<ShimPack> {
   });
 
   return { files, resolutions };
+}
+
+/** The sources, relative to `src`, whose logic decides what a bundle contains besides the shims: the bundler plugin, the executable's graph extractor and the in-browser build. */
+const BUNDLER_SOURCES = ["build/bundle.ts", "build/bun-extract.ts", "latest/browser-build.ts"];
+
+/** The text of the bundler's sources, in a fixed order. */
+export function bundlerSources(): string[] {
+  const src = path.join(import.meta.dirname, "..");
+
+  return BUNDLER_SOURCES.map((file) => readFileSync(path.join(src, file), "utf8"));
+}
+
+/** How many hex digits of the hash a shim key keeps. */
+const SHIM_KEY_DIGITS = 16;
+
+/**
+ * The key of one build of the shims and the bundler: a bundle built with another key was made by different code, so a cache must not serve it.
+ * @param pack - The pack of shim and package sources.
+ * @param bundler - The bundler's sources, as `bundlerSources` returns them.
+ * @returns Sixteen hex digits that change when any file of the pack, any resolution it recorded or any bundler source changes.
+ */
+export function shimKeyOf(pack: Readonly<ShimPack>, bundler: readonly string[]): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify([pack.files, pack.resolutions, bundler]));
+
+  return hash.digest("hex").slice(0, SHIM_KEY_DIGITS);
 }

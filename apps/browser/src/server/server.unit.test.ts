@@ -23,9 +23,7 @@ function expectIsolated(headers: http.IncomingHttpHeaders): void {
 beforeAll(async () => {
   workspace = await mkdtemp(path.join(tmpdir(), "bcc-server-"));
   const pageDir = path.join(workspace, "page");
-  const bundleDir = path.join(workspace, "bundle");
   await mkdir(path.join(pageDir, "assets"), { recursive: true });
-  await mkdir(bundleDir);
   await writeFile(path.join(pageDir, "index.html"), "<h1>page</h1>");
   await writeFile(path.join(pageDir, "runner.html"), "<h1>runner</h1>");
   await writeFile(path.join(pageDir, "assets", "app-abc123.js"), "export {};");
@@ -33,15 +31,11 @@ beforeAll(async () => {
   await writeFile(path.join(pageDir, "assets", "engine.wasm"), "wasm");
   await writeFile(path.join(pageDir, "assets", "blob.bin"), "bin");
   await writeFile(path.join(pageDir, "private.txt"), "not served");
-  await writeFile(path.join(bundleDir, "cli.browser.mjs"), "export default 1;");
-  await writeFile(path.join(bundleDir, "assets.json"), "{}");
-  await writeFile(path.join(bundleDir, "version.json"), '{"version":"1.2.3"}');
   await writeFile(path.join(workspace, "outside.txt"), "outside");
   await writeFile(path.join(workspace, "page-secret.txt"), "sibling with the same prefix");
   await symlink(path.join(workspace, "outside.txt"), path.join(pageDir, "assets", "link.txt"));
   running = await startServer({
     pageDir,
-    bundleDir,
     host: "127.0.0.1",
     port: 0,
     anthropicUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
@@ -70,9 +64,6 @@ describe("static files", () => {
     ["/assets/style-abc123.css", "text/css; charset=utf-8", "a{}"],
     ["/assets/engine.wasm", "application/wasm", "wasm"],
     ["/assets/blob.bin", "application/octet-stream", "bin"],
-    ["/cli.browser.mjs", "text/javascript; charset=utf-8", "export default 1;"],
-    ["/assets.json", "application/json; charset=utf-8", "{}"],
-    ["/version.json", "application/json; charset=utf-8", '{"version":"1.2.3"}'],
   ];
 
   it.each(cases)(
@@ -83,6 +74,14 @@ describe("static files", () => {
       expect(answer.headers["content-type"]).toBe(type);
       expect(answer.body).toBe(body);
       expectIsolated(answer.headers);
+    },
+  );
+
+  it.each(["/cli.browser.mjs", "/assets.json", "/version.json"])(
+    "does not serve %s: the page loads Claude Code at run time",
+    async (url) => {
+      const answer = await call({ port: running.port, path: url });
+      expect(answer.status).toBe(404);
     },
   );
 
@@ -202,16 +201,16 @@ describe("host guard", () => {
     "128.0.0.1",
   ])("rejects %j", async (host) => {
     expect(isLoopbackHost(host)).toBe(false);
-    await expect(startServer({ pageDir: "p", bundleDir: "b", host, port: 0 })).rejects.toThrow(
+    await expect(startServer({ pageDir: "p", host, port: 0 })).rejects.toThrow(
       "only a loopback address is allowed",
     );
-    expect(() => createServer({ pageDir: "p", bundleDir: "b", host })).toThrow(
+    expect(() => createServer({ pageDir: "p", host })).toThrow(
       "only a loopback address is allowed",
     );
   });
 
   it("does not listen until it is started", () => {
-    const server = createServer({ pageDir: "p", bundleDir: "b", host: "127.0.0.1" });
+    const server = createServer({ pageDir: "p", host: "127.0.0.1" });
     expect(server.listening).toBe(false);
   });
 });

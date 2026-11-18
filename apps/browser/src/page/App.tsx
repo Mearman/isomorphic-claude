@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useReducer, useRef, type ReactElement } from "react";
-import type { LatestLoader } from "./latest/loader.ts";
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
+import type { ListedRelease } from "claude-runtime/latest/registry.ts";
+import type { CodeLoader, ReleaseLister } from "./latest/loader.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
 import type { PageSession } from "./persistence.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
@@ -11,19 +12,55 @@ import { PageFrame } from "./shell/PageFrame.tsx";
 import { RawOutput } from "./shell/RawOutput.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
-import { initialState, needsLatest, reduce } from "./state.ts";
-import {
-  STARTING_FILES,
-  validateOptions,
-  type LatestSettings,
-} from "claude-runtime/host/scenario.ts";
+import { StageError } from "claude-runtime/latest/errors.ts";
+import { initialState, needsCode, reduce } from "./state.ts";
+import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
 
 /** The properties of the {@link App}. */
 export interface AppProps {
-  /** Loads the newest Claude Code when the person turns Latest on; without it the page has no Latest control and always runs the build-time bundle. */
-  readonly loadLatest?: LatestLoader;
+  /** Loads the Claude Code version the person chose; the first message waits for it. */
+  readonly loadCode: CodeLoader;
+  /** Lists the releases the registry publishes for the chosen platform, for the version control. */
+  readonly listReleases: ReleaseLister;
   /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
   readonly session?: PageSession;
+}
+
+/** How long the registry and platform must stand still before the releases are listed again, so typing a registry does not ask for each prefix. */
+const LIST_DEBOUNCE_MS = 500;
+
+/** The releases a registry lists for a platform, read again when either changes, and why they could not be read. */
+function useReleases(
+  list: ReleaseLister,
+  registry: string,
+  platform: CodeChoice["platform"],
+): { list: readonly ListedRelease[]; error: string | null } {
+  const [found, setFound] = useState<{ list: readonly ListedRelease[]; error: string | null }>({
+    list: [],
+    error: null,
+  });
+  useEffect(() => {
+    let current = true;
+    const timer = setTimeout(() => {
+      list({ registry, platform }).then(
+        (releases) => {
+          if (current) setFound({ list: releases, error: null });
+        },
+        (error: unknown) => {
+          if (current) {
+            setFound({ list: [], error: error instanceof Error ? error.message : String(error) });
+          }
+        },
+      );
+    }, LIST_DEBOUNCE_MS);
+
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [list, registry, platform]);
+
+  return found;
 }
 
 /** What the page shows of a session's files: the starting files while the session holds none. */
@@ -31,12 +68,13 @@ function filesOrStarting(files: Readonly<Files>): Files {
   return Object.keys(files).length === 0 ? STARTING_FILES : files;
 }
 
-/** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. With Latest on, the first message waits for the newest Claude Code to load, and falls back to the build-time bundle if anything fails. */
-export function App({ loadLatest, session }: AppProps): ReactElement {
+/** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. The first message waits for the chosen Claude Code version to load, and falls back to the build-time bundle if anything fails. */
+export function App({ loadCode, listReleases, session }: AppProps): ReactElement {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
   // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
   const loadNumber = useRef(0);
   const running = state.run !== null || state.loading !== null;
+  const releases = useReleases(listReleases, state.code.registry, state.code.platform);
   // What the stored session holds as far as this tab knows, so only a change is written.
   const stored = useRef<string | null>(null);
   // Whether a run or the loader works now: what is read from storage meanwhile is older than the run's own output and is left out.
@@ -106,34 +144,36 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
         dispatch({ type: "send", origin, session: session.id });
       });
     };
-    if (
-      loadLatest === undefined ||
-      !needsLatest(state) ||
-      !validateOptions(state.options, state.credential).ok
-    ) {
+    if (!needsCode(state) || !validateOptions(state.options, state.credential).ok) {
       dispatchSend();
 
       return;
     }
     loadNumber.current += 1;
     const mine = loadNumber.current;
-    dispatch({ type: "latest-start" });
-    void loadLatest(
-      { registry: state.latest.registry, platform: state.latest.platform },
+    dispatch({ type: "code-start" });
+    void loadCode(
+      { version: state.code.version, registry: state.code.registry, platform: state.code.platform },
       (progress) => {
-        if (loadNumber.current === mine) dispatch({ type: "latest-progress", progress });
+        if (loadNumber.current === mine) dispatch({ type: "code-progress", progress });
       },
     ).then(
       (result) => {
         if (loadNumber.current !== mine) return;
-        dispatch({ type: "latest-done", result });
+        dispatch({ type: "code-done", result });
         dispatchSend();
       },
       (error: unknown) => {
         if (loadNumber.current !== mine) return;
         dispatch({
-          type: "latest-failed",
-          message: error instanceof Error ? error.message : String(error),
+          type: "code-failed",
+          failed:
+            error instanceof StageError
+              ? { stage: error.stage, message: error.message }
+              : {
+                  stage: "packument",
+                  message: error instanceof Error ? error.message : String(error),
+                },
         });
       },
     );
@@ -171,16 +211,14 @@ export function App({ loadLatest, session }: AppProps): ReactElement {
                 dispatch({ type: "credential", patch });
               },
             }}
-            {...(loadLatest === undefined
-              ? {}
-              : {
-                  latest: {
-                    settings: state.latest,
-                    onChange: (patch: Partial<LatestSettings>) => {
-                      dispatch({ type: "latest-setting", patch });
-                    },
-                  },
-                })}
+            code={{
+              settings: state.code,
+              releases: releases.list,
+              ...(releases.error === null ? {} : { error: releases.error }),
+              onChange: (patch: Partial<CodeChoice>) => {
+                dispatch({ type: "code-setting", patch });
+              },
+            }}
           />
           <RawOutput turn={state.turns.at(-1)} />
         </>

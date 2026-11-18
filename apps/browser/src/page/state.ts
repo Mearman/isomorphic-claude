@@ -1,24 +1,27 @@
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import {
   applyProgress,
+  describeFailure,
   describeLoading,
   LOADING_START,
   sourceOf,
   type ChosenBundle,
+  type LoadFailed,
   type Loading,
   type Source,
 } from "./latest/source.ts";
-import type { Files, FrameMessage, Output, Scenario } from "claude-runtime/host/protocol.ts";
+import type { Files, FrameMessage, Output } from "claude-runtime/host/protocol.ts";
 import {
   buildScenario,
-  defaultLatest,
+  defaultCode,
   noCredential,
   defaultOptions,
   STARTING_FILES,
   validateOptions,
   type Credential,
-  type LatestSettings,
+  type CodeChoice,
   type Options,
+  type RunScenario,
 } from "claude-runtime/host/scenario.ts";
 import { sessionIdOf } from "./output.ts";
 import type { Snapshot } from "./persistence.ts";
@@ -34,9 +37,9 @@ export interface Turn {
 /** A process in flight: the frame that hosts it exists exactly as long as this does. */
 export interface Run {
   readonly id: number;
-  readonly scenario: Scenario;
-  /** The latest bundle the frame runs, or none for the build-time bundle the server serves. */
-  readonly bundle: ChosenBundle | null;
+  readonly scenario: RunScenario;
+  /** The Claude Code bundle the frame runs. */
+  readonly bundle: ChosenBundle;
 }
 
 /** Everything the page shows. */
@@ -51,14 +54,16 @@ export interface State {
   readonly options: Options;
   /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
   readonly credential: Credential;
-  /** The Latest control: whether the newest Claude Code is loaded before the first message, from which registry and platform. */
-  readonly latest: LatestSettings;
+  /** The version control: which Claude Code version is loaded before the first message, from which registry and platform. */
+  readonly code: CodeChoice;
   /** How far the loader has got while it works, or none. */
   readonly loading: Loading | null;
-  /** The bundle messages run on, once the loader has decided; changing a Latest setting clears it. */
+  /** The Claude Code messages run on, once it has loaded; changing a version setting clears it. */
   readonly source: Source | null;
-  /** The latest bundle to hand to the frames, when `source` is the latest one. */
+  /** The loaded bundle to hand to the frames, set together with `source`. */
   readonly chosen: ChosenBundle | null;
+  /** Why the chosen version could not be loaded, until another is chosen. */
+  readonly failed: LoadFailed | null;
   readonly run: Run | null;
   /** How many runs have started; each run's frame is a new process. */
   readonly runs: number;
@@ -69,11 +74,11 @@ export type Action =
   | { readonly type: "draft"; readonly value: string }
   | { readonly type: "option"; readonly key: keyof Options; readonly value: string }
   | { readonly type: "credential"; readonly patch: Partial<Credential> }
-  | { readonly type: "latest-setting"; readonly patch: Partial<LatestSettings> }
-  | { readonly type: "latest-start" }
-  | { readonly type: "latest-progress"; readonly progress: LoadProgress }
-  | { readonly type: "latest-done"; readonly result: LoadResult }
-  | { readonly type: "latest-failed"; readonly message: string }
+  | { readonly type: "code-setting"; readonly patch: Partial<CodeChoice> }
+  | { readonly type: "code-start" }
+  | { readonly type: "code-progress"; readonly progress: LoadProgress }
+  | { readonly type: "code-done"; readonly result: LoadResult }
+  | { readonly type: "code-failed"; readonly failed: LoadFailed }
   | { readonly type: "send"; readonly origin: string; readonly session?: string | undefined }
   | { readonly type: "frame"; readonly message: FrameMessage }
   | { readonly type: "files"; readonly files: Files }
@@ -96,10 +101,11 @@ export function initialState(): State {
     draft: DEFAULT_DRAFT,
     options: defaultOptions,
     credential: noCredential,
-    latest: defaultLatest,
+    code: defaultCode,
     loading: null,
     source: null,
     chosen: null,
+    failed: null,
     run: null,
     runs: 0,
   };
@@ -128,6 +134,8 @@ function send(state: State, origin: string, session: string | undefined): State 
   if (state.run !== null || state.loading !== null || prompt === "") return state;
   const checked = validateOptions(state.options, state.credential);
   if (!checked.ok) return { ...state, status: checked.message };
+  const bundle = state.chosen;
+  if (bundle === null) return state;
   const runs = state.runs + 1;
 
   return {
@@ -138,7 +146,7 @@ function send(state: State, origin: string, session: string | undefined): State 
     runs,
     run: {
       id: runs,
-      bundle: state.chosen,
+      bundle,
       scenario: {
         ...buildScenario({
           prompt,
@@ -192,47 +200,48 @@ function reset(state: State): State {
   return { ...state, files: STARTING_FILES, sessionId: null, turns: [], status: "idle" };
 }
 
-/** Whether a message must wait for the loader: latest mode is on and nothing has decided which bundle to run. */
-export function needsLatest(state: State): boolean {
-  return state.latest.enabled && state.source === null && state.loading === null;
+/** Whether a message must wait for the loader: nothing has loaded the chosen version yet. */
+export function needsCode(state: State): boolean {
+  return state.chosen === null && state.loading === null;
 }
 
-/** A Latest setting changed: the bundle chosen for the old settings no longer applies, so the next message loads again. */
-function latestSetting(state: State, patch: Partial<LatestSettings>): State {
+/** A version setting changed: the bundle loaded for the old settings no longer applies, so the next message loads again. */
+function codeSetting(state: State, patch: Partial<CodeChoice>): State {
   return {
     ...state,
-    latest: { ...state.latest, ...patch },
+    code: { ...state.code, ...patch },
     source: null,
     chosen: null,
+    failed: null,
   };
 }
 
 /** The loader has started: the message that asked for it waits for it. */
-function latestStart(state: State): State {
-  return { ...state, loading: LOADING_START, status: describeLoading(LOADING_START) };
+function codeStart(state: State): State {
+  return { ...state, loading: LOADING_START, failed: null, status: describeLoading(LOADING_START) };
 }
 
 /** The loader reported progress. A report after the loader was stopped is ignored. */
-function latestProgress(state: State, progress: LoadProgress): State {
+function codeProgress(state: State, progress: LoadProgress): State {
   if (state.loading === null) return state;
   const loading = applyProgress(state.loading, progress);
 
   return { ...state, loading, status: describeLoading(loading) };
 }
 
-/** The loader finished, with the latest bundle or the build-time one and why. A result after the loader was stopped is ignored. */
-function latestDone(state: State, result: LoadResult): State {
+/** The loader finished with a bundle. A result after the loader was stopped is ignored. */
+function codeDone(state: State, result: LoadResult): State {
   if (state.loading === null) return state;
   const { source, chosen } = sourceOf(result);
 
-  return { ...state, loading: null, source, chosen, status: "idle" };
+  return { ...state, loading: null, source, chosen, failed: null, status: "idle" };
 }
 
-/** Not even the build-time bundle could be read, so there is nothing to run: the message is not sent and the status says why. */
-function latestFailed(state: State, message: string): State {
+/** The chosen version could not be loaded, so there is nothing to run: the message is not sent and the status says why. A failure after the loader was stopped is ignored. */
+function codeFailed(state: State, failed: LoadFailed): State {
   if (state.loading === null) return state;
 
-  return { ...state, loading: null, status: `latest: ${message.slice(0, ERROR_LIMIT)}` };
+  return { ...state, loading: null, failed, status: describeFailure(failed).slice(0, ERROR_LIMIT) };
 }
 
 /** What a stored session holds, taken in when the page opens it and whenever another tab writes it. Ignored while a run is in flight or the loader works: the run's own output is newer than what is stored. */
@@ -256,16 +265,16 @@ export function reduce(state: State, action: Action): State {
       return { ...state, options: { ...state.options, [action.key]: action.value } };
     case "credential":
       return { ...state, credential: { ...state.credential, ...action.patch } };
-    case "latest-setting":
-      return latestSetting(state, action.patch);
-    case "latest-start":
-      return latestStart(state);
-    case "latest-progress":
-      return latestProgress(state, action.progress);
-    case "latest-done":
-      return latestDone(state, action.result);
-    case "latest-failed":
-      return latestFailed(state, action.message);
+    case "code-setting":
+      return codeSetting(state, action.patch);
+    case "code-start":
+      return codeStart(state);
+    case "code-progress":
+      return codeProgress(state, action.progress);
+    case "code-done":
+      return codeDone(state, action.result);
+    case "code-failed":
+      return codeFailed(state, action.failed);
     case "send":
       return send(state, action.origin, action.session);
     case "frame":

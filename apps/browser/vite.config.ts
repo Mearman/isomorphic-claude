@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { createShimPack } from "claude-runtime/build/shim-pack.ts";
+import { bundlerSources, createShimPack, shimKeyOf } from "claude-runtime/build/shim-pack.ts";
 import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
 import { gatewayRelay } from "./src/server/vite-plugin.ts";
 
@@ -69,7 +69,9 @@ function shimPack(): Plugin {
     async load(id) {
       if (id !== `${VIRTUAL_PREFIX}${SHIM_PACK_ID}`) return undefined;
 
-      return `export default ${JSON.stringify(await createShimPack(NODE_SHIMS_ROOT))};`;
+      const pack = await createShimPack(NODE_SHIMS_ROOT);
+
+      return `export default ${JSON.stringify(pack)};\nexport const shimKey = ${JSON.stringify(shimKeyOf(pack, bundlerSources()))};`;
     },
   };
 }

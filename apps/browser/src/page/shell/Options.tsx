@@ -2,10 +2,11 @@ import type { ReactElement } from "react";
 import { Field } from "../controls/Field.tsx";
 import * as styles from "./options.css.ts";
 import { CredentialControl } from "./CredentialControl.tsx";
-import { LatestControl } from "./LatestControl.tsx";
+import type { ListedRelease } from "claude-runtime/latest/registry.ts";
+import { VersionControl } from "./VersionControl.tsx";
 import type {
   Credential,
-  LatestSettings,
+  CodeChoice,
   Options as OptionValues,
 } from "claude-runtime/host/scenario.ts";
 
@@ -18,10 +19,14 @@ export interface OptionsProps {
     readonly settings: Credential;
     readonly onChange: (patch: Partial<Credential>) => void;
   };
-  /** The Latest control; without it the row has none, as on a page that cannot load the newest Claude Code. */
-  readonly latest?: {
-    readonly settings: LatestSettings;
-    readonly onChange: (patch: Partial<LatestSettings>) => void;
+  /** The version control; without it the row has none and the page's own choice stands. */
+  readonly code?: {
+    readonly settings: CodeChoice;
+    /** The releases the registry lists, newest first. */
+    readonly releases: readonly ListedRelease[];
+    /** Why the registry's releases could not be listed, when they could not. */
+    readonly error?: string;
+    readonly onChange: (patch: Partial<CodeChoice>) => void;
   };
 }
 
@@ -30,8 +35,8 @@ const MODEL_SIZE = 14;
 const EFFORT_SIZE = 7;
 const LIMIT_SIZE = 3;
 
-/** The gateway port, model, effort and time limit of the next message, as the person typed them, and the Latest control. */
-export function Options({ options, onChange, credential, latest }: OptionsProps): ReactElement {
+/** The gateway port, model, effort and time limit of the next message, as the person typed them, and the version control. */
+export function Options({ options, onChange, credential, code }: OptionsProps): ReactElement {
   return (
     <div className={styles.options}>
       {credential === undefined ? null : (
@@ -75,8 +80,13 @@ export function Options({ options, onChange, credential, latest }: OptionsProps)
           onChange("limit", value);
         }}
       />
-      {latest === undefined ? null : (
-        <LatestControl latest={latest.settings} onChange={latest.onChange} />
+      {code === undefined ? null : (
+        <VersionControl
+          code={code.settings}
+          releases={code.releases}
+          {...(code.error === undefined ? {} : { error: code.error })}
+          onChange={code.onChange}
+        />
       )}
       <span>
         No real shell, git, node or network: the CLI sees only the files on the right. Each message

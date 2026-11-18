@@ -13,6 +13,9 @@ export type PlatformOption = (typeof PLATFORMS)[number];
 /** The platform read when the caller names none: its executable is the one most hosts can fetch and the layout `extractBunModules` reads. */
 export const DEFAULT_PLATFORM: PlatformOption = "linux-x64";
 
+/** The dist-tag that names the newest release, which is the version loaded until another is chosen. */
+export const DEFAULT_VERSION_TAG = "latest";
+
 /** The public npm registry. */
 export const DEFAULT_REGISTRY = "https://registry.npmjs.org";
 
@@ -30,7 +33,7 @@ export interface FetchReleaseOptions {
   readonly registry?: string;
   /** The platform package to read; defaults to `DEFAULT_PLATFORM`. */
   readonly platform?: PlatformOption;
-  /** The version to find, or a dist-tag naming one; defaults to `latest`. */
+  /** The version to find, or a dist-tag naming one; defaults to `DEFAULT_VERSION_TAG`. */
   readonly version?: string;
   /** Aborts the requests. */
   readonly signal?: AbortSignal;
@@ -174,7 +177,7 @@ function executableOf(bin: z.output<typeof PlatformManifest>["bin"]): string | u
 export async function fetchRelease(options: FetchReleaseOptions): Promise<Release> {
   const registry = options.registry ?? DEFAULT_REGISTRY;
   const platform = options.platform ?? DEFAULT_PLATFORM;
-  const wanted = options.version ?? "latest";
+  const wanted = options.version ?? DEFAULT_VERSION_TAG;
   const mainUrl = `${registry}/${MAIN_PACKAGE}`;
   const main = await readMain(options, mainUrl);
   const version = main["dist-tags"][wanted] ?? wanted;

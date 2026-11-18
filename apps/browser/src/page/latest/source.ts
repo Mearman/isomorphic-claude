@@ -4,18 +4,19 @@
 import type { LatestStage } from "claude-runtime/latest/errors.ts";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 
-/** The bundle the page runs messages on. */
-export type Source =
-  | { readonly kind: "build"; readonly version: string }
-  | { readonly kind: "latest"; readonly version: string; readonly fromCache: boolean }
-  | {
-      readonly kind: "fallback";
-      readonly version: string;
-      readonly stage: LatestStage;
-      readonly message: string;
-    };
+/** The Claude Code the page runs messages on: the version it loaded and whether the cache had it. */
+export interface Source {
+  readonly version: string;
+  readonly fromCache: boolean;
+}
 
-/** The latest bundle the page hands to the frames, which run it instead of the build-time one. */
+/** Why the chosen version could not be loaded: the stage that failed and its message. */
+export interface LoadFailed {
+  readonly stage: LatestStage;
+  readonly message: string;
+}
+
+/** The bundle the page hands to the frames. */
 export interface ChosenBundle {
   readonly bundle: string;
   readonly assets: Readonly<Record<string, string>>;
@@ -23,8 +24,8 @@ export interface ChosenBundle {
 
 /** How far the loader has got. */
 export interface Loading {
-  /** The stage it is in, or `fallback` once a stage has failed and the build-time bundle is being read. */
-  readonly stage: LatestStage | "fallback";
+  /** The stage it is in. */
+  readonly stage: LatestStage;
   /** The compressed bytes of the download read so far. */
   readonly read: number;
   /** The download's size, when the registry says it. */
@@ -48,11 +49,10 @@ function megabytes(bytes: number): string {
  * @returns For the download, the bytes read and the total when known; otherwise the stage's name.
  */
 export function describeLoading(loading: Loading): string {
-  if (loading.stage === "fallback") return "latest failed: reading the build-time bundle";
-  if (loading.stage !== "download" || loading.read === 0) return `latest: ${loading.stage}`;
+  if (loading.stage !== "download" || loading.read === 0) return `loading: ${loading.stage}`;
   const total = loading.total === undefined ? "" : ` of ${megabytes(loading.total)}`;
 
-  return `latest: download ${megabytes(loading.read)}${total} MB`;
+  return `loading: download ${megabytes(loading.read)}${total} MB`;
 }
 
 /**
@@ -69,8 +69,6 @@ export function applyProgress(loading: Loading, progress: LoadProgress): Loading
         : loading;
     case "download":
       return { stage: "download", read: progress.read, total: progress.total };
-    case "fallback":
-      return { stage: "fallback", read: loading.read, total: loading.total };
     case "cache":
     case "failed":
       return loading;
@@ -82,30 +80,15 @@ export function applyProgress(loading: Loading, progress: LoadProgress): Loading
 /**
  * What a finished load means for the page.
  * @param result - What `loadClaudeCode` returned.
- * @returns The source to show, and the bundle to hand to the frames when it is the latest one (the build-time bundle is run from its own URL).
+ * @returns The source to show, and the bundle to hand to the frames.
  */
 export function sourceOf(result: LoadResult): {
   readonly source: Source;
-  readonly chosen: ChosenBundle | null;
+  readonly chosen: ChosenBundle;
 } {
-  if (result.source === "latest") {
-    return {
-      source: { kind: "latest", version: result.version, fromCache: result.fromCache },
-      chosen: { bundle: result.bundle, assets: result.assets },
-    };
-  }
-
   return {
-    source:
-      result.reason === undefined
-        ? { kind: "build", version: result.version }
-        : {
-            kind: "fallback",
-            version: result.version,
-            stage: result.reason.stage,
-            message: result.reason.message,
-          },
-    chosen: null,
+    source: { version: result.version, fromCache: result.fromCache },
+    chosen: { bundle: result.bundle, assets: result.assets },
   };
 }
 
@@ -116,18 +99,18 @@ function firstLine(message: string): string {
 
 /**
  * The persistent line of the page chrome.
- * @param source - The bundle messages run on.
- * @returns Exactly one of `running build-time <version>`, `running latest <version>` (with ` (from cache)` when the cache had it) or `fell back to build-time <version>: <stage>: <message>`.
+ * @param source - The Claude Code messages run on.
+ * @returns `running Claude Code <version>`, with ` (from cache)` when the cache had it.
  */
 export function describeSource(source: Source): string {
-  switch (source.kind) {
-    case "build":
-      return `running build-time ${source.version}`;
-    case "latest":
-      return `running latest ${source.version}${source.fromCache ? " (from cache)" : ""}`;
-    case "fallback":
-      return `fell back to build-time ${source.version}: ${source.stage}: ${firstLine(source.message)}`;
-    default:
-      return source satisfies never;
-  }
+  return `running Claude Code ${source.version}${source.fromCache ? " (from cache)" : ""}`;
+}
+
+/**
+ * The line shown when the chosen version could not be loaded.
+ * @param failed - The stage that failed and its message.
+ * @returns `could not load Claude Code: <stage>: <first line of the message>`; pick another version to try again.
+ */
+export function describeFailure(failed: LoadFailed): string {
+  return `could not load Claude Code: ${failed.stage}: ${firstLine(failed.message)}`;
 }

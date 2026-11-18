@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { sourcesIn } from "./shim-pack.ts";
+import { bundlerSources, shimKeyOf, sourcesIn } from "./shim-pack.ts";
 
 describe("sourcesIn", () => {
   const directories: string[] = [];
@@ -49,5 +49,31 @@ describe("sourcesIn", () => {
         .map((file) => path.relative(root, file))
         .sort(),
     ).toEqual(["a.ts", "sub/b.ts"]);
+  });
+});
+
+describe("shimKeyOf", () => {
+  const pack = { files: { "/a.ts": "a" }, resolutions: { "/a.ts": { b: "/b.ts" } } };
+
+  it("is sixteen hex digits and the same for the same inputs", () => {
+    expect(shimKeyOf(pack, ["bundler"])).toMatch(/^[0-9a-f]{16}$/);
+    expect(shimKeyOf(pack, ["bundler"])).toBe(shimKeyOf(pack, ["bundler"]));
+  });
+
+  it("changes when a shim file, a recorded resolution or a bundler source changes", () => {
+    const key = shimKeyOf(pack, ["bundler"]);
+
+    expect(shimKeyOf({ ...pack, files: { "/a.ts": "a2" } }, ["bundler"])).not.toBe(key);
+    expect(shimKeyOf({ ...pack, resolutions: {} }, ["bundler"])).not.toBe(key);
+    expect(shimKeyOf(pack, ["bundler2"])).not.toBe(key);
+  });
+});
+
+describe("bundlerSources", () => {
+  it("reads the sources that decide what a bundle contains", () => {
+    const sources = bundlerSources();
+
+    expect(sources).toHaveLength(3);
+    expect(sources.every((text) => text.length > 0)).toBe(true);
   });
 });

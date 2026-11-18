@@ -1,10 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import {
-  defaultLatest,
-  defaultOptions,
-  type LatestSettings,
-} from "claude-runtime/host/scenario.ts";
+import { defaultCode, defaultOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
 import { Options } from "./Options.tsx";
 
 /** The gateway port, model, effort and time limit of the next message, as the person typed them. */
@@ -37,19 +33,27 @@ export const Cleared: Story = {
   args: { options: { gateway: "", model: "", effort: "", limit: "" } },
 };
 
-/** The row with the Latest control, off as the page starts. */
-export const WithLatestOff: Story = {
+/** The row with the version control, on the latest tag as the page starts. */
+export const WithVersionControl: Story = {
   args: {
-    latest: { settings: defaultLatest, onChange: fn<(patch: Partial<LatestSettings>) => void>() },
+    code: {
+      settings: defaultCode,
+      releases: [
+        { version: "2.1.9", tags: ["latest"] },
+        { version: "2.1.8", tags: [] },
+      ],
+      onChange: fn<(patch: Partial<CodeChoice>) => void>(),
+    },
   },
 };
 
-/** The row with Latest on and a registry other than the public one. */
-export const WithLatestOn: Story = {
+/** The row with an older version chosen and a registry other than the public one. */
+export const WithOlderVersion: Story = {
   args: {
-    latest: {
-      settings: { enabled: true, registry: "http://127.0.0.1:4873", platform: "linux-x64" },
-      onChange: fn<(patch: Partial<LatestSettings>) => void>(),
+    code: {
+      settings: { version: "2.1.8", registry: "http://127.0.0.1:4873", platform: "linux-x64" },
+      releases: [{ version: "2.1.8", tags: [] }],
+      onChange: fn<(patch: Partial<CodeChoice>) => void>(),
     },
   },
 };

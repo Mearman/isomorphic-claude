@@ -21,23 +21,18 @@ describe("Header", () => {
     expect(document.getElementById("status")?.hasAttribute("data-running")).toBe(false);
   });
 
-  it("has no source line until latest mode has decided", () => {
+  it("has no source line until a version has loaded", () => {
     render(<Header status="idle" running={false} />);
 
     expect(document.getElementById("source")).toBeNull();
   });
 
   it.each([
-    [{ kind: "build", version: "1.2.3" }, "running build-time 1.2.3"],
-    [{ kind: "latest", version: "4.5.6", fromCache: false }, "running latest 4.5.6"],
-    [
-      { kind: "fallback", version: "1.2.3", stage: "smoke", message: "exit 1" },
-      "fell back to build-time 1.2.3: smoke: exit 1",
-    ],
-  ] as const)("says which bundle runs in #source: %j", (source, text) => {
+    [{ version: "4.5.6", fromCache: false }, "running Claude Code 4.5.6"],
+    [{ version: "4.5.6", fromCache: true }, "running Claude Code 4.5.6 (from cache)"],
+  ] as const)("says which version runs in #source: %j", (source, text) => {
     render(<Header status="idle" running={false} source={source} />);
 
     expect(document.getElementById("source")?.textContent).toBe(text);
-    expect(document.getElementById("source")?.getAttribute("data-kind")).toBe(source.kind);
   });
 });

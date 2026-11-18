@@ -13,10 +13,10 @@ export const scenarioSchema = z.object({
   files: filesSchema,
   cwd: z.string(),
   timeoutMs: z.number(),
-  /** Where the frame imports the CLI bundle from, such as a blob URL the page made; absent means the build-time bundle the server serves. */
-  bundleUrl: z.string().optional(),
-  /** Bun's embedded text assets for that bundle, keyed by their `/$bunfs/` id; absent means the build-time assets the server serves. */
-  assets: z.record(z.string(), z.string()).optional(),
+  /** Where the frame imports the CLI bundle from: a blob URL the page made of the bundle it loaded. */
+  bundleUrl: z.string(),
+  /** Bun's embedded text assets for that bundle, keyed by their `/$bunfs/` id. */
+  assets: z.record(z.string(), z.string()),
   /** The `provider-idb` session whose file system the process runs on, shared live with every tab that has the session open; absent means a file system in memory, seeded from `files`. */
   session: z.string().optional(),
 });

@@ -3,12 +3,51 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
-import { App } from "./App.tsx";
+import { StageError } from "claude-runtime/latest/errors.ts";
+import { App, type AppProps } from "./App.tsx";
 import type { PageSession } from "./persistence.ts";
-import type { LatestLoader, LatestRequest } from "./latest/loader.ts";
+import type { CodeLoader, CodeRequest, ReleaseLister } from "./latest/loader.ts";
 import { assistant, done, init, lines } from "./stream.fixtures.ts";
 
 afterEach(cleanup);
+
+const loadedResult: LoadResult = {
+  version: "9.9.9",
+  bundle: "export {};",
+  assets: { "/$bunfs/a.txt": "a" },
+  fromCache: false,
+};
+
+/** A loader that has the chosen version at once. */
+const instantLoader: CodeLoader = async () => Promise.resolve(loadedResult);
+
+/** A registry that lists nothing. */
+const noReleases: ReleaseLister = async () => Promise.resolve([]);
+
+/** Renders the page with a loader that loads at once and a registry that lists nothing, unless the test says otherwise. */
+function renderApp(props: Partial<AppProps> = {}): void {
+  render(<App loadCode={instantLoader} listReleases={noReleases} {...props} />);
+}
+
+/** Waits for timers and the promises behind them to run. */
+async function pause(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/** Presses Send and lets the load that precedes the run, and the run's own start, finish. */
+async function clickSend(): Promise<void> {
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  await act(async () => {
+    await pause(0);
+  });
+}
+
+beforeEach(() => {
+  URL.createObjectURL = () => "blob:test/code";
+  URL.revokeObjectURL = () => undefined;
+});
 
 /** Delivers a message as the runner frame would post it. */
 function fromFrame(frame: HTMLIFrameElement, data: unknown): void {
@@ -23,7 +62,7 @@ function status(): string | null | undefined {
 
 describe("App", () => {
   it("starts idle with the prompt filled in and the files listed", () => {
-    render(<App />);
+    renderApp();
 
     expect(status()).toBe("idle");
     expect(document.getElementById("files")?.textContent).toContain("/work/a.txt");
@@ -31,8 +70,8 @@ describe("App", () => {
   });
 
   it("runs a message: hands the scenario to a frame, follows its messages and ends with the exit code", async () => {
-    render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    renderApp();
+    await clickSend();
     const frame = document.querySelector("iframe");
     if (frame === null) throw new Error("no frame");
 
@@ -60,8 +99,8 @@ describe("App", () => {
   });
 
   it("ignores messages that are not from the frame or do not match the protocol", async () => {
-    render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    renderApp();
+    await clickSend();
     const frame = document.querySelector("iframe");
     if (frame === null) throw new Error("no frame");
     act(() => {
@@ -73,8 +112,8 @@ describe("App", () => {
   });
 
   it("stops on Escape and removes the frame", async () => {
-    render(<App />);
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    renderApp();
+    await clickSend();
     await userEvent.keyboard("{Escape}");
 
     expect(status()).toBe("stopped");
@@ -83,12 +122,12 @@ describe("App", () => {
   });
 
   it("does not run with a gateway port out of range", async () => {
-    render(<App />);
+    renderApp();
     const gateway = document.getElementById("gateway");
     if (gateway === null) throw new Error("no #gateway");
     await userEvent.clear(gateway);
     await userEvent.type(gateway, "80");
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await clickSend();
 
     expect(status()).toBe("the gateway port is a number from 1024 to 65535");
     expect(document.querySelector("iframe")).toBeNull();
@@ -97,20 +136,23 @@ describe("App", () => {
 
 /** A loader the test settles by hand, which records what it was asked and lets the test report progress. */
 function controlledLoader(): {
-  loader: LatestLoader;
-  calls: LatestRequest[];
+  loader: CodeLoader;
+  calls: CodeRequest[];
   progress: (progress: LoadProgress) => void;
   settle: (result: LoadResult) => Promise<void>;
+  fail: (error: Error) => Promise<void>;
 } {
-  const calls: LatestRequest[] = [];
+  const calls: CodeRequest[] = [];
   let report: (progress: LoadProgress) => void = () => undefined;
   let resolve: (result: LoadResult) => void = () => undefined;
-  const loader: LatestLoader = async (request, onProgress) => {
+  let reject: (error: Error) => void = () => undefined;
+  const loader: CodeLoader = async (request, onProgress) => {
     calls.push(request);
     report = onProgress;
 
-    return new Promise<LoadResult>((finish) => {
+    return new Promise<LoadResult>((finish, fail) => {
       resolve = finish;
+      reject = fail;
     });
   };
 
@@ -128,115 +170,132 @@ function controlledLoader(): {
         await Promise.resolve();
       });
     },
+    fail: async (error) => {
+      await act(async () => {
+        reject(error);
+        await Promise.resolve();
+      });
+    },
   };
 }
-
-const latestResult: LoadResult = {
-  source: "latest",
-  version: "9.9.9",
-  bundle: "export {};",
-  assets: { "/$bunfs/a.txt": "a" },
-  fromCache: false,
-};
 
 function source(): string | null | undefined {
   return document.getElementById("source")?.textContent;
 }
 
-async function turnLatestOn(): Promise<void> {
-  await userEvent.click(screen.getByRole("button", { name: "Latest" }));
-}
+describe("App choosing a Claude Code version", () => {
+  it("has the version control with the latest tag chosen and no source line before a load", () => {
+    renderApp();
 
-describe("App with latest mode", () => {
-  beforeEach(() => {
-    URL.createObjectURL = () => "blob:test/latest";
-    URL.revokeObjectURL = () => undefined;
-  });
-
-  it("has no Latest control without a loader", () => {
-    render(<App />);
-
-    expect(document.getElementById("latest")).toBeNull();
-  });
-
-  it("with Latest off, runs as before: the loader is not called and there is no source line", async () => {
-    const { loader, calls } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
-
-    expect(calls).toEqual([]);
+    expect(document.getElementById("version")?.textContent).toContain("latest");
+    expect(document.getElementById("registry")).not.toBeNull();
     expect(source()).toBeUndefined();
-    expect(status()).toBe("running");
-    expect(window.__SCENARIO?.bundleUrl).toBeUndefined();
   });
 
-  it("loads before the first run, shows each stage, then runs the frame on the latest bundle", async () => {
-    const { loader, calls, progress, settle } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await turnLatestOn();
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  it("lists the registry's releases in the version control", async () => {
+    const lister: ReleaseLister = vi
+      .fn<ReleaseLister>()
+      .mockResolvedValue([{ version: "2.1.8", tags: [] }]);
+    renderApp({ listReleases: lister });
+    await act(async () => {
+      await pause(700);
+    });
+    await userEvent.click(screen.getByRole("button", { name: /version/ }));
 
-    expect(calls).toEqual([{ registry: "https://registry.npmjs.org", platform: "linux-x64" }]);
-    expect(status()).toBe("latest: packument");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "latest",
+      "2.1.8",
+    ]);
+    expect(lister).toHaveBeenCalledWith({
+      registry: "https://registry.npmjs.org",
+      platform: "linux-x64",
+    });
+  });
+
+  it("says why the releases could not be listed", async () => {
+    renderApp({ listReleases: async () => Promise.reject(new Error("registry unreachable")) });
+    await act(async () => {
+      await pause(700);
+    });
+
+    expect(document.getElementById("releases-error")?.textContent).toContain(
+      "registry unreachable",
+    );
+  });
+
+  it("loads before the first run, shows each stage, then runs the frame on the loaded bundle", async () => {
+    const { loader, calls, progress, settle } = controlledLoader();
+    renderApp({ loadCode: loader });
+    await clickSend();
+
+    expect(calls).toEqual([
+      { version: "latest", registry: "https://registry.npmjs.org", platform: "linux-x64" },
+    ]);
+    expect(status()).toBe("loading: packument");
     expect(document.querySelector("iframe")).toBeNull();
     expect(document.getElementById("stop")).not.toBeNull();
 
     progress({ kind: "download", read: 1_500_000, total: 3_000_000 });
-    expect(status()).toBe("latest: download 1.5 of 3.0 MB");
+    expect(status()).toBe("loading: download 1.5 of 3.0 MB");
     progress({ kind: "stage", stage: "smoke", phase: "start" });
-    expect(status()).toBe("latest: smoke");
+    expect(status()).toBe("loading: smoke");
 
-    await settle(latestResult);
+    await settle(loadedResult);
 
-    expect(source()).toBe("running latest 9.9.9");
+    expect(source()).toBe("running Claude Code 9.9.9");
     expect(status()).toBe("running");
     expect(document.querySelector("iframe")).not.toBeNull();
     expect(window.__SCENARIO).toMatchObject({
-      bundleUrl: "blob:test/latest",
+      bundleUrl: "blob:test/code",
       assets: { "/$bunfs/a.txt": "a" },
     });
   });
 
-  it("uses the registry and platform that were typed and picked", async () => {
+  it("loads the version, registry and platform that were picked and typed", async () => {
     const { loader, calls } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await turnLatestOn();
+    renderApp({
+      loadCode: loader,
+      listReleases: async () => Promise.resolve([{ version: "2.1.8", tags: [] }]),
+    });
+    await act(async () => {
+      await pause(700);
+    });
+    await userEvent.click(screen.getByRole("button", { name: /version/ }));
+    await userEvent.click(screen.getByRole("option", { name: "2.1.8" }));
     const registry = document.getElementById("registry");
     if (registry === null) throw new Error("no #registry");
     await userEvent.clear(registry);
     await userEvent.type(registry, "http://127.0.0.1:4873");
     await userEvent.click(screen.getByRole("button", { name: /platform/ }));
     await userEvent.click(screen.getByRole("option", { name: "darwin-arm64" }));
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await clickSend();
 
-    expect(calls).toEqual([{ registry: "http://127.0.0.1:4873", platform: "darwin-arm64" }]);
+    expect(calls).toEqual([
+      { version: "2.1.8", registry: "http://127.0.0.1:4873", platform: "darwin-arm64" },
+    ]);
   });
 
-  it("falls back without blocking the run: the source line says why and the frame uses the build-time bundle", async () => {
-    const { loader, settle } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await turnLatestOn();
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
-    await settle({
-      source: "build",
-      version: "1.0.0",
-      bundle: "b",
-      assets: {},
-      reason: { stage: "download", message: "https://x/y.tgz answered 500" },
-    });
+  it("says which stage failed, runs nothing, and loads again on the next message", async () => {
+    const { loader, calls, fail, settle } = controlledLoader();
+    renderApp({ loadCode: loader });
+    await clickSend();
+    await fail(new StageError("download", "https://x/y.tgz answered 500"));
 
-    expect(source()).toBe("fell back to build-time 1.0.0: download: https://x/y.tgz answered 500");
+    expect(status()).toBe("could not load Claude Code: download: https://x/y.tgz answered 500");
+    expect(source()).toBeUndefined();
+    expect(document.querySelector("iframe")).toBeNull();
+
+    await clickSend();
+    expect(calls).toHaveLength(2);
+    await settle(loadedResult);
     expect(status()).toBe("running");
-    expect(document.querySelector("iframe")).not.toBeNull();
-    expect(window.__SCENARIO?.bundleUrl).toBeUndefined();
   });
 
-  it("loads once: a second message runs on the bundle already chosen", async () => {
+  it("loads once: a second message runs on the bundle already loaded", async () => {
     const { loader, calls, settle } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await turnLatestOn();
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
-    await settle(latestResult);
+    renderApp({ loadCode: loader });
+    await clickSend();
+    await settle(loadedResult);
     const frame = document.querySelector("iframe");
     if (frame === null) throw new Error("no frame");
     fromFrame(frame, {
@@ -247,22 +306,41 @@ describe("App with latest mode", () => {
       errors: [],
     });
     await userEvent.type(document.getElementById("prompt") ?? document.body, "again");
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await clickSend();
 
     expect(calls).toHaveLength(1);
     expect(status()).toBe("running");
-    expect(window.__SCENARIO?.bundleUrl).toBe("blob:test/latest");
+    expect(window.__SCENARIO?.bundleUrl).toBe("blob:test/code");
+  });
+
+  it("loads again after another version is picked", async () => {
+    const { loader, calls, settle } = controlledLoader();
+    renderApp({
+      loadCode: loader,
+      listReleases: async () => Promise.resolve([{ version: "2.1.8", tags: [] }]),
+    });
+    await clickSend();
+    await settle(loadedResult);
+    await userEvent.keyboard("{Escape}");
+    await act(async () => {
+      await pause(700);
+    });
+    await userEvent.click(screen.getByRole("button", { name: /version/ }));
+    await userEvent.click(screen.getByRole("option", { name: "2.1.8" }));
+    expect(source()).toBeUndefined();
+    await clickSend();
+
+    expect(calls.map((call) => call.version)).toEqual(["latest", "2.1.8"]);
   });
 
   it("does not load for a gateway port the next message would refuse", async () => {
     const { loader, calls } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await turnLatestOn();
+    renderApp({ loadCode: loader });
     const gateway = document.getElementById("gateway");
     if (gateway === null) throw new Error("no #gateway");
     await userEvent.clear(gateway);
     await userEvent.type(gateway, "80");
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await clickSend();
 
     expect(calls).toEqual([]);
     expect(status()).toBe("the gateway port is a number from 1024 to 65535");
@@ -270,28 +348,13 @@ describe("App with latest mode", () => {
 
   it("stops the loader on Escape: nothing runs, and what it finishes with is ignored", async () => {
     const { loader, settle } = controlledLoader();
-    render(<App loadLatest={loader} />);
-    await turnLatestOn();
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    renderApp({ loadCode: loader });
+    await clickSend();
     await userEvent.keyboard("{Escape}");
+    await settle(loadedResult);
 
-    expect(status()).toBe("stopped");
-    await settle(latestResult);
     expect(status()).toBe("stopped");
     expect(source()).toBeUndefined();
-    expect(document.querySelector("iframe")).toBeNull();
-  });
-
-  it("says so when not even the build-time bundle could be read", async () => {
-    const failing = vi
-      .fn<LatestLoader>()
-      .mockRejectedValue(new Error("/version.json answered 404"));
-    render(<App loadLatest={failing} />);
-    await turnLatestOn();
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
-    await act(async () => Promise.resolve());
-
-    expect(status()).toBe("latest: /version.json answered 404");
     expect(document.querySelector("iframe")).toBeNull();
   });
 
@@ -335,9 +398,9 @@ describe("App with latest mode", () => {
     }
 
     it("an api key from the page reaches the run as ANTHROPIC_API_KEY", async () => {
-      render(<App />);
+      renderApp();
       await enter("apiKey");
-      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await clickSend();
 
       expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
       expect(window.__SCENARIO?.env["ANTHROPIC_BASE_URL"]).toBe(
@@ -346,9 +409,9 @@ describe("App with latest mode", () => {
     });
 
     it("an oauth token from the page reaches the run as CLAUDE_CODE_OAUTH_TOKEN", async () => {
-      render(<App />);
+      renderApp();
       await enter("oauthToken");
-      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await clickSend();
 
       expect(window.__SCENARIO?.env["CLAUDE_CODE_OAUTH_TOKEN"]).toBe(CANARY);
       expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBeUndefined();
@@ -356,9 +419,9 @@ describe("App with latest mode", () => {
 
     it("the credential is not saved with the session", async () => {
       const { session, written } = recordingSession();
-      render(<App session={session} />);
+      renderApp({ session });
       await enter("apiKey");
-      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await clickSend();
       const frame = document.querySelector("iframe");
       if (frame === null) throw new Error("no frame");
       fromFrame(frame, {
@@ -374,30 +437,30 @@ describe("App with latest mode", () => {
     });
 
     it("the scenario is not kept on the window once the run ends", async () => {
-      render(<App />);
+      renderApp();
       await enter("apiKey");
-      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await clickSend();
       await userEvent.keyboard("{Escape}");
 
       expect(window.__SCENARIO).toBeUndefined();
     });
 
     it("the credential is cleared when the page is reloaded", async () => {
-      render(<App />);
+      renderApp();
       await enter("apiKey");
       expect(document.getElementById("credential")).toHaveProperty("value", CANARY);
       cleanup();
-      render(<App />);
+      renderApp();
 
       expect(document.getElementById("credential")).toBeNull();
       expect(document.getElementById("credential-kind")?.textContent).toContain("gateway");
     });
 
     it("does not run with a key or token field left empty", async () => {
-      render(<App />);
+      renderApp();
       await userEvent.click(document.getElementById("credential-kind") ?? document.body);
       await userEvent.click(await screen.findByRole("option", { name: "apiKey" }));
-      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await clickSend();
 
       expect(status()).toBe("enter the key or token, or choose the gateway");
       expect(document.querySelector("iframe")).toBeNull();

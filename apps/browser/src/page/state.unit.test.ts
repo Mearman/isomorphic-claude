@@ -6,7 +6,7 @@ import { assistant, init, lines } from "./stream.fixtures.ts";
 import {
   DEFAULT_DRAFT,
   initialState,
-  needsLatest,
+  needsCode,
   reduce,
   type Action,
   type State,
@@ -19,6 +19,18 @@ function apply(state: State, ...actions: readonly Action[]): State {
 }
 
 const send: Action = { type: "send", origin: ORIGIN };
+
+const loadedResult: LoadResult = {
+  version: "9.9.9",
+  bundle: "code",
+  assets: { "/$bunfs/x.txt": "x" },
+  fromCache: false,
+};
+
+/** A page whose chosen version has loaded, which is what a message needs before it can run. */
+function loaded(): State {
+  return apply(initialState(), { type: "code-start" }, { type: "code-done", result: loadedResult });
+}
 
 function progress(stdout: string, files: Readonly<Record<string, string>> = {}): Action {
   const message: FrameMessage = { type: "progress", out: { stdout, stderr: "" }, files };
@@ -50,7 +62,7 @@ describe("reduce", () => {
   });
 
   it("sends the draft: a turn, an empty draft, the running status and a run", () => {
-    const state = apply(initialState(), send);
+    const state = apply(loaded(), send);
 
     expect(state.turns).toEqual([
       { prompt: DEFAULT_DRAFT, stdout: "", stderr: "", stopped: false },
@@ -60,21 +72,21 @@ describe("reduce", () => {
   });
 
   it("does not send an empty draft or a second message while one runs", () => {
-    const empty = apply(initialState(), { type: "draft", value: "  " });
+    const empty = apply(loaded(), { type: "draft", value: "  " });
     expect(reduce(empty, send)).toBe(empty);
-    const running = apply(initialState(), send);
+    const running = apply(loaded(), send);
     expect(reduce({ ...running, draft: "more" }, send)).toEqual({ ...running, draft: "more" });
   });
 
   it("keeps the draft and says why when the port is wrong", () => {
-    const state = apply(initialState(), { type: "option", key: "gateway", value: "80" }, send);
+    const state = apply(loaded(), { type: "option", key: "gateway", value: "80" }, send);
 
     expect(state.status).toBe("the gateway port is a number from 1024 to 65535");
     expect(state).toMatchObject({ run: null, turns: [], draft: DEFAULT_DRAFT });
   });
 
   it("follows progress, takes the session from the first output and keeps the files", () => {
-    const state = apply(initialState(), send, progress(lines(init), { "/work/a.txt": "changed" }));
+    const state = apply(loaded(), send, progress(lines(init), { "/work/a.txt": "changed" }));
 
     expect(state.sessionId).toBe("sess-1");
     expect(state.files).toEqual({ "/work/a.txt": "changed" });
@@ -83,24 +95,22 @@ describe("reduce", () => {
   });
 
   it("finishes with the exit code and the first error, and ends the run", () => {
-    const ok = apply(initialState(), send, finish(lines(init), 0));
+    const ok = apply(loaded(), send, finish(lines(init), 0));
     expect(ok).toMatchObject({ status: "exit 0", run: null, files: { "/work/b.txt": "b" } });
     expect(ok.turns[0]).toMatchObject({ stderr: "err", stopped: false });
 
-    const failed = apply(initialState(), send, finish("", 1, ["import: " + "x".repeat(300)]));
+    const failed = apply(loaded(), send, finish("", 1, ["import: " + "x".repeat(300)]));
     expect(failed.status).toBe(`exit 1 (import: ${"x".repeat(152)})`);
 
-    expect(apply(initialState(), send, finish("", null)).status).toBe(
-      "no exit: the time limit passed",
-    );
-    expect(apply(initialState(), send, finish("", null, ["import: Error: boom"])).status).toBe(
+    expect(apply(loaded(), send, finish("", null)).status).toBe("no exit: the time limit passed");
+    expect(apply(loaded(), send, finish("", null, ["import: Error: boom"])).status).toBe(
       "no exit (import: Error: boom)",
     );
   });
 
   it("resumes the conversation in the next run", () => {
     const state = apply(
-      initialState(),
+      loaded(),
       send,
       finish(lines(init), 0),
       { type: "draft", value: "again" },
@@ -113,7 +123,7 @@ describe("reduce", () => {
   });
 
   it("stops: marks the newest turn, ends the run and keeps the files of the last update", () => {
-    const state = apply(initialState(), send, progress("", { "/work/c.txt": "c" }), {
+    const state = apply(loaded(), send, progress("", { "/work/c.txt": "c" }), {
       type: "stop",
     });
 
@@ -122,7 +132,7 @@ describe("reduce", () => {
   });
 
   it("drops the session a stopped first message began, so the next message does not resume it", () => {
-    const stopped = apply(initialState(), send, progress(lines(init)), { type: "stop" });
+    const stopped = apply(loaded(), send, progress(lines(init)), { type: "stop" });
     const next = apply(stopped, { type: "draft", value: "again" }, send);
 
     expect(stopped.sessionId).toBeNull();
@@ -130,158 +140,118 @@ describe("reduce", () => {
   });
 
   it("keeps the session of an earlier message when a later one is stopped", () => {
-    const answered = apply(initialState(), send, progress(lines(init)), finish(lines(init), 0));
+    const answered = apply(loaded(), send, progress(lines(init)), finish(lines(init), 0));
     const stopped = apply(answered, { type: "draft", value: "more" }, send, { type: "stop" });
 
     expect(stopped.sessionId).toBe("sess-1");
   });
 
   it("ignores a frame message once the run has ended", () => {
-    const stopped = apply(initialState(), send, { type: "stop" });
+    const stopped = apply(loaded(), send, { type: "stop" });
 
     expect(reduce(stopped, progress(lines(assistant())))).toBe(stopped);
   });
 
   it("starts a new chat from the starting files and no session, but not while running", () => {
-    const used = apply(initialState(), send, finish(lines(init), 0));
+    const used = apply(loaded(), send, finish(lines(init), 0));
     expect(reduce(used, { type: "reset" })).toMatchObject({
       turns: [],
       files: STARTING_FILES,
       sessionId: null,
       status: "idle",
     });
-    const running = apply(initialState(), send);
+    const running = apply(loaded(), send);
     expect(reduce(running, { type: "reset" })).toBe(running);
   });
 });
 
-describe("latest mode", () => {
-  const latestResult: LoadResult = {
-    source: "latest",
-    version: "9.9.9",
-    bundle: "code",
-    assets: { "/$bunfs/x.txt": "x" },
-    fromCache: false,
-  };
-  const buildResult: LoadResult = {
-    source: "build",
-    version: "1.0.0",
-    bundle: "b",
-    assets: {},
-    reason: { stage: "packument", message: "404" },
-  };
-  const on: Action = { type: "latest-setting", patch: { enabled: true } };
-
-  it("is off by default, with the public registry and a Linux platform", () => {
-    expect(initialState().latest).toEqual({
-      enabled: false,
+describe("choosing a Claude Code version", () => {
+  it("starts on the latest tag, with the public registry and a Linux platform", () => {
+    expect(initialState().code).toEqual({
+      version: "latest",
       registry: "https://registry.npmjs.org",
       platform: "linux-x64",
     });
-    expect(needsLatest(initialState())).toBe(false);
   });
 
-  it("needs the loader once it is on and nothing has been decided", () => {
-    expect(needsLatest(apply(initialState(), on))).toBe(true);
+  it("needs the loader until the chosen version has loaded", () => {
+    expect(needsCode(initialState())).toBe(true);
+    expect(needsCode(loaded())).toBe(false);
+  });
+
+  it("does not send a message before a version has loaded", () => {
+    const state = initialState();
+
+    expect(reduce(state, send)).toBe(state);
   });
 
   it("shows the loader's stage in the status and holds the next message while it works", () => {
-    const loading = apply(initialState(), on, { type: "latest-start" });
+    const loading = apply(initialState(), { type: "code-start" });
 
-    expect(loading).toMatchObject({ status: "latest: packument", run: null });
-    expect(needsLatest(loading)).toBe(false);
+    expect(loading).toMatchObject({ status: "loading: packument", run: null });
+    expect(needsCode(loading)).toBe(false);
     expect(reduce(loading, send)).toBe(loading);
     expect(reduce(loading, { type: "reset" })).toBe(loading);
 
     const downloading = reduce(loading, {
-      type: "latest-progress",
+      type: "code-progress",
       progress: { kind: "download", read: 5_000_000, total: 10_000_000 },
     });
-    expect(downloading.status).toBe("latest: download 5.0 of 10.0 MB");
+    expect(downloading.status).toBe("loading: download 5.0 of 10.0 MB");
   });
 
-  it("runs the next message on the latest bundle it loaded", () => {
-    const state = apply(
-      initialState(),
-      on,
-      { type: "latest-start" },
-      { type: "latest-done", result: latestResult },
-      send,
-    );
+  it("runs the next message on the bundle it loaded", () => {
+    const state = reduce(loaded(), send);
 
-    expect(state.source).toEqual({ kind: "latest", version: "9.9.9", fromCache: false });
+    expect(state.source).toEqual({ version: "9.9.9", fromCache: false });
     expect(state.run?.bundle).toEqual({ bundle: "code", assets: { "/$bunfs/x.txt": "x" } });
     expect(state.status).toBe("running");
-    expect(needsLatest(state)).toBe(false);
+    expect(needsCode(state)).toBe(false);
   });
 
-  it("runs on the build-time bundle's own address after a fallback, and says why", () => {
-    const state = apply(
-      initialState(),
-      on,
-      { type: "latest-start" },
-      { type: "latest-done", result: buildResult },
-      send,
-    );
-
-    expect(state.source).toEqual({
-      kind: "fallback",
-      version: "1.0.0",
-      stage: "packument",
-      message: "404",
+  it("clears what loaded when a setting changes, so the next message loads again", () => {
+    const changed = reduce(loaded(), {
+      type: "code-setting",
+      patch: { version: "2.1.8", registry: "http://x" },
     });
-    expect(state.run).toMatchObject({ bundle: null });
-  });
 
-  it("clears the decision when a setting changes, so the next message loads again", () => {
-    const decided = apply(
-      initialState(),
-      on,
-      { type: "latest-start" },
-      { type: "latest-done", result: latestResult },
-    );
-    const changed = reduce(decided, { type: "latest-setting", patch: { registry: "http://x" } });
-
-    expect(changed).toMatchObject({ source: null, chosen: null });
-    expect(changed.latest.registry).toBe("http://x");
-    expect(needsLatest(changed)).toBe(true);
-  });
-
-  it("turning latest off leaves messages on the build-time bundle with no source line", () => {
-    const state = apply(
-      initialState(),
-      on,
-      { type: "latest-start" },
-      { type: "latest-done", result: latestResult },
-      { type: "latest-setting", patch: { enabled: false } },
-      send,
-    );
-
-    expect(state.source).toBeNull();
-    expect(state.run?.bundle).toBeNull();
+    expect(changed).toMatchObject({ source: null, chosen: null, failed: null });
+    expect(changed.code).toMatchObject({ version: "2.1.8", registry: "http://x" });
+    expect(needsCode(changed)).toBe(true);
   });
 
   it("stops the loader: the status says stopped and a late result is ignored", () => {
-    const stopped = apply(initialState(), on, { type: "latest-start" }, { type: "stop" });
+    const stopped = apply(initialState(), { type: "code-start" }, { type: "stop" });
 
     expect(stopped).toMatchObject({ status: "stopped", loading: null });
-    expect(reduce(stopped, { type: "latest-done", result: latestResult })).toBe(stopped);
+    expect(reduce(stopped, { type: "code-done", result: loadedResult })).toBe(stopped);
     expect(
       reduce(stopped, {
-        type: "latest-progress",
+        type: "code-progress",
         progress: { kind: "download", read: 1, total: undefined },
       }),
     ).toBe(stopped);
+    expect(
+      reduce(stopped, { type: "code-failed", failed: { stage: "download", message: "late" } }),
+    ).toBe(stopped);
   });
 
-  it("reports a loader that could not even read the build-time bundle", () => {
+  it("says which stage failed, keeps nothing to run, and loads again on the next message or another version", () => {
     const failed = apply(
       initialState(),
-      on,
-      { type: "latest-start" },
-      { type: "latest-failed", message: "/version.json answered 404" },
+      { type: "code-start" },
+      { type: "code-failed", failed: { stage: "download", message: "reset by peer" } },
     );
 
-    expect(failed).toMatchObject({ loading: null, status: "latest: /version.json answered 404" });
+    expect(failed).toMatchObject({
+      loading: null,
+      source: null,
+      chosen: null,
+      failed: { stage: "download", message: "reset by peer" },
+      status: "could not load Claude Code: download: reset by peer",
+    });
+    expect(needsCode(failed)).toBe(true);
+    expect(reduce(failed, send)).toBe(failed);
+    expect(reduce(failed, { type: "code-setting", patch: { version: "2.1.8" } }).failed).toBeNull();
   });
 });

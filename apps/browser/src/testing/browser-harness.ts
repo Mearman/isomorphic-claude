@@ -21,8 +21,6 @@ export type RouteHandler = (request: IncomingMessage, response: ServerResponse) 
 export interface HarnessOptions {
   /** The mocks to start, one per entry, each on a free port; a single entry may be given bare. Defaults to one `"text"` mock. */
   mock?: MockSpec | readonly MockSpec[];
-  /** The directory holding `cli.browser.mjs` and `assets.json`. Defaults to `dist` under the repository. */
-  bundleDir?: string;
   /** The built page. Defaults to `dist/page` under the repository. */
   pageDir?: string;
   /** The index in `mock` of the mock the page server's `/anthropic` relay reaches in place of the Anthropic API, so a test can see the credential headers that arrive. Without it the relay would reach the real API. */
@@ -169,7 +167,6 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
   const browsers: Browser[] = [];
   const pageServer = createServer({
     pageDir: options.pageDir ?? path.join(REPOSITORY, "dist", "page"),
-    bundleDir: options.bundleDir ?? path.join(REPOSITORY, "dist"),
     host: LOOPBACK,
     ...(options.anthropicUpstreamMock === undefined
       ? {}

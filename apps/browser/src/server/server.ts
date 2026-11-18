@@ -21,8 +21,6 @@ import {
 export interface ServerOptions {
   /** The built page: `index.html`, `runner.html` and the hashed files under `assets/`. */
   pageDir: string;
-  /** The shim bundle: `cli.browser.mjs`, `assets.json` and `version.json`. */
-  bundleDir: string;
   /** The address to listen on, which must be a loopback address. */
   host: string;
   /** The origin the `/anthropic` relay connects to, read for each request; defaults to the Anthropic API. Only a test names another. */
@@ -47,13 +45,6 @@ const FORBIDDEN = 403;
 const METHOD_NOT_ALLOWED = 405;
 const SERVER_ERROR = 500;
 const OK = 200;
-
-/** The files of the shim bundle directory the server sends, each by its own name. */
-const BUNDLE_FILES: ReadonlySet<string> = new Set([
-  "cli.browser.mjs",
-  "assets.json",
-  "version.json",
-]);
 
 /** The content type of each file kind the server sends: text kinds carry their charset. */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -145,9 +136,6 @@ function route(url: string, options: Readonly<ServerOptions>): Resolved | undefi
   if (segments.length === 1 && first === "")
     return { dir: options.pageDir, segments: ["index.html"] };
   if (segments.length === 1 && first === "runner.html") return { dir: options.pageDir, segments };
-  if (segments.length === 1 && BUNDLE_FILES.has(first ?? "")) {
-    return { dir: options.bundleDir, segments };
-  }
   if (first === "assets" && rest.length > 0 && rest.every((segment) => segment !== "")) {
     return { dir: options.pageDir, segments };
   }
@@ -175,7 +163,7 @@ function reply(response: ServerResponse, status: number, message: string): void 
 /** The Anthropic API, which the relay reaches unless a test says otherwise. */
 const defaultUpstream = (): string => ANTHROPIC_UPSTREAM;
 
-/** Serves a request: the gateway relay, the Anthropic relay, or a file from the page or bundle directory. */
+/** Serves a request: the gateway relay, the Anthropic relay, or a file from the page directory. */
 async function handle(
   request: IncomingMessage,
   response: ServerResponse,
@@ -240,7 +228,7 @@ async function handle(
 }
 
 /**
- * Builds the server for the page, the shim bundle and the `/gw/<port>` and `/anthropic` relays, without listening: `startServer` starts it.
+ * Builds the server for the page and the `/gw/<port>` and `/anthropic` relays, without listening: `startServer` starts it.
  * Every response, a 404 and a relayed reply included, carries the cross-origin isolation headers.
  * Throws when `options.host` is not a loopback address.
  */

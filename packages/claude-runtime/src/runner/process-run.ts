@@ -1,6 +1,5 @@
 import { exitOf, consoleLine, describeError } from "./dump.ts";
 import type { FrameMessage, Output, Scenario } from "../host/protocol.ts";
-import { z } from "zod";
 
 declare global {
   /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require`. */
@@ -17,9 +16,6 @@ const SETTLE_MS = 200;
 const FALLBACK_TIMEOUT_MS = 900_000;
 const REJECTION_LIMIT = 600;
 const IMPORT_LIMIT = 900;
-/** Where the server serves the build-time CLI bundle, which a scenario without a `bundleUrl` runs. It is not part of this source, so the bundler must leave the import alone. */
-const CLI_BUNDLE = "/cli.browser.mjs";
-const ASSETS_URL = "/assets.json";
 const CONSOLE_STREAMS = [
   ["log", "stdout"],
   ["info", "stdout"],
@@ -45,8 +41,7 @@ export async function runProcess({ scenario, post, files }: ProcessRun): Promise
     env: scenario.env,
     cwd: scenario.cwd,
   };
-  globalThis.__ASSETS =
-    scenario.assets ?? z.unknown().parse(await (await fetch(ASSETS_URL)).json());
+  globalThis.__ASSETS = scenario.assets;
   const errors: string[] = [];
   const out: Output = { stdout: "", stderr: "" };
   globalThis.__OUT = out;
@@ -79,7 +74,8 @@ export async function runProcess({ scenario, post, files }: ProcessRun): Promise
   }, PROGRESS_INTERVAL_MS);
   let loaded = true;
   try {
-    await import(/* @vite-ignore */ scenario.bundleUrl ?? CLI_BUNDLE);
+    // The bundle is not part of this source, so the bundler must leave the import alone.
+    await import(/* @vite-ignore */ scenario.bundleUrl);
   } catch (error) {
     // A module that throws while it evaluates never started: nothing is left to run, so there is no time limit to wait out.
     loaded = onExit(error);

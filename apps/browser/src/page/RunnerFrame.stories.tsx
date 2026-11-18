@@ -22,7 +22,7 @@ export const Hosting: Story = {
   args: {
     run: {
       id: 1,
-      bundle: null,
+      bundle: { bundle: "export {};", assets: {} },
       scenario: { args: [], env: {}, files: STARTING_FILES, cwd: "/work", timeoutMs: 60_000 },
     },
   },

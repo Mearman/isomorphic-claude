@@ -34,16 +34,7 @@ describe("RunnerFrame", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
-  it("hands the build-time bundle's frame the scenario alone, with no bundle URL or assets", () => {
-    const run: Run = { id: 1, scenario, bundle: null };
-    render(<RunnerFrame run={run} onMessage={vi.fn<() => void>()} />);
-
-    expect(document.querySelector("iframe")?.getAttribute("src")).toBe("/runner.html");
-    expect(window.__SCENARIO).toEqual(scenario);
-    expect(created).toEqual([]);
-  });
-
-  it("hands the latest bundle to the frame as a blob URL with its assets, and revokes it when the run ends", () => {
+  it("hands the loaded bundle to the frame as a blob URL with its assets, and revokes it when the run ends", () => {
     const run: Run = {
       id: 1,
       scenario,

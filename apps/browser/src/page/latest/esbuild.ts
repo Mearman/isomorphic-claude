@@ -5,6 +5,11 @@ import { withShimPack } from "claude-runtime/latest/pack.ts";
 
 let ready: Promise<EsbuildBuild> | undefined;
 
+/** The key of the shims and bundler this page was built with: a bundle cached under another key was built by different code. */
+export async function pageShimKey(): Promise<string> {
+  return (await import("virtual:shim-pack")).shimKey;
+}
+
 /** Starts esbuild-wasm from the page's own origin and reads the pack of shims, once. */
 async function start(): Promise<EsbuildBuild> {
   const [esbuild, pack] = await Promise.all([

@@ -47,7 +47,6 @@ describe("startHarness", () => {
     const harness = await start({
       mock: ["text", { script: "tools", delayFirstReplyMs: 1 }],
       pageDir: directory,
-      bundleDir: directory,
     });
     const ports = [harness.port, ...harness.mockPorts];
 
@@ -62,8 +61,8 @@ describe("startHarness", () => {
   });
 
   it("defaults to one text mock and accepts a bare script", async () => {
-    const plain = await start({ pageDir: directory, bundleDir: directory });
-    const bare = await start({ mock: "tools", pageDir: directory, bundleDir: directory });
+    const plain = await start({ pageDir: directory });
+    const bare = await start({ mock: "tools", pageDir: directory });
 
     expect(plain.mockPorts).toHaveLength(1);
     expect(bare.mockPorts).toHaveLength(1);
@@ -73,7 +72,6 @@ describe("startHarness", () => {
     const harness = await start({
       mock: ["text", "tools"],
       pageDir: directory,
-      bundleDir: directory,
     });
     const ports = [harness.port, ...harness.mockPorts];
     expect(await Promise.all(ports.map(isListening))).toEqual([true, true, true]);
@@ -87,7 +85,6 @@ describe("startHarness", () => {
   it("answers an extra route itself, with the isolation headers, and leaves the rest to the server", async () => {
     const harness = await start({
       pageDir: directory,
-      bundleDir: directory,
       extraRoutes: {
         "/ping": (_request, response) => {
           response.end("pong");
