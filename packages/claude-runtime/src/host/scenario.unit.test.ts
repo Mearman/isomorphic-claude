@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildScenario,
+  codeFromSearch,
+  defaultCode,
   defaultOptions,
   noCredential,
   STARTING_FILES,
@@ -124,5 +126,22 @@ describe("buildScenario", () => {
 
   it("the default credential is the gateway", () => {
     expect(noCredential).toEqual({ kind: "gateway", value: "" });
+  });
+});
+
+describe("codeFromSearch", () => {
+  it("is the default choice for an address with no choice in it", () => {
+    expect(codeFromSearch("")).toEqual(defaultCode);
+    expect(codeFromSearch("?session=work")).toEqual(defaultCode);
+  });
+
+  it("takes the version, registry and platform an address names", () => {
+    expect(
+      codeFromSearch("?version=2.1.9&registry=http%3A%2F%2F127.0.0.1%3A4873&platform=linux-arm64"),
+    ).toEqual({ version: "2.1.9", registry: "http://127.0.0.1:4873", platform: "linux-arm64" });
+  });
+
+  it("keeps the default for an empty value or a platform that is not offered", () => {
+    expect(codeFromSearch("?version=&registry=&platform=amiga")).toEqual(defaultCode);
   });
 });

@@ -22,6 +22,8 @@ export interface AppProps {
   readonly loadCode: CodeLoader;
   /** Lists the releases the registry publishes for the chosen platform, for the version control. */
   readonly listReleases: ReleaseLister;
+  /** The version choice the page opens on, such as the one its address names; the default choice without it. */
+  readonly initialCode?: CodeChoice;
   /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
   readonly session?: PageSession;
 }
@@ -69,8 +71,8 @@ function filesOrStarting(files: Readonly<Files>): Files {
 }
 
 /** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. The first message waits for the chosen Claude Code version to load, and falls back to the build-time bundle if anything fails. */
-export function App({ loadCode, listReleases, session }: AppProps): ReactElement {
-  const [state, dispatch] = useReducer(reduce, undefined, initialState);
+export function App({ loadCode, listReleases, initialCode, session }: AppProps): ReactElement {
+  const [state, dispatch] = useReducer(reduce, initialCode, initialState);
   // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
   const loadNumber = useRef(0);
   const running = state.run !== null || state.loading !== null;

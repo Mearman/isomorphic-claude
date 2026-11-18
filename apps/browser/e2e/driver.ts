@@ -8,10 +8,10 @@ export interface Outcome {
   detail: string;
 }
 
-/** How long a run may take from Send to its final status, with a loaded host in mind. */
-export const RUN_TIMEOUT_MS = 180_000;
-/** How long the page may take to show `running` after Send. */
-export const STARTED_TIMEOUT_MS = 30_000;
+/** How long a run may take from Send to its final status, with a loaded host in mind. The first message of a page also loads Claude Code. */
+export const RUN_TIMEOUT_MS = 1_200_000;
+/** How long the page may take to show `running` after Send: the first message of a page load first loads Claude Code, which downloads it, builds it with the shims and smoke tests it. */
+export const STARTED_TIMEOUT_MS = 900_000;
 /** How often a condition is polled. */
 export const POLL_MS = 100;
 
@@ -38,7 +38,7 @@ export interface Finished {
   status: string;
   output: string;
   files: string;
-  /** The source line, which is empty when latest mode is off. */
+  /** The source line, which is empty before a version has loaded. */
   source: string;
 }
 
@@ -58,15 +58,23 @@ export async function finished(page: Page): Promise<Finished> {
   };
 }
 
-/** Turns Latest on and points the page at a registry and a gateway, ready to send. */
-export async function enableLatest(
-  page: Page,
-  registry: string,
-  gatewayPort: number,
-): Promise<void> {
-  await page.click("#latest");
-  await page.fill("#registry", registry);
+/** Points the page at the gateway port a mock listens on, ready to send. */
+export async function setGateway(page: Page, gatewayPort: number): Promise<void> {
   await page.fill("#gateway", String(gatewayPort));
+}
+
+/** Waits until the page says the chosen Claude Code could not be loaded, then reads that status. */
+export async function failedToLoad(page: Page): Promise<string> {
+  await page.waitForFunction(
+    () =>
+      (document.querySelector("#status")?.textContent.trim() ?? "").startsWith(
+        "could not load Claude Code",
+      ),
+    null,
+    { timeout: STARTED_TIMEOUT_MS },
+  );
+
+  return textOf(page, "status");
 }
 
 /** Sends `prompt` and waits for the final status of the run it starts. */

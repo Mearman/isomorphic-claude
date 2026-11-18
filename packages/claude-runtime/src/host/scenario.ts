@@ -1,4 +1,9 @@
-import { DEFAULT_PLATFORM, DEFAULT_REGISTRY, DEFAULT_VERSION_TAG } from "../latest/registry.ts";
+import {
+  DEFAULT_PLATFORM,
+  DEFAULT_REGISTRY,
+  DEFAULT_VERSION_TAG,
+  PLATFORMS,
+} from "../latest/registry.ts";
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import type { Files, Scenario } from "./protocol.ts";
@@ -72,6 +77,24 @@ export const defaultCode: CodeChoice = {
   registry: DEFAULT_REGISTRY,
   platform: DEFAULT_PLATFORM,
 };
+
+/**
+ * The version choice an address names, so a link can open the page on a given Claude Code: `?version=2.1.9&registry=<url>&platform=<package>`.
+ * @param search - The address's query string, such as `window.location.search`.
+ * @returns The default choice with each part the address gives: a non-empty `version` and `registry`, and a `platform` that is one of the offered packages.
+ */
+export function codeFromSearch(search: string): CodeChoice {
+  const params = new URLSearchParams(search);
+  const version = params.get("version");
+  const registry = params.get("registry");
+  const platform = PLATFORMS.find((offered) => offered === params.get("platform"));
+
+  return {
+    version: version === null || version === "" ? defaultCode.version : version,
+    registry: registry === null || registry === "" ? defaultCode.registry : registry,
+    platform: platform ?? defaultCode.platform,
+  };
+}
 
 /** The files a conversation starts with. */
 export const STARTING_FILES: Files = { "/work/a.txt": "alpha line\nsecond line\n" };

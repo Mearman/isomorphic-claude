@@ -192,6 +192,20 @@ describe("App choosing a Claude Code version", () => {
     expect(source()).toBeUndefined();
   });
 
+  it("opens on the version, registry and platform the address names", async () => {
+    const { loader, calls } = controlledLoader();
+    renderApp({
+      loadCode: loader,
+      initialCode: { version: "2.1.8", registry: "http://127.0.0.1:4873", platform: "linux-arm64" },
+    });
+    expect(document.getElementById("version")?.textContent).toContain("2.1.8");
+    await clickSend();
+
+    expect(calls).toEqual([
+      { version: "2.1.8", registry: "http://127.0.0.1:4873", platform: "linux-arm64" },
+    ]);
+  });
+
   it("lists the registry's releases in the version control", async () => {
     const lister: ReleaseLister = vi
       .fn<ReleaseLister>()

@@ -35,8 +35,10 @@ export interface FakeRegistryOptions {
   readonly fault?: RegistryFault;
   /** The version published as `latest`; defaults to `9.9.9`. */
   readonly version?: string;
-  /** Further versions published beside `latest`, each with a tarball of its own whose program declares that version. Defaults to none. */
+  /** Further versions published beside `latest`, each with a tarball of its own. Defaults to none. */
   readonly otherVersions?: readonly string[];
+  /** The modules of the executable of each further version; defaults to the small program that declares that version. */
+  readonly otherModules?: (version: string) => readonly SyntheticModule[];
   /** The platform package published; defaults to `linux-x64`. */
   readonly platform?: PlatformOption;
   /** The synthetic executable's layout; defaults to `elf-appended`. */
@@ -170,7 +172,7 @@ export async function startFakeRegistry(options: FakeRegistryOptions = {}): Prom
     (options.otherVersions ?? []).map((other) => {
       const bytes = buildSyntheticBinary({
         layout: options.layout ?? "elf-appended",
-        modules: defaultModules(other, false),
+        modules: options.otherModules?.(other) ?? defaultModules(other, false),
       });
       const archive = buildTarGz([
         { path: `package/${EXECUTABLE_NAME}`, contents: bytes },

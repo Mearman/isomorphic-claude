@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { codeFromSearch } from "claude-runtime/host/scenario.ts";
 import { openSession } from "provider-idb/session.ts";
 import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
@@ -14,6 +15,11 @@ const sessionName = new URLSearchParams(window.location.search).get("session") ?
 const session = createPageSession(await openSession(sessionName));
 createRoot(root).render(
   <StrictMode>
-    <App loadCode={createPageLoader()} listReleases={createPageLister()} session={session} />
+    <App
+      loadCode={createPageLoader()}
+      listReleases={createPageLister()}
+      initialCode={codeFromSearch(window.location.search)}
+      session={session}
+    />
   </StrictMode>,
 );

@@ -9,6 +9,7 @@ import { ISOLATION_HEADERS } from "../server/isolation.ts";
 import { createServer } from "../server/server.ts";
 import { closeServer, listenOnFreePort } from "claude-runtime/testing/http-client.ts";
 import { startMockMessages } from "claude-runtime/testing/mock-server.ts";
+import { startRegistryMirror } from "claude-runtime/testing/registry-mirror.ts";
 import type { MockMessages, MockOptions, MockScript } from "claude-runtime/testing/mock-server.ts";
 
 /** One mock to start: a script name, or the mock's full options. */
@@ -23,6 +24,8 @@ export interface HarnessOptions {
   mock?: MockSpec | readonly MockSpec[];
   /** The built page. Defaults to `dist/page` under the repository. */
   pageDir?: string;
+  /** The Claude Code the page opens on: a registry and a version in it. Without it the harness starts a mirror of `E2E_REGISTRY` (the public npm registry by default) that keeps its tarballs in `E2E_NPM_CACHE`, and the page opens on `CLAUDE_CODE_VERSION` (the registry's `latest` tag by default). */
+  claudeCode?: ClaudeCodeSource;
   /** The index in `mock` of the mock the page server's `/anthropic` relay reaches in place of the Anthropic API, so a test can see the credential headers that arrive. Without it the relay would reach the real API. */
   anthropicUpstreamMock?: number;
   /** Extra routes answered ahead of the server's own, keyed by exact request path (query string excluded). They carry the isolation headers. */
@@ -40,12 +43,20 @@ export interface BrowserSession {
   close: () => Promise<void>;
 }
 
+/** Which Claude Code the page opens on: a registry and a version or dist-tag in it. */
+export interface ClaudeCodeSource {
+  readonly registry: string;
+  readonly version: string;
+}
+
 /** A running page server and its mocks. */
 export interface Harness {
   /** The page's address, with a free port the server picked. */
   pageUrl: string;
   /** The port the page server listens on. */
   port: number;
+  /** The Claude Code every page this harness opens is pointed at, through the address. */
+  claudeCode: ClaudeCodeSource;
   /** The started mocks, in the order of `HarnessOptions.mock`; each records the requests it received. */
   mocks: readonly MockMessages[];
   /** The mocks' ports, in the same order. */
@@ -57,6 +68,34 @@ export interface Harness {
 }
 
 const REPOSITORY = path.resolve(import.meta.dirname, "..", "..");
+/** The public npm registry, which the mirror reads Claude Code from unless `E2E_REGISTRY` names another. */
+const PUBLIC_REGISTRY = "https://registry.npmjs.org";
+
+/** Starts the mirror of the registry the scripts read Claude Code from, and names the version the page opens on. */
+async function startPinnedMirror(): Promise<{
+  mirror: Awaited<ReturnType<typeof startRegistryMirror>>;
+  source: ClaudeCodeSource;
+}> {
+  const mirror = await startRegistryMirror({
+    upstream: process.env["E2E_REGISTRY"] ?? PUBLIC_REGISTRY,
+    cacheDir:
+      process.env["E2E_NPM_CACHE"] ?? path.join(REPOSITORY, "..", "..", ".cache", "npm-tarballs"),
+  });
+
+  return {
+    mirror,
+    source: { registry: mirror.url, version: process.env["CLAUDE_CODE_VERSION"] ?? "latest" },
+  };
+}
+
+/** An address query that points the page at a Claude Code, keeping the parameters it already has (a `version` or `registry` already there wins). */
+export function withClaudeCode(search: string, source: ClaudeCodeSource): string {
+  const params = new URLSearchParams(search);
+  if (!params.has("registry")) params.set("registry", source.registry);
+  if (!params.has("version")) params.set("version", source.version);
+
+  return `?${params.toString()}`;
+}
 /** How long the page may take to load: a host running many agent sessions can take far longer than Playwright's 30 seconds to start a browser and serve the page. */
 const LOAD_TIMEOUT_MS = 180_000;
 const LOOPBACK = "127.0.0.1";
@@ -182,6 +221,7 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
   const server =
     options.extraRoutes === undefined ? pageServer : withRoutes(pageServer, options.extraRoutes);
   let closed = false;
+  let mirror: Awaited<ReturnType<typeof startRegistryMirror>> | undefined;
 
   const close = async (): Promise<void> => {
     if (closed) return;
@@ -189,6 +229,7 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
     await Promise.all(browsers.map(async (browser) => browser.close().catch(() => undefined)));
     await closeServer(server);
     await Promise.all(mocks.map(async (mock) => mock.close()));
+    await mirror?.close();
   };
 
   try {
@@ -201,11 +242,17 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
     for (const result of started) if (result.status === "fulfilled") mocks.push(result.value);
     for (const result of started) if (result.status === "rejected") throw result.reason;
     const port = await listenOnFreePort(server);
+    const pinned = options.claudeCode === undefined ? await startPinnedMirror() : undefined;
+    mirror = pinned?.mirror;
+    const claudeCode = options.claudeCode ?? pinned?.source;
+    if (claudeCode === undefined)
+      throw new Error("the harness has no Claude Code to open the page on");
     const pageUrl = `http://${LOOPBACK}:${String(port)}/`;
 
     return {
       pageUrl,
       port,
+      claudeCode,
       mocks,
       mockPorts: mocks.map((mock) => mock.port),
       launchBrowser: async (search = "") => {
@@ -225,7 +272,9 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
           page.on("console", (message) => {
             if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
           });
-          await page.goto(`${pageUrl}${tabSearch}`, { timeout: LOAD_TIMEOUT_MS });
+          await page.goto(`${pageUrl}${withClaudeCode(tabSearch, claudeCode)}`, {
+            timeout: LOAD_TIMEOUT_MS,
+          });
 
           return { page, errors };
         };

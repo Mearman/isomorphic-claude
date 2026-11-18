@@ -91,8 +91,8 @@ export const DEFAULT_DRAFT = "Read /work/a.txt and tell me its second line.";
 /** How many characters of the first error a final status shows. */
 const ERROR_LIMIT = 160;
 
-/** The state of a page that has not been used. */
-export function initialState(): State {
+/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). */
+export function initialState(code: CodeChoice = defaultCode): State {
   return {
     turns: [],
     files: STARTING_FILES,
@@ -101,7 +101,7 @@ export function initialState(): State {
     draft: DEFAULT_DRAFT,
     options: defaultOptions,
     credential: noCredential,
-    code: defaultCode,
+    code,
     loading: null,
     source: null,
     chosen: null,
