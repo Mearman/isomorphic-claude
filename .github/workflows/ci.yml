@@ -74,11 +74,11 @@ jobs:
   e2e:
     name: E2E
     runs-on: exadev-runners
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions:
       contents: read
     env:
-      # Bumped by hand with the same care as a dependency: the page must still load it and every script still pass. The browser scripts open the page on this version; the two that run a bundle without a browser build it from the install below.
+      # Each browser script loads and builds the pinned Claude Code in a headless browser on the runner, which takes several minutes a script, hence the time allowed. Bumped by hand with the same care as a dependency: the page must still load it and every script still pass. The browser scripts open the page on this version; the two that run a bundle without a browser build it from the install below.
       CLAUDE_CODE_VERSION: "2.1.309"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
