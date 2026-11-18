@@ -22,6 +22,9 @@ const CONTROL_SELECTORS = [
   "#files",
 ] as const;
 
+/** How long the page may take to render its first control after it loads. */
+const PAGE_READY_TIMEOUT_MS = 30_000;
+
 /** How the Stop test ends a run. */
 const STOP_WAYS = ["button", "escape"] as const;
 
@@ -151,6 +154,10 @@ export async function runChat(): Promise<Outcome[]> {
       throw new Error("the harness started fewer mocks than asked");
     }
     const { page, errors } = await harness.launchBrowser();
+    // The page renders once its session is open in IndexedDB, which can take a moment on a loaded host; a control that never appears is still reported missing below.
+    await page
+      .waitForSelector(CONTROL_SELECTORS[0], { timeout: PAGE_READY_TIMEOUT_MS })
+      .catch(() => undefined);
     const missingIds = (
       await Promise.all(
         CONTROL_SELECTORS.map(async (selector) => ({
