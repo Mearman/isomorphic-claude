@@ -1,13 +1,22 @@
 import { ESLint } from "eslint";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 const LIBRARY_FILE = path.join(ROOT, "packages/claude-runtime/src/host/protocol.ts");
 
+/** One instance for the whole file: the first lint of a type-aware configuration builds the TypeScript program, which later lints reuse. */
+const eslint = new ESLint({ cwd: ROOT });
+
+/** The most the first lint may take: it builds the program for the whole repository, so on a loaded machine it is far slower than every later one. */
+const FIRST_LINT_TIMEOUT_MS = 180_000;
+
+beforeAll(async () => {
+  await eslint.lintText("export const warm = 1;\n", { filePath: LIBRARY_FILE });
+}, FIRST_LINT_TIMEOUT_MS);
+
 /** The ids of the rules the repository's own lint configuration reports for `code` written as a file of a package. */
 async function rulesReportedFor(code: string, file: string): Promise<(string | null)[]> {
-  const eslint = new ESLint({ cwd: ROOT });
   const [result] = await eslint.lintText(code, { filePath: file });
 
   return result?.messages.map((message) => message.ruleId) ?? [];
