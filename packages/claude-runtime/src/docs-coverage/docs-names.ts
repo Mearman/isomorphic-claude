@@ -4,9 +4,9 @@ export const ENV_VARS_URL = "https://code.claude.com/docs/en/env-vars";
 export const CLI_REFERENCE_URL = "https://code.claude.com/docs/en/cli-reference";
 
 const ENV_ROW = /<tr><td[^>]*><code>([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)<\/code><\/td>/gu;
-const FLAG_IN_CODE = /<code>(--[a-z][a-z0-9-]+)(?:[ <][^<]*)?<\/code>/gu;
+const FLAG_IN_CODE = /<code>(--[A-Za-z][A-Za-z0-9-]+)(?:[ <][^<]*)?<\/code>/gu;
 const FLAG_ROW = /<tr><td[^>]*><code>(-[^<]*)<\/code>/gu;
-const FLAG_NAME = /(?<![\w-])(--[a-z][a-z0-9-]+)/gu;
+const FLAG_NAME = /(?<![\w-])(--[A-Za-z][A-Za-z0-9-]+)/gu;
 
 /** Every capture group 1 of `pattern` in `text`. */
 function firsts(pattern: Readonly<RegExp>, text: string): string[] {

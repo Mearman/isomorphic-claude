@@ -12,7 +12,8 @@ const CLI_PAGE = `
 <tr><td><code>claude -p "query"</code></td><td>Print.</td></tr>
 <tr><td><code>--add-dir</code></td><td>Add dirs.</td></tr>
 <tr><td><code>-p, --print</code></td><td>Print and exit.</td></tr>
-<tr><td><code>--model &lt;name&gt;</code></td><td>Model.</td></tr>`;
+<tr><td><code>--model &lt;name&gt;</code></td><td>Model.</td></tr>
+<tr><td><code>--allowedTools</code></td><td>Tools.</td></tr>`;
 
 describe("envVarNames", () => {
   it("takes the name in the first cell of each row, sorted and once", () => {
@@ -28,6 +29,7 @@ describe("flagNames", () => {
   it("takes the long names of the cli-reference rows and the flags the env-vars page names in code", () => {
     expect(flagNames(ENV_PAGE, CLI_PAGE)).toEqual([
       "--add-dir",
+      "--allowedTools",
       "--bare",
       "--max-turns",
       "--model",

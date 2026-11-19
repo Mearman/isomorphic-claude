@@ -42,6 +42,7 @@
     "e2e": "node e2e/run.ts",
     "e2e:calls": "node e2e/calls.ts",
     "e2e:credentials": "node e2e/credentials.ts",
+    "e2e:effects": "node e2e/effects.ts",
     "e2e:remote": "node e2e/remote.ts",
     "e2e:storage": "node e2e/storage.ts",
     "e2e:versions": "node e2e/versions.ts",

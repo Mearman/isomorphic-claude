@@ -6,6 +6,8 @@ const supported = z.object({
   note: z.string().optional(),
   /** The repository path of the test that fails if this name stops working. */
   test: z.string().min(1),
+  /** `observed`: an end-to-end case drove the name through the page and saw the CLI act on it. `delivered`: a test shows the name reaches the CLI's arguments or environment, and nothing more. */
+  evidence: z.enum(["observed", "delivered"]),
 });
 
 /** A name the browser runner cannot honour, with what is missing. */

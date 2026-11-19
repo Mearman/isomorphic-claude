@@ -82,6 +82,7 @@ jobs:
         include:
           - { script: e2e, browser: true }
           - { script: "e2e:credentials", browser: true }
+          - { script: "e2e:effects", browser: true }
           - { script: "e2e:storage", browser: true }
           - { script: "e2e:versions", browser: true }
           - { script: "e2e:calls", bundle: true }

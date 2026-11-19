@@ -64,6 +64,17 @@ export interface RequestSummary {
   resultIsError?: boolean;
   /** The credential headers the request carried, as sent: `x-api-key` for a key, `authorization` for a token. */
   auth: { readonly apiKey?: string; readonly authorization?: string };
+  /** Every header the request carried that had one value, by lower-case name. */
+  headers: Readonly<Record<string, string>>;
+  /** The fields of the request body that a test of a flag or variable reads: what the CLI asked the model for. */
+  body: {
+    readonly model?: string;
+    readonly maxTokens?: number;
+    /** The system prompt's text, its blocks joined. */
+    readonly system: string;
+    readonly thinking?: unknown;
+    readonly temperature?: number;
+  };
 }
 
 /** A running mock: its port, the requests it has seen so far and how to stop it. */
@@ -104,6 +115,10 @@ const blockSchema = z.looseObject({
 const requestSchema = z.looseObject({
   model: z.string().optional(),
   stream: z.boolean().optional(),
+  max_tokens: z.number().optional(),
+  temperature: z.number().optional(),
+  thinking: z.unknown().optional(),
+  system: z.union([z.string(), z.array(blockSchema)]).optional(),
   tools: z.array(z.looseObject({ name: z.string().optional() })).optional(),
   messages: z
     .array(
@@ -253,6 +268,23 @@ function summarise(
     auth: {
       ...(typeof apiKey === "string" ? { apiKey } : {}),
       ...(typeof authorization === "string" ? { authorization } : {}),
+    },
+    headers: Object.fromEntries(
+      Object.entries(headers).flatMap(([name, value]) =>
+        typeof value === "string" ? [[name, value]] : [],
+      ),
+    ),
+    body: {
+      ...(request.model === undefined ? {} : { model: request.model }),
+      ...(request.max_tokens === undefined ? {} : { maxTokens: request.max_tokens }),
+      system:
+        typeof request.system === "string"
+          ? request.system
+          : blocksOf(request.system ?? "")
+              .map((block) => block.text ?? "")
+              .join("\n"),
+      ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
+      ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     },
     toolCount: request.tools?.length ?? 0,
     toolNames: toolNamesOf(request),
