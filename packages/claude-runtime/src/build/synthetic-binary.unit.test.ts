@@ -11,6 +11,8 @@ const LAYOUTS: readonly SyntheticLayout[] = [
   "elf-appended",
   "elf-appended-with-length",
   "elf-section",
+  "elf-section-arm64",
+  "elf-section-siblings",
 ];
 
 const BINARY_CONTENTS = new Uint8Array([0, 1, 2, 255, 254, 0, 7]);
@@ -79,6 +81,21 @@ describe("buildSyntheticBinary and extractBunModules", () => {
         format: module.format ?? "esm",
       })),
     );
+  });
+
+  it("reads a musl or glibc x64 or arm64 executable alike: its machine type and the sibling .bun_* sections beside .bun do not change what is read", () => {
+    const expected = extractBunModules(
+      buildSyntheticBinary({ layout: "elf-section", modules: MODULES }),
+    ).map((module) => module.name);
+    for (const layout of ["elf-section-arm64", "elf-section-siblings"] as const) {
+      const header = buildSyntheticBinary({ layout, modules: MODULES });
+      expect(extractBunModules(header).map((module) => module.name)).toEqual(expected);
+    }
+  });
+
+  it("marks an arm64 ELF section layout with the AArch64 machine type", () => {
+    const binary = buildSyntheticBinary({ layout: "elf-section-arm64", modules: MODULES });
+    expect(new DataView(binary.buffer).getUint16(18, true)).toBe(0xb7);
   });
 
   it("returns binary contents byte for byte", () => {

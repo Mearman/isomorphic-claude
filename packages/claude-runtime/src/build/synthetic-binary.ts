@@ -12,7 +12,9 @@ export type SyntheticLayout =
   | "macho-fat64"
   | "elf-appended"
   | "elf-appended-with-length"
-  | "elf-section";
+  | "elf-section"
+  | "elf-section-arm64"
+  | "elf-section-siblings";
 
 /** A module to embed. */
 export interface SyntheticModule {
@@ -78,13 +80,14 @@ const ELF_IDENT = new Uint8Array([
 ]);
 
 const ELF_MACHINE_X64 = 0x3e;
+const ELF_MACHINE_ARM64 = 0xb7;
 const ELF_SECTION_HEADER_FIXED = 40;
 const ELF_SECTION_HEADER_BYTES = 64;
 const ELF_PROGRAM = "synthetic program text";
-const ELF_SECTION_NAMES = "\0.bun\0.shstrtab\0";
-const ELF_SECTION_NAME_BUN = 1;
-const ELF_SECTION_NAME_STRTAB = 6;
-const ELF_SECTION_COUNT = 3;
+/** The sections Bun puts beside `.bun` in its executables, whose names start with `.bun` too. */
+const ELF_SIBLING_SECTIONS = [".bun_trim", ".bun_aot", ".bun_features", ".bun_builtins"] as const;
+/** What a sibling section holds: bytes that are not a Bun payload, so reading one in place of `.bun` fails. */
+const ELF_SIBLING_CONTENTS = new TextEncoder().encode("not a Bun payload");
 const ELF_PROGBITS = 1;
 const ELF_STRTAB = 3;
 
@@ -295,12 +298,17 @@ function buildFat(payload: Uint8Array, wide: boolean): Uint8Array {
 }
 
 /** An ELF header for a 64-bit little-endian executable whose section header table is at `sectionTable`. */
-function elfHeader(sectionTable: number, sectionCount: number, namesIndex: number): Uint8Array {
+function elfHeader(
+  machine: number,
+  sectionTable: number,
+  sectionCount: number,
+  namesIndex: number,
+): Uint8Array {
   const writer = new Writer();
   writer.bytes(ELF_IDENT);
   writer.zeros(U64_BYTES);
   writer.u16(2);
-  writer.u16(ELF_MACHINE_X64);
+  writer.u16(machine);
   writer.u32(1);
   writer.u64(0);
   writer.u64(0);
@@ -319,7 +327,7 @@ function elfHeader(sectionTable: number, sectionCount: number, namesIndex: numbe
 /** An ELF file with the payload appended after the program text, optionally followed by an eight-byte length. */
 function buildElfAppended(payload: Uint8Array, withLength: boolean): Uint8Array {
   const writer = new Writer();
-  writer.bytes(elfHeader(0, 0, 0));
+  writer.bytes(elfHeader(ELF_MACHINE_X64, 0, 0, 0));
   writer.bytes(new TextEncoder().encode(ELF_PROGRAM));
   writer.bytes(payload);
   if (withLength) {
@@ -329,14 +337,36 @@ function buildElfAppended(payload: Uint8Array, withLength: boolean): Uint8Array 
   return writer.finish();
 }
 
-/** An ELF file whose `.bun` section holds the length-prefixed payload. */
-function buildElfSection(payload: Uint8Array): Uint8Array {
-  const names = new TextEncoder().encode(ELF_SECTION_NAMES);
+/** The shape of an ELF file with a `.bun` section: its machine type and whether sibling `.bun_*` sections precede `.bun`. */
+interface ElfSectionShape {
+  readonly machine: number;
+  readonly siblings: boolean;
+}
+
+/** An ELF file whose `.bun` section holds the length-prefixed payload, optionally after the sibling sections of a real Bun executable. */
+function buildElfSection(payload: Uint8Array, shape: ElfSectionShape): Uint8Array {
+  const sectionNames = [...(shape.siblings ? ELF_SIBLING_SECTIONS : []), ".bun", ".shstrtab"];
+  const encoder = new TextEncoder();
+  const nameOffsets: number[] = [];
+  const nameBytes = new Writer();
+  nameBytes.zeros(1);
+  for (const name of sectionNames) {
+    nameOffsets.push(nameBytes.length);
+    nameBytes.bytes(encoder.encode(`${name}\0`));
+  }
+  const names = nameBytes.finish();
+  const siblingCount = shape.siblings ? ELF_SIBLING_SECTIONS.length : 0;
+  const siblingBytes = siblingCount * ELF_SIBLING_CONTENTS.length;
   const bunSize = U64_BYTES + payload.length;
-  const namesOffset = ELF_HEADER_BYTES + bunSize;
+  const bunOffset = ELF_HEADER_BYTES + siblingBytes;
+  const namesOffset = bunOffset + bunSize;
   const tableOffset = namesOffset + names.length;
+  const sectionCount = sectionNames.length + 1;
   const writer = new Writer();
-  writer.bytes(elfHeader(tableOffset, ELF_SECTION_COUNT, ELF_SECTION_COUNT - 1));
+  writer.bytes(elfHeader(shape.machine, tableOffset, sectionCount, sectionCount - 1));
+  for (let index = 0; index < siblingCount; index += 1) {
+    writer.bytes(ELF_SIBLING_CONTENTS);
+  }
   writer.u64(payload.length);
   writer.bytes(payload);
   writer.bytes(names);
@@ -350,8 +380,16 @@ function buildElfSection(payload: Uint8Array): Uint8Array {
     writer.zeros(ELF_SECTION_HEADER_BYTES - ELF_SECTION_HEADER_FIXED);
   };
   header(0, 0, 0, 0);
-  header(ELF_SECTION_NAME_BUN, ELF_PROGBITS, ELF_HEADER_BYTES, bunSize);
-  header(ELF_SECTION_NAME_STRTAB, ELF_STRTAB, namesOffset, names.length);
+  for (let index = 0; index < siblingCount; index += 1) {
+    header(
+      nameOffsets[index] ?? 0,
+      ELF_PROGBITS,
+      ELF_HEADER_BYTES + index * ELF_SIBLING_CONTENTS.length,
+      ELF_SIBLING_CONTENTS.length,
+    );
+  }
+  header(nameOffsets[siblingCount] ?? 0, ELF_PROGBITS, bunOffset, bunSize);
+  header(nameOffsets[siblingCount + 1] ?? 0, ELF_STRTAB, namesOffset, names.length);
 
   return writer.finish();
 }
@@ -370,7 +408,11 @@ export function buildSyntheticBinary(options: SyntheticOptions): Uint8Array {
     "macho-fat64": () => buildFat(payload, true),
     "elf-appended": () => buildElfAppended(payload, false),
     "elf-appended-with-length": () => buildElfAppended(payload, true),
-    "elf-section": () => buildElfSection(payload),
+    "elf-section": () => buildElfSection(payload, { machine: ELF_MACHINE_X64, siblings: false }),
+    "elf-section-arm64": () =>
+      buildElfSection(payload, { machine: ELF_MACHINE_ARM64, siblings: false }),
+    "elf-section-siblings": () =>
+      buildElfSection(payload, { machine: ELF_MACHINE_X64, siblings: true }),
   };
 
   return builders[options.layout]();
