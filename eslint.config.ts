@@ -100,13 +100,14 @@ export default defineConfig([
     rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY, PROVIDER_BOUNDARY] }] },
   },
   {
-    // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, CLAUDE_CODE_VERSION, E2E_REGISTRY, E2E_NPM_CACHE, PATH, HOME, the sandbox agent's token, the PATH the remote run's agent searches for ripgrep) by design, and this repository has no turbo pipeline to declare it in.
+    // The build, the Bun shim and their tests read the host environment (CLAUDE_BINARY, CLAUDE_CODE_VERSION, E2E_REGISTRY, E2E_NPM_CACHE, PATH, HOME, the sandbox agent's token, the PATH the remote run's agent searches for ripgrep, EFFECT_ONLY that narrows an effects run) by design, and this repository has no turbo pipeline to declare it in.
     files: [
       "packages/claude-runtime/src/build/**/*.ts",
       "packages/node-shims/src/bun/**/*.ts",
       "apps/browser/src/cli/**/*.ts",
       "apps/sandbox-agent/src/main.ts",
       "apps/browser/e2e/remote.e2e.ts",
+      "apps/browser/e2e/effects.e2e.ts",
       "apps/browser/src/testing/browser-harness.ts",
     ],
     rules: { "turbo/no-undeclared-env-vars": "off" },

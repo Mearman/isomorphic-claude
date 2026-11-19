@@ -1,0 +1,55 @@
+import type {
+  RequestSummary,
+  Step,
+  StepContext,
+  ToolResult,
+} from "claude-runtime/testing/mock-server.ts";
+
+/** What a case can see of the run it drove: everything the page and the mock model recorded. */
+export interface RunView {
+  /** The last request the CLI made for its own turn (one that carries tools), when it made one. */
+  readonly request: Readonly<RequestSummary> | undefined;
+  /** Every request the mock received during the run, the CLI's turns and its side requests alike. */
+  readonly requests: readonly Readonly<RequestSummary>[];
+  /** The raw stream-json output the CLI wrote, one JSON object per line; its `system` `init` line lists the tools, model, permission mode and more the CLI started with. */
+  readonly raw: string;
+  /** The page's final status for the run, such as `exit 0`. */
+  readonly status: string;
+  /** What each scripted tool call returned, in order, when the case has a `plan`. */
+  readonly toolResults: readonly ToolResult[];
+  /** The page's file tree text after the run: every path under the working directory and what it holds. */
+  readonly files: string;
+}
+
+/** A flag or variable the page passes to the CLI, and what the run shows when the CLI acted on it. */
+export interface EffectCase {
+  /** The manifest names this case shows taking effect: every one must be a supported entry, and the case must fail if the CLI stopped acting on any of them. */
+  readonly covers: readonly string[];
+  /** The extra flags typed into the page, as the user would type them. */
+  readonly flags?: string;
+  /** The extra environment variables typed into the page, one `NAME=value` per line. */
+  readonly env?: string;
+  /** The prompt sent. Defaults to a line naming the case. */
+  readonly prompt?: string;
+  /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */
+  readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+  /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
+  readonly shows: (view: Readonly<RunView>) => string | undefined;
+}
+
+/** The value of the request's header, or an empty string. */
+export function header(request: Readonly<RequestSummary> | undefined, name: string): string {
+  return request?.headers[name] ?? "";
+}
+
+/** The `init` message the CLI wrote first in its stream-json output, parsed, or undefined when there is none. */
+export function initMessage(raw: string): Readonly<Record<string, unknown>> | undefined {
+  for (const line of raw.split("\n")) {
+    if (!line.includes('"subtype":"init"')) continue;
+    const value: unknown = JSON.parse(line);
+    if (typeof value === "object" && value !== null)
+      return Object.fromEntries(Object.entries(value));
+  }
+
+  return undefined;
+}

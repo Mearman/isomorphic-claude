@@ -3,103 +3,36 @@ import path from "node:path";
 import type { Page } from "playwright-core";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { startHarness } from "../src/testing/browser-harness.ts";
-import type { MockMessages, RequestSummary } from "claude-runtime/testing/mock-server.ts";
+import {
+  startMockMessages,
+  type MockMessages,
+  type RequestSummary,
+} from "claude-runtime/testing/mock-server.ts";
 import { finished, STARTED_TIMEOUT_MS, textOf, type Outcome } from "./driver.ts";
+import { EFFECT_CASES } from "./effect-cases/all-cases.ts";
+import { IGNORED_CASES } from "./effect-cases/core.ts";
+import type { EffectCase, RunView } from "./effect-cases/types.ts";
 
-/** A flag or variable the page passes to the CLI, and what the model's request shows when the CLI acted on it. */
-export interface EffectCase {
-  /** The manifest names this case shows taking effect. */
-  readonly covers: readonly string[];
-  /** The extra flags typed into the page. */
-  readonly flags?: string;
-  /** The extra environment variables typed into the page, one `NAME=value` per line. */
-  readonly env?: string;
-  /** Whether the request the CLI made for its turn shows the effect, and what it showed. */
-  readonly shows: (request: Readonly<RequestSummary>) => string | undefined;
+/** The substring `EFFECT_ONLY` names, when it is set: a development run then drives only the cases that cover a name containing it, and the checks that need every case are skipped. */
+const ONLY = process.env["EFFECT_ONLY"];
+
+/** Whether a development run's filter lets `effect` run. */
+function selected(effect: Readonly<EffectCase>): boolean {
+  return ONLY === undefined || effect.covers.some((name) => name.includes(ONLY));
 }
-
-/** The text of the request's header, when it has one. */
-function header(request: Readonly<RequestSummary>, name: string): string {
-  return request.headers[name] ?? "";
-}
-
-/** The cases that show one flag or variable acting through the model's request. Each runs one message through the page, so the page's own fields are what carry the flag or variable to the CLI. */
-export const EFFECT_CASES: readonly EffectCase[] = [
-  {
-    covers: ["--model"],
-    flags: "--model probe-model-flag",
-    shows: (request) => (request.body.model === "probe-model-flag" ? "model" : undefined),
-  },
-  {
-    covers: ["CLAUDE_CODE_MAX_OUTPUT_TOKENS"],
-    env: "CLAUDE_CODE_MAX_OUTPUT_TOKENS=1234",
-    shows: (request) => (request.body.maxTokens === 1234 ? "max_tokens 1234" : undefined),
-  },
-  {
-    covers: ["ANTHROPIC_CUSTOM_HEADERS"],
-    env: "ANTHROPIC_CUSTOM_HEADERS=X-Probe: from-env",
-    shows: (request) => (header(request, "x-probe") === "from-env" ? "x-probe header" : undefined),
-  },
-  {
-    covers: ["--append-system-prompt"],
-    flags: "--append-system-prompt PROBE-APPENDED-TEXT",
-    shows: (request) =>
-      request.body.system.includes("PROBE-APPENDED-TEXT") ? "system includes it" : undefined,
-  },
-  {
-    covers: ["--system-prompt"],
-    flags: "--system-prompt PROBE-REPLACEMENT-TEXT",
-    shows: (request) =>
-      request.body.system.includes("PROBE-REPLACEMENT-TEXT") ? "system includes it" : undefined,
-  },
-  {
-    covers: ["--disallowedTools"],
-    flags: "--disallowedTools Bash",
-    shows: (request) =>
-      request.toolNames.length > 0 && !request.toolNames.includes("Bash")
-        ? "Bash not offered"
-        : undefined,
-  },
-  {
-    covers: ["--tools"],
-    flags: "--tools Read,Grep",
-    shows: (request) =>
-      request.toolNames
-        .filter((name) => name !== "DeferredToolPlaceholder")
-        .sort()
-        .join(",") === "Grep,Read"
-        ? "only Read and Grep offered"
-        : undefined,
-  },
-  {
-    covers: ["ANTHROPIC_BETAS"],
-    env: "ANTHROPIC_BETAS=probe-beta-env",
-    shows: (request) =>
-      header(request, "anthropic-beta").includes("probe-beta-env") ? "anthropic-beta" : undefined,
-  },
-];
-
-/** Flags that were observed not to take effect, each with the request evidence that the run ignored it, which is what the manifest's reason for them rests on: when the CLI starts honouring one, its case fails and the manifest entry is reclassified. */
-export const IGNORED_CASES: readonly EffectCase[] = [
-  {
-    covers: ["--betas"],
-    flags: "--betas files-api-2025-04-14",
-    shows: (request) =>
-      header(request, "anthropic-beta") !== "" &&
-      !header(request, "anthropic-beta").includes("files-api-2025-04-14")
-        ? "the beta was not sent"
-        : undefined,
-  },
-];
 
 /** The assertions of the effects flow, in the order they run: each case, then the session flags. `--list` prints these; a run that does not reach one reports it failed. */
 export const ASSERTIONS: readonly string[] = [
-  ...[...EFFECT_CASES, ...IGNORED_CASES].map(
-    (effect) => `[effect:${effect.covers.join("+")}] the model's request shows it`,
-  ),
-  "the manifest marks exactly the names these cases cover as observed",
-  "[effect:--continue] a continued run carries the earlier turn in the same session",
-  "[effect:--fork-session] a forked continue answers in a new session",
+  ...[...EFFECT_CASES, ...IGNORED_CASES]
+    .filter(selected)
+    .map((effect) => `[effect:${effect.covers.join("+")}] the run shows it`),
+  ...(ONLY === undefined
+    ? [
+        "the manifest marks exactly the names these cases cover as observed",
+        "[effect:--continue] a continued run carries the earlier turn in the same session",
+        "[effect:--fork-session] a forked continue answers in a new session",
+      ]
+    : []),
 ];
 
 const MANIFEST = path.resolve(
@@ -122,13 +55,20 @@ function sessionOf(raw: string): string {
   return /"session_id":"([^"]+)"/u.exec(raw)?.[1] ?? "";
 }
 
-/** Fills the page's fields, sends `prompt` and waits for the run to end; returns the status and the raw stream. */
+/** What the page showed when a run ended. */
+interface PageRun {
+  readonly status: string;
+  readonly raw: string;
+  readonly files: string;
+}
+
+/** Fills the page's fields, sends `prompt` and waits for the run to end; returns the status, the raw stream and the file tree. */
 async function runWith(
   page: Page,
   port: number,
   prompt: string,
   { flags = "", env = "" }: Readonly<{ flags?: string; env?: string }>,
-): Promise<{ status: string; raw: string }> {
+): Promise<PageRun> {
   await page.fill("#gateway", String(port));
   await page.fill("#flags", flags);
   await page.fill("#env", env);
@@ -141,7 +81,41 @@ async function runWith(
   );
   const done = await finished(page);
 
-  return { status: done.status, raw: await textOf(page, "raw") };
+  return { status: done.status, raw: await textOf(page, "raw"), files: done.files };
+}
+
+/** Runs one case on the page: the shared text mock, or a mock of its own that walks the case's tool plan. Starts a new conversation first so no earlier session changes the request. */
+async function runCase(
+  page: Page,
+  text: MockMessages,
+  effect: Readonly<EffectCase>,
+): Promise<RunView> {
+  if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
+  const own =
+    effect.plan === undefined
+      ? undefined
+      : await startMockMessages({ script: "tools", plan: effect.plan });
+  try {
+    const mock = own ?? text;
+    const before = mock.requests.length;
+    const run = await runWith(
+      page,
+      mock.port,
+      effect.prompt ?? `probe ${effect.covers.join(" ")}`,
+      effect,
+    );
+
+    return {
+      request: turnsOf(mock).at(-1),
+      requests: mock.requests.slice(before),
+      raw: run.raw,
+      status: run.status,
+      toolResults: mock.toolResults(),
+      files: run.files,
+    };
+  } finally {
+    await own?.close();
+  }
 }
 
 /**
@@ -160,22 +134,20 @@ export async function runEffects(): Promise<Outcome[]> {
       .catch(() => undefined);
 
     // One page runs the cases one after another, since each is a message in the same browser tab.
-    await [...EFFECT_CASES, ...IGNORED_CASES].reduce(async (previous, effect) => {
+    await [...EFFECT_CASES, ...IGNORED_CASES].filter(selected).reduce(async (previous, effect) => {
       await previous;
-      const before = turnsOf(mock).length;
-      if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
-      const { status } = await runWith(page, mock.port, `probe ${effect.covers.join(" ")}`, effect);
-      const request = turnsOf(mock).at(-1);
-      const shown =
-        turnsOf(mock).length > before && request !== undefined ? effect.shows(request) : undefined;
+      const view = await runCase(page, mock, effect);
+      const shown = effect.shows(view);
       outcomes.push({
-        name: `[effect:${effect.covers.join("+")}] the model's request shows it`,
+        name: `[effect:${effect.covers.join("+")}] the run shows it`,
         ok: shown !== undefined,
         detail:
           shown ??
-          `status "${status}", ${String(turnsOf(mock).length - before)} new turns, last: model ${String(request?.body.model)}, tools ${JSON.stringify(request?.toolNames)}, anthropic-beta ${JSON.stringify(request?.headers["anthropic-beta"])}`,
+          `status "${view.status}", last request: model ${String(view.request?.body.model)}, tools ${JSON.stringify(view.request?.toolNames)}`,
       });
     }, Promise.resolve());
+
+    if (ONLY !== undefined) return outcomes;
 
     const manifest = manifestSchema.parse(JSON.parse(readFileSync(MANIFEST, "utf8")));
     const observed = new Set(
