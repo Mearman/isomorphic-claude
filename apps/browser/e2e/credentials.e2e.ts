@@ -72,13 +72,20 @@ async function storedText(page: Page): Promise<string> {
   });
 }
 
-/** Sends `prompt` and waits for the run's final status. */
-async function runOnce(page: Page, prompt: string): Promise<string> {
+/** The most of a run's output an assertion's detail carries when the run did not exit 0. */
+const OUTPUT_DETAIL_CHARS = 600;
+
+/** Sends `prompt` and waits for the run's final status; `output` is the start of what the page showed, for a detail that says why a run did not exit 0. */
+async function runOnce(page: Page, prompt: string): Promise<{ status: string; output: string }> {
   await page.fill("#prompt", prompt);
   await page.click("#run");
-  const { status } = await finished(page);
+  const { status, output } = await finished(page);
 
-  return status;
+  return {
+    status,
+    output:
+      status === "exit 0" ? "" : ` output ${JSON.stringify(output.slice(-OUTPUT_DETAIL_CHARS))}`,
+  };
 }
 
 /**
@@ -101,19 +108,19 @@ export async function runCredentials(): Promise<Outcome[]> {
 
     await chooseKind(page, "apiKey");
     await page.fill("#credential", CANARY);
-    const keyStatus = await runOnce(page, "say hi");
+    const { status: keyStatus, output: keyOutput } = await runOnce(page, "say hi");
     const keyed = messages().filter((request) => request.auth.apiKey === CANARY);
     check(
       ASSERTIONS[0] ?? "",
       keyStatus === "exit 0" && keyed.length > 0,
-      `status "${keyStatus}", ${String(keyed.length)} request(s) carried the key`,
+      `status "${keyStatus}", ${String(keyed.length)} request(s) carried the key${keyOutput}`,
     );
 
     await page.click("#reset");
     await chooseKind(page, "oauthToken");
     await page.fill("#credential", CANARY);
     const before = messages().length;
-    const tokenStatus = await runOnce(page, "say hi again");
+    const { status: tokenStatus, output: tokenOutput } = await runOnce(page, "say hi again");
     const bearer = messages()
       .slice(before)
       .filter((request) => request.auth.authorization === `Bearer ${CANARY}`);
@@ -123,7 +130,7 @@ export async function runCredentials(): Promise<Outcome[]> {
     check(
       ASSERTIONS[1] ?? "",
       tokenStatus === "exit 0" && bearer.length > 0 && keyAlso.length === 0,
-      `status "${tokenStatus}", ${String(bearer.length)} bearer request(s), ${String(keyAlso.length)} with an api key`,
+      `status "${tokenStatus}", ${String(bearer.length)} bearer request(s), ${String(keyAlso.length)} with an api key${tokenOutput}`,
     );
 
     const stored = await storedText(page);
@@ -146,12 +153,15 @@ export async function runCredentials(): Promise<Outcome[]> {
 
     await page.click("#reset");
     await page.fill("#gateway", String(mock.port));
-    const gatewayStatus = await runOnce(page, "say hi through the gateway");
+    const { status: gatewayStatus, output: gatewayOutput } = await runOnce(
+      page,
+      "say hi through the gateway",
+    );
     const viaGateway = messages().filter((request) => request.auth.apiKey === GATEWAY_KEY);
     check(
       ASSERTIONS[4] ?? "",
       gatewayStatus === "exit 0" && viaGateway.length > 0,
-      `status "${gatewayStatus}", ${String(viaGateway.length)} request(s) with the throwaway key`,
+      `status "${gatewayStatus}", ${String(viaGateway.length)} request(s) with the throwaway key${gatewayOutput}`,
     );
 
     check(
