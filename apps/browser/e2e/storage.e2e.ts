@@ -2,7 +2,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import { startHarness } from "../src/testing/browser-harness.ts";
 import type { MockMessages } from "claude-runtime/testing/mock-server.ts";
-import { finished, POLL_MS, STARTED_TIMEOUT_MS, textOf, type Outcome } from "./driver.ts";
+import {
+  finished,
+  POLL_MS,
+  STARTED_TIMEOUT_MS,
+  textOf,
+  waitForPage,
+  type Outcome,
+} from "./driver.ts";
 
 /** The tags the gate looks for in the assertion names: what each one proves about the IndexedDB provider behind the page. */
 const TAGS = {
@@ -39,10 +46,11 @@ async function send(page: Page, port: number, prompt: string): Promise<void> {
   await page.fill("#gateway", String(port));
   await page.fill("#prompt", prompt);
   await page.click("#run");
-  await page.waitForFunction(
+  await waitForPage(
+    page,
     () => document.querySelector("#status")?.textContent.trim() === "running",
-    null,
-    { timeout: STARTED_TIMEOUT_MS },
+    "the run to start",
+    STARTED_TIMEOUT_MS,
   );
 }
 

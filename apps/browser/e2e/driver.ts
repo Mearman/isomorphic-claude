@@ -33,6 +33,37 @@ export async function until(
   return until(condition, what, timeoutMs - POLL_MS);
 }
 
+/** What the page shows while a wait is pending, for the error of a wait that times out: the status line, the start of the output and the source line. */
+async function describePage(page: Page): Promise<string> {
+  const read = async (id: string): Promise<string> =>
+    (await page.locator(`#${id}`).count()) === 0 ? "(absent)" : await textOf(page, id);
+  const MAX_OUTPUT_CHARS = 2_000;
+
+  return `status "${await read("status")}", source "${await read("source")}", output "${(await read("output")).slice(0, MAX_OUTPUT_CHARS)}"`;
+}
+
+/** Waits until `condition` holds in the page. A timeout rejects with `what` and what the page was showing, so a hang names the stage it stopped at. */
+export async function waitForPage(
+  page: Page,
+  condition: () => boolean,
+  what: string,
+  timeoutMs: number,
+): Promise<void> {
+  try {
+    await page.waitForFunction(condition, null, { timeout: timeoutMs });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new Error(
+        `timed out waiting for ${what}; the page showed ${await describePage(page)}`,
+        {
+          cause: error,
+        },
+      );
+    }
+    throw error;
+  }
+}
+
 /** What the page showed when a run ended. */
 export interface Finished {
   status: string;
@@ -44,10 +75,11 @@ export interface Finished {
 
 /** Waits until the page's status is the exit of a process, then reads what the page shows. */
 export async function finished(page: Page): Promise<Finished> {
-  await page.waitForFunction(
+  await waitForPage(
+    page,
     () => (document.querySelector("#status")?.textContent.trim() ?? "").startsWith("exit "),
-    null,
-    { timeout: RUN_TIMEOUT_MS },
+    "the run to exit",
+    RUN_TIMEOUT_MS,
   );
 
   return {
@@ -65,13 +97,14 @@ export async function setGateway(page: Page, gatewayPort: number): Promise<void>
 
 /** Waits until the page says the chosen Claude Code could not be loaded, then reads that status. */
 export async function failedToLoad(page: Page): Promise<string> {
-  await page.waitForFunction(
+  await waitForPage(
+    page,
     () =>
       (document.querySelector("#status")?.textContent.trim() ?? "").startsWith(
         "could not load Claude Code",
       ),
-    null,
-    { timeout: STARTED_TIMEOUT_MS },
+    "the load to fail",
+    STARTED_TIMEOUT_MS,
   );
 
   return textOf(page, "status");
