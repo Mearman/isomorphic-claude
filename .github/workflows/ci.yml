@@ -138,6 +138,7 @@ jobs:
       - name: Install system libraries and ripgrep
         if: matrix.browser || matrix.bundle
         run: |
+          printf 'DPkg::Lock::Timeout "600";\nAcquire::Retries "5";\n' | sudo -n tee /etc/apt/apt.conf.d/99-ci >/dev/null
           sudo -n apt-get update -qq
           sudo -n apt-get install -y -qq --no-install-recommends ripgrep
           sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
