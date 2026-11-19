@@ -12,8 +12,8 @@ import { createProcessTable } from "./node-processes.ts";
 
 const BYTES_PER_KIBIBYTE = 1024;
 const MAX_OUTPUT_MEBIBYTES = 256;
-/** The most output of one program the provider holds in memory. */
-const MAX_OUTPUT_BYTES = MAX_OUTPUT_MEBIBYTES * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;
+/** The most output `run` holds in memory for one program; a program that writes more is stopped and the call fails with `EIO`. */
+export const MAX_OUTPUT_BYTES = MAX_OUTPUT_MEBIBYTES * BYTES_PER_KIBIBYTE * BYTES_PER_KIBIBYTE;
 const SHELL = "bash";
 
 /** Delivers one output channel: held for the caller, dropped, or written to a file inside the root. */

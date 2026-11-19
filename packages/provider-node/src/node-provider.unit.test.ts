@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runConformance } from "providers-contract/conformance.ts";
 import { pollUntil } from "providers-contract/polling.ts";
 import { isProviderError } from "providers-contract/errors.ts";
+import { MAX_OUTPUT_BYTES } from "./node-exec.ts";
 import { createNodeProvider } from "./node-provider.ts";
 
 const directories: string[] = [];
@@ -171,5 +172,40 @@ describe("the node provider's confinement", () => {
         createNodeProvider({ root, allowExec: true }).async.exec.run({ ...request, cwd: tmpdir() }),
       ),
     ).toBe("EACCES");
+  });
+});
+
+describe("the node provider's one-shot output bound", () => {
+  it("stops a run that writes past the memory bound and fails the call with EIO", () => {
+    const root = temporaryDirectory();
+    const provider = createNodeProvider({ root, allowExec: true });
+    const run = (): unknown =>
+      provider.sync.exec.run({
+        command: { kind: "shell", line: `head -c ${String(MAX_OUTPUT_BYTES + 1)} /dev/zero` },
+        cwd: root,
+        env: { PATH: "/usr/bin:/bin" },
+        stdout: { kind: "capture" },
+        stderr: { kind: "capture" },
+      });
+
+    expect(run).toThrow(/i\/o error/);
+    provider.endConnection();
+  });
+
+  it("returns the whole output of a run that stays within the bound", () => {
+    const root = temporaryDirectory();
+    const provider = createNodeProvider({ root, allowExec: true });
+    const WRITTEN = 1024 * 1024;
+    const result = provider.sync.exec.run({
+      command: { kind: "shell", line: `head -c ${String(WRITTEN)} /dev/zero; echo done` },
+      cwd: root,
+      env: { PATH: "/usr/bin:/bin" },
+      stdout: { kind: "capture" },
+      stderr: { kind: "capture" },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout.length).toBe(WRITTEN + "done\n".length);
+    provider.endConnection();
   });
 });
