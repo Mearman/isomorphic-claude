@@ -50,6 +50,7 @@
     "build:bundle": "pnpm --filter claude-browser run build:bundle",
     "build:page": "pnpm --filter claude-browser run build:page",
     "build:storybook": "pnpm --filter claude-browser run build:storybook",
+    "coverage:docs": "node packages/claude-runtime/src/docs-coverage/check-docs.ts",
     "dev": "pnpm --filter claude-browser run dev",
     "e2e": "pnpm --filter claude-browser run e2e",
     "e2e:calls": "pnpm --filter claude-browser run e2e:calls",

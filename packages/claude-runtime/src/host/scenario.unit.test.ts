@@ -33,7 +33,58 @@ describe("validateOptions", () => {
         model: "m",
         effort: "medium",
         minutes: 15,
+        flags: [],
+        env: {},
       },
+    });
+  });
+
+  it("splits extra flags into words, holding a quoted word whole", () => {
+    expect(
+      validateOptions(options({ flags: "--max-turns 3 --append-system-prompt 'be brief'" })),
+    ).toMatchObject({
+      ok: true,
+      value: { flags: ["--max-turns", "3", "--append-system-prompt", "be brief"] },
+    });
+  });
+
+  it.each(["-p", "--print", "--output-format=json", "--resume", "-r", "--verbose"])(
+    "refuses the flag %s that the page owns",
+    (flag) => {
+      expect(validateOptions(options({ flags: `--max-turns 3 ${flag}` }))).toMatchObject({
+        ok: false,
+        message: expect.stringContaining("is set by the page") as string,
+      });
+    },
+  );
+
+  it("refuses a quote that is never closed", () => {
+    expect(validateOptions(options({ flags: "--append-system-prompt 'x" }))).toEqual({
+      ok: false,
+      message: "the extra flags have a quote that is never closed",
+    });
+  });
+
+  it("reads extra variables from NAME=value lines, keeping an equals sign in the value", () => {
+    expect(validateOptions(options({ env: "A=1\n\nB=x=y\nC=" }))).toMatchObject({
+      ok: true,
+      value: { env: { A: "1", B: "x=y", C: "" } },
+    });
+  });
+
+  it.each(["1A=x", "A-B=x", "NOVALUE"])("refuses the variable line %j", (env) => {
+    expect(validateOptions(options({ env })).ok).toBe(false);
+  });
+
+  it.each([
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+  ])("refuses %s, which the credential control owns", (name) => {
+    expect(validateOptions(options({ env: `${name}=x` }))).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("credential control") as string,
     });
   });
 
@@ -60,6 +111,8 @@ describe("buildScenario", () => {
       model: "m",
       effort: "high",
       minutes: 2,
+      flags: [] as readonly string[],
+      env: {} as Readonly<Record<string, string>>,
     },
     files: STARTING_FILES,
     sessionId: null,
@@ -83,6 +136,43 @@ describe("buildScenario", () => {
       "abc",
     ]);
   });
+
+  const extra = ({
+    flags = [],
+    env = {},
+    sessionId = null,
+  }: Readonly<{
+    flags?: readonly string[];
+    env?: Readonly<Record<string, string>>;
+    sessionId?: string | null;
+  }>) => buildScenario({ ...input, sessionId, options: { ...input.options, flags, env } });
+
+  it("appends extra flags after the page's own, so a later flag wins", () => {
+    const { args } = extra({ flags: ["--max-turns", "3", "--model", "other"] });
+
+    expect(args.slice(-4)).toEqual(["--max-turns", "3", "--model", "other"]);
+  });
+
+  it("an extra variable reaches the run and replaces the page's default, never the credential's", () => {
+    const { env } = extra({
+      env: {
+        DISABLE_TELEMETRY: "0",
+        CLAUDE_CODE_MAX_OUTPUT_TOKENS: "123",
+        ANTHROPIC_BASE_URL: "http://elsewhere",
+      },
+    });
+
+    expect(env["DISABLE_TELEMETRY"]).toBe("0");
+    expect(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]).toBe("123");
+    expect(env["ANTHROPIC_BASE_URL"]).toBe("http://127.0.0.1:5173/gw/18081");
+  });
+
+  it.each(["--continue", "-c", "--continue=1"])(
+    "does not also resume by id when the extra flags say %s",
+    (flag) => {
+      expect(extra({ flags: [flag], sessionId: "abc" }).args).not.toContain("--resume");
+    },
+  );
 
   it("starts with the shim programs and the kept files, which win over the programs", () => {
     const { files } = buildScenario({ ...input, files: { "/work/a.txt": "x", "/bin/sh": "mine" } });

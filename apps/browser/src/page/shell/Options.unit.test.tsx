@@ -8,7 +8,7 @@ import { defaultCode, defaultOptions } from "claude-runtime/host/scenario.ts";
 afterEach(cleanup);
 
 describe("Options", () => {
-  it("shows the four settings in inputs with the ids the end-to-end test drives", () => {
+  it("shows the settings in inputs with the ids the end-to-end test drives", () => {
     render(
       <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
     );
@@ -18,6 +18,7 @@ describe("Options", () => {
       ["model", "qwen3.8-27b"],
       ["effort", "medium"],
       ["limit", "15"],
+      ["flags", ""],
     ] as const) {
       const element = document.getElementById(id);
       expect(element).toBeInstanceOf(HTMLInputElement);

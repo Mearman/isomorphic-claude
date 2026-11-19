@@ -14,6 +14,10 @@ export interface Options {
   readonly model: string;
   readonly effort: string;
   readonly limit: string;
+  /** Extra CLI flags, as typed: words separated by spaces, with single or double quotes around a word that holds spaces. */
+  readonly flags: string;
+  /** Extra environment variables, as typed: one `NAME=value` per line. */
+  readonly env: string;
 }
 
 /** What the version control holds: which Claude Code version to run (a published version or a dist-tag such as `latest`), which registry to read it from and which platform package to take its code from. */
@@ -46,6 +50,10 @@ export interface RunOptions {
   readonly model: string;
   readonly effort: string;
   readonly minutes: number;
+  /** The extra flags, split into words. */
+  readonly flags: readonly string[];
+  /** The extra environment variables. */
+  readonly env: Readonly<Record<string, string>>;
 }
 
 /** The outcome of checking the options: the values to run with, or the sentence to show. */
@@ -69,7 +77,90 @@ export const defaultOptions: Options = {
   model: "qwen3.8-27b",
   effort: DEFAULT_EFFORT,
   limit: String(DEFAULT_MINUTES),
+  flags: "",
+  env: "",
 };
+
+/** The flags the page owns: the run is non-interactive with streamed JSON output, which the page parses, and the page resumes the conversation itself. */
+export const RESERVED_FLAGS: ReadonlySet<string> = new Set([
+  "-p",
+  "--print",
+  "--output-format",
+  "--input-format",
+  "--include-partial-messages",
+  "--verbose",
+  "-r",
+  "--resume",
+]);
+
+/** The variables the credential control owns: where the run reaches a model, and what it signs in with. */
+export const RESERVED_ENV: ReadonlySet<string> = new Set([
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+]);
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+/** Splits typed flags into words: spaces separate, and a single or double quote holds spaces and the other quote. A quote left open is an error. */
+function splitWords(text: string): readonly string[] | string {
+  const words: string[] = [];
+  let word: string | null = null;
+  let quote: string | null = null;
+  for (const char of text) {
+    if (quote !== null) {
+      if (char === quote) quote = null;
+      else word = (word ?? "") + char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      word ??= "";
+    } else if (/\s/u.test(char)) {
+      if (word !== null) words.push(word);
+      word = null;
+    } else {
+      word = (word ?? "") + char;
+    }
+  }
+  if (quote !== null) return "the extra flags have a quote that is never closed";
+  if (word !== null) words.push(word);
+
+  return words;
+}
+
+/** The flag a word names: `--model=x` names `--model`. */
+function flagName(word: string): string {
+  return word.split("=", 1)[0] ?? word;
+}
+
+/** The extra flags the page may add: words that do not set a flag the page owns. A value word after a flag is not a flag name. */
+function checkFlags(text: string): readonly string[] | string {
+  const words = splitWords(text);
+  if (typeof words === "string") return words;
+  const owned = words.find((word) => word.startsWith("-") && RESERVED_FLAGS.has(flagName(word)));
+
+  return owned === undefined
+    ? words
+    : `${flagName(owned)} is set by the page, so it cannot be an extra flag`;
+}
+
+/** The extra variables the page may add, from lines of `NAME=value`: empty lines are skipped, a name the credential control owns is refused. */
+function checkEnv(text: string): Record<string, string> | string {
+  const env: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    const at = line.indexOf("=");
+    const name = at === -1 ? line.trim() : line.slice(0, at).trim();
+    if (!ENV_NAME.test(name)) return `"${name}" is not an environment variable name`;
+    if (at === -1) return `${name} needs a value: write ${name}=value`;
+    if (RESERVED_ENV.has(name)) {
+      return `${name} is set by the credential control, so it cannot be an extra variable`;
+    }
+    env[name] = line.slice(at + 1);
+  }
+
+  return env;
+}
 
 /** The newest published release until a person picks another. The platform package is only read for its JavaScript, so it need not match the machine: the process the page presents is a Linux one (`HOME` is `/home/user`, `PATH` is `/usr/bin`), so the platform is the one the registry module defaults to for that, never read from the browser. */
 export const defaultCode: CodeChoice = {
@@ -151,6 +242,10 @@ export function validateOptions(
 ): Validation {
   const auth = authOf(options, credential);
   if (typeof auth === "string") return { ok: false, message: auth };
+  const flags = checkFlags(options.flags);
+  if (typeof flags === "string") return { ok: false, message: flags };
+  const env = checkEnv(options.env);
+  if (typeof env === "string") return { ok: false, message: env };
   const minutes = Number(options.limit);
 
   return {
@@ -160,9 +255,14 @@ export function validateOptions(
       model: options.model.trim(),
       effort: options.effort.trim() || DEFAULT_EFFORT,
       minutes: minutes || DEFAULT_MINUTES,
+      flags,
+      env,
     },
   };
 }
+
+/** Whether a word asks for the most recent conversation, which the page then does not resume by id as well. */
+const CONTINUES = (word: string): boolean => word === "-c" || flagName(word) === "--continue";
 
 /** What a scenario is built from. */
 export interface ScenarioInput {
@@ -262,17 +362,19 @@ export function buildScenario({
       "Read Edit Write Grep Glob Bash",
       "--permission-mode",
       "acceptEdits",
-      ...(sessionId === null ? [] : ["--resume", sessionId]),
+      ...(sessionId === null || options.flags.some(CONTINUES) ? [] : ["--resume", sessionId]),
+      ...options.flags,
     ],
     env: {
       ...BASE_ENV,
-      ...authEnv(options.auth, origin),
       ANTHROPIC_MODEL: options.model,
       ANTHROPIC_SMALL_FAST_MODEL: options.model,
       CLAUDE_CODE_EFFORT_LEVEL: options.effort,
       DISABLE_AUTOUPDATER: "1",
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       DISABLE_TELEMETRY: "1",
+      ...options.env,
+      ...authEnv(options.auth, origin),
     },
     files: seedFiles(files),
     cwd: "/work",

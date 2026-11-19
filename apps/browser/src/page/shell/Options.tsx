@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Field } from "../controls/Field.tsx";
+import { Field, TextAreaField } from "../controls/Field.tsx";
 import * as styles from "./options.css.ts";
 import { CredentialControl } from "./CredentialControl.tsx";
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
@@ -34,8 +34,9 @@ const GATEWAY_SIZE = 6;
 const MODEL_SIZE = 14;
 const EFFORT_SIZE = 7;
 const LIMIT_SIZE = 3;
+const FLAGS_SIZE = 24;
 
-/** The gateway port, model, effort and time limit of the next message, as the person typed them, and the version control. */
+/** The gateway port, model, effort, time limit, extra flags and extra environment variables of the next message, as the person typed them, and the version control. */
 export function Options({ options, onChange, credential, code }: OptionsProps): ReactElement {
   return (
     <div className={styles.options}>
@@ -78,6 +79,25 @@ export function Options({ options, onChange, credential, code }: OptionsProps): 
         value={options.limit}
         onChange={(value) => {
           onChange("limit", value);
+        }}
+      />
+      <Field
+        label="extra flags"
+        inputId="flags"
+        size={FLAGS_SIZE}
+        placeholder="--max-turns 3"
+        value={options.flags}
+        onChange={(value) => {
+          onChange("flags", value);
+        }}
+      />
+      <TextAreaField
+        aria-label="extra environment variables, one NAME=value per line"
+        inputId="env"
+        placeholder="NAME=value"
+        value={options.env}
+        onChange={(value) => {
+          onChange("env", value);
         }}
       />
       {code === undefined ? null : (

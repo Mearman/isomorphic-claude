@@ -341,6 +341,8 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
         model: "mock",
         effort: "medium",
         minutes: TIMEOUT_MS / MS_PER_MINUTE,
+        flags: [],
+        env: {},
       },
       files: {},
       sessionId: null,

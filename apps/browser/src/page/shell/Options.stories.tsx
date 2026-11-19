@@ -25,12 +25,21 @@ export const InvalidPort: Story = { args: { options: { ...defaultOptions, gatewa
 
 /** Values a person has changed. */
 export const CustomValues: Story = {
-  args: { options: { gateway: "20000", model: "a-custom-model", effort: "high", limit: "30" } },
+  args: {
+    options: {
+      gateway: "20000",
+      model: "a-custom-model",
+      effort: "high",
+      limit: "30",
+      flags: "--max-turns 3",
+      env: "DISABLE_TELEMETRY=1",
+    },
+  },
 };
 
 /** Every field cleared. */
 export const Cleared: Story = {
-  args: { options: { gateway: "", model: "", effort: "", limit: "" } },
+  args: { options: { gateway: "", model: "", effort: "", limit: "", flags: "", env: "" } },
 };
 
 /** The row with the version control, on the latest tag as the page starts. */
