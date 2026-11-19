@@ -20,6 +20,7 @@ import { pause, pollUntil } from "providers-contract/polling.ts";
 import type { Outcome } from "./driver.ts";
 import {
   FILES,
+  LARGE_OUTPUT_BYTES,
   MACHINE_TOOLS,
   MARKER_PATTERN,
   SKILL,
@@ -56,6 +57,8 @@ const CLASSIFIED_ASSERTION =
   "[tools-classified] every tool the CLI offered the model is classified";
 const BACKGROUND_ASSERTION =
   "[bash-background] a background Bash command returned at once and finished on the agent's machine";
+const LARGE_OUTPUT_ASSERTION =
+  "[bash-large-output] a Bash command that wrote more than the provider keeps unread returned, bounded, with its exit";
 const TIMEOUT_ASSERTION =
   "[bash-timeout] a Bash command that outlived its timeout was reported as timed out and ended";
 const STOP_ASSERTION = "[bash-stop] stopping a background task ended its real program";
@@ -74,6 +77,7 @@ export const ASSERTIONS: readonly string[] = [
   CLASSIFIED_ASSERTION,
   ...MACHINE_TOOLS.map((tool) => TOOL_ASSERTIONS[tool] ?? ""),
   BACKGROUND_ASSERTION,
+  LARGE_OUTPUT_ASSERTION,
   TIMEOUT_ASSERTION,
   STOP_ASSERTION,
   WATCH_ASSERTION,
@@ -448,6 +452,13 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
         background === "background-done" &&
         result("wait").text.includes("background-done"),
       `${showing("background")}; file ${JSON.stringify(background)}`,
+    );
+    check(
+      LARGE_OUTPUT_ASSERTION,
+      ok("large-output") &&
+        result("large-output").text.length > NOTHING &&
+        result("large-output").text.length < LARGE_OUTPUT_BYTES,
+      `${result("large-output").text.length} characters returned of ${LARGE_OUTPUT_BYTES} written; ${showing("large-output")}`,
     );
     check(
       TIMEOUT_ASSERTION,

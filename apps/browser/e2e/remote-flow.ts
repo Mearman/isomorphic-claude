@@ -58,6 +58,11 @@ export const MACHINE_TOOLS: readonly string[] = Object.entries(TOOL_CLASSES).fla
   ([name, tool]) => (tool.kind === "machine" ? [name] : []),
 );
 
+/** How much a Bash command writes in the `large-output` stage: more than a provider keeps of a process's unread output, so the call only returns if the shim keeps reading it. */
+export const LARGE_OUTPUT_BYTES = 8_388_608;
+/** The line a `large-output` command prints after its output, to show it ran to the end. */
+export const LARGE_OUTPUT_END = "large-output-finished";
+
 /** The duration, in seconds, each long-running program the flow starts sleeps for: a number no other program uses, which `ps` shows in the command line, so a check can see whether one is left on the machine. */
 export const MARKERS = {
   timeout: "sleep 60.1",
@@ -179,6 +184,16 @@ export function flow(work: string): readonly Stage[] {
         input: {
           command: `n=0; while [ ! -f ${at(FILES.background)} ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done; cat ${at(FILES.background)}`,
           description: "wait for the background command",
+        },
+      }),
+    },
+    {
+      name: "large-output",
+      step: () => ({
+        tool: "Bash",
+        input: {
+          command: `head -c ${LARGE_OUTPUT_BYTES} /dev/zero | tr '\\0' x; echo; echo ${LARGE_OUTPUT_END}`,
+          description: "write more output than the provider keeps unread",
         },
       }),
     },
