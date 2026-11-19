@@ -120,10 +120,14 @@ async function stopRun({ page, held, how, check }: StopRun): Promise<void> {
     (await page.locator("#run").isEnabled()) && (await page.locator("#stop").isHidden()),
     "#run, #stop",
   );
-  // The status changes at once, the transcript when the stopped run's messages have been written back, so it is awaited rather than read.
+  // The status changes at once, the transcript when the stopped run's messages have been written back, so it is awaited rather than read. Each way adds one stopped message after the previous ways' messages, so this run's is in once the transcript holds its prompt and one stopped message per way so far.
   await page.waitForFunction(
-    () => document.querySelector("#output")?.textContent.includes("stopped") === true,
-    null,
+    ({ prompt, stoppedMessages }) => {
+      const text = document.querySelector("#output")?.textContent ?? "";
+
+      return text.includes(prompt) && text.split("stopped").length - 1 >= stoppedMessages;
+    },
+    { prompt: `hold the reply ${how}`, stoppedMessages: STOP_WAYS.indexOf(how) + 1 },
     { timeout: STARTED_TIMEOUT_MS },
   );
   const output = await textOf(page, "output");
