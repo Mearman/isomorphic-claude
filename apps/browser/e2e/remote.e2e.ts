@@ -458,7 +458,7 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
       ok("large-output") &&
         result("large-output").text.length > NOTHING &&
         result("large-output").text.length < LARGE_OUTPUT_BYTES,
-      `${result("large-output").text.length} characters returned of ${LARGE_OUTPUT_BYTES} written; ${showing("large-output")}`,
+      `${String(result("large-output").text.length)} characters returned of ${String(LARGE_OUTPUT_BYTES)} written; ${showing("large-output")}`,
     );
     check(
       TIMEOUT_ASSERTION,

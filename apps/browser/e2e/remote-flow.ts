@@ -192,7 +192,7 @@ export function flow(work: string): readonly Stage[] {
       step: () => ({
         tool: "Bash",
         input: {
-          command: `head -c ${LARGE_OUTPUT_BYTES} /dev/zero | tr '\\0' x; echo; echo ${LARGE_OUTPUT_END}`,
+          command: `head -c ${String(LARGE_OUTPUT_BYTES)} /dev/zero | tr '\\0' x; echo; echo ${LARGE_OUTPUT_END}`,
           description: "write more output than the provider keeps unread",
         },
       }),
