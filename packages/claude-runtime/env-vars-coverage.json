@@ -498,6 +498,10 @@
       "status": "passthrough",
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
+    "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": {
+      "status": "passthrough",
+      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+    },
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": {
       "status": "passthrough",
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
@@ -1814,6 +1818,10 @@
       "status": "settable",
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
+    "--correlation-id": {
+      "reason": "it only applies with --environment, which the runner does not support: It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",
+      "status": "unsupported"
+    },
     "--dangerously-load-development-channels": {
       "reason": "The description says Claude Code ignores this flag with -p, and the runner is always -p.",
       "status": "unsupported"
@@ -1926,6 +1934,10 @@
     },
     "--mcp-config": {
       "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:291-300 passes --mcp-config and a stdio server runs on the machine provider; not in RESERVED_FLAGS (scenario.ts:85-94) so options",
+      "status": "unsupported"
+    },
+    "--metadata": {
+      "reason": "it only applies with --environment, which the runner does not support: It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",
       "status": "unsupported"
     },
     "--model": {
