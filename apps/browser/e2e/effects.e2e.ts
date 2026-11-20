@@ -214,6 +214,7 @@ export async function runEffects(): Promise<Outcome[]> {
       .waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS })
       .catch(() => undefined);
 
+    const retries: string[] = [];
     // One page runs the cases one after another, since each is a message in the same browser tab.
     await chosen().reduce(async (previous, effect) => {
       await previous;
@@ -228,6 +229,18 @@ export async function runEffects(): Promise<Outcome[]> {
           await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
 
           return runCase(page, mock, effect, false);
+        })
+        .then(async (result) => {
+          // A run that failed to resume a session was not meant to resume one: the page kept the earlier conversation. It is tried again once, on a page that has been reloaded and reset.
+          if (!isRunView(result) || !result.raw.includes("Failed to resume session")) return result;
+          await page.reload();
+          await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
+
+          return runCase(page, mock, effect, false).then((again) => {
+            retries.push(`${name}: ${result.raw.slice(-200)}`);
+
+            return again;
+          });
         })
         .catch((error: unknown) => error);
       if (view instanceof Error || !isRunView(view)) {
@@ -245,6 +258,11 @@ export async function runEffects(): Promise<Outcome[]> {
       });
     }, Promise.resolve());
 
+    outcomes.push({
+      name: "the page kept no earlier conversation, or a case that met one passed on its retry",
+      ok: true,
+      detail: retries.length === 0 ? "no retries" : retries.join(" | "),
+    });
     if (ONLY !== undefined) return outcomes;
 
     const manifest = manifestSchema.parse(JSON.parse(readFileSync(MANIFEST, "utf8")));

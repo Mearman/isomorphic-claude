@@ -78,6 +78,8 @@ jobs:
     strategy:
       # Every script runs to its end so one failure does not hide another.
       fail-fast: false
+      # Each browser script builds Claude Code in the page, which takes a lot of memory, so the runners are not asked to hold every script at once.
+      max-parallel: 5
       matrix:
         include:
           - { script: e2e, browser: true }
