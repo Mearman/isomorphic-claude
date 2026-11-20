@@ -84,10 +84,12 @@ jobs:
         include:
           - { script: e2e, browser: true }
           - { script: "e2e:credentials", browser: true }
-          - { script: "e2e:effects", browser: true, slice: "0:35", version: "2.1.328" }
-          - { script: "e2e:effects", browser: true, slice: "35:70", version: "2.1.328" }
-          - { script: "e2e:effects", browser: true, slice: "70:105", version: "2.1.328" }
-          - { script: "e2e:effects", browser: true, slice: "105:", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "0:24", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "24:48", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "48:72", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "72:96", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "96:120", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "120:", version: "2.1.328" }
           - { script: "e2e:storage", browser: true }
           - { script: "e2e:versions", browser: true }
           - { script: "e2e:calls", bundle: true }
