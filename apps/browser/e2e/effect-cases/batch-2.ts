@@ -285,7 +285,9 @@ export const BATCH_2_CASES: readonly EffectCase[] = [
   },
   {
     covers: ["API_TIMEOUT_MS"],
-    env: "API_TIMEOUT_MS=1",
+    env: "API_TIMEOUT_MS=2000",
+    // The first reply is held for longer than the timeout, so the CLI gives up on it and asks again; without the variable the held reply is just waited for.
+    fault: (attempt) => (attempt === 1 ? { stallMs: 6000 } : undefined),
     shows: ({ raw }) =>
       raw.includes('"subtype":"api_retry"') ? "request timed out and retried" : undefined,
   },
