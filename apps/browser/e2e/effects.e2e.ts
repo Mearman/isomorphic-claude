@@ -84,17 +84,36 @@ async function runWith(
   return { status: done.status, raw: await textOf(page, "raw"), files: done.files };
 }
 
-/** Runs one case on the page: the shared text mock, or a mock of its own that walks the case's tool plan. Starts a new conversation first so no earlier session changes the request. */
+/** The text with `{mock}` and `{mockPort}` replaced by the mock's origin and port. */
+function withMock(text: string | undefined, port: number): string {
+  return (text ?? "")
+    .replaceAll("{mockPort}", String(port))
+    .replaceAll("{mock}", `http://127.0.0.1:${String(port)}`);
+}
+
+/** Runs one case on the page: the shared text mock, or a mock of its own when the case scripts tool calls or faults. Starts a new conversation first so no earlier session changes the request. A case with a `setup` makes that run first, on its own mock, without a reset in between, so what it wrote is there when the real run starts. */
 async function runCase(
   page: Page,
   text: MockMessages,
   effect: Readonly<EffectCase>,
 ): Promise<RunView> {
   if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
+  if (effect.setup !== undefined) {
+    const prepare = await startMockMessages({ script: "tools", plan: effect.setup.plan });
+    try {
+      await runWith(page, prepare.port, "prepare", {});
+    } finally {
+      await prepare.close();
+    }
+  }
   const own =
-    effect.plan === undefined
+    effect.plan === undefined && effect.fault === undefined
       ? undefined
-      : await startMockMessages({ script: "tools", plan: effect.plan });
+      : await startMockMessages({
+          script: effect.plan === undefined ? "text" : "tools",
+          ...(effect.plan === undefined ? {} : { plan: effect.plan }),
+          ...(effect.fault === undefined ? {} : { fault: effect.fault }),
+        });
   try {
     const mock = own ?? text;
     const before = mock.requests.length;
@@ -102,7 +121,10 @@ async function runCase(
       page,
       mock.port,
       effect.prompt ?? `probe ${effect.covers.join(" ")}`,
-      effect,
+      {
+        flags: withMock(effect.flags, mock.port),
+        env: withMock(effect.env, mock.port),
+      },
     );
 
     return {

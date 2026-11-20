@@ -1,4 +1,5 @@
 import type {
+  Fault,
   RequestSummary,
   Step,
   StepContext,
@@ -25,14 +26,20 @@ export interface RunView {
 export interface EffectCase {
   /** The manifest names this case shows taking effect: every one must be a supported entry, and the case must fail if the CLI stopped acting on any of them. */
   readonly covers: readonly string[];
-  /** The extra flags typed into the page, as the user would type them. */
+  /** The extra flags typed into the page, as the user would type them. `{mock}` stands for the origin of the mock model, such as `http://127.0.0.1:41234`, and `{mockPort}` for its port. */
   readonly flags?: string;
-  /** The extra environment variables typed into the page, one `NAME=value` per line. */
+  /** The extra environment variables typed into the page, one `NAME=value` per line. `{mock}` and `{mockPort}` are replaced as in `flags`. */
   readonly env?: string;
   /** The prompt sent. Defaults to a line naming the case. */
   readonly prompt?: string;
   /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+  /** Makes the mock model fail or stall some of the requests it receives (an HTTP 429 or 529, a stall that outlasts a timeout the case sets small, a dropped connection); called with the 1-based count of requests so far. Needs no `plan`. */
+  readonly fault?: (attempt: number) => Fault | undefined;
+  /** A run made first on the same page with the same prompt, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
+  readonly setup?: {
+    readonly plan: (context: Readonly<StepContext>) => Step | undefined;
+  };
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;
 }

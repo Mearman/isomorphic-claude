@@ -22,7 +22,17 @@ export interface MockOptions {
    * Chooses the tool call to make next, given what the conversation holds so far: with a `plan` the `"tools"` script follows it instead of the built-in walk, one call per turn, and answers `scripted-tools-done` once it returns undefined.
    */
   plan?: (context: Readonly<StepContext>) => Step | undefined;
+  /**
+   * Makes a request to `/v1/messages` fail or stall instead of being answered. It is called once per such request, in order, with the 1-based count of those requests so far, and returns what to do: `undefined` answers normally, `{ status }` answers that HTTP status with an API error body (and an optional `retryAfterSeconds` header), `{ stallMs }` holds the response open that long before answering normally, and `{ drop: true }` closes the connection without answering.
+   */
+  fault?: (attempt: number) => Fault | undefined;
 }
+
+/** What a faulted request gets instead of an answer. */
+export type Fault =
+  | { readonly status: number; readonly retryAfterSeconds?: number }
+  | { readonly stallMs: number }
+  | { readonly drop: true };
 
 /** What a scripted tool call returned to the model. */
 export interface ToolResult {
@@ -74,6 +84,12 @@ export interface RequestSummary {
     readonly system: string;
     readonly thinking?: unknown;
     readonly temperature?: number;
+    /** The `output_config` field, as sent. */
+    readonly outputConfig?: unknown;
+    /** How many `cache_control` markers the request carries, anywhere in its system, messages and tools. */
+    readonly cacheControlCount: number;
+    /** The `metadata` field, as sent. */
+    readonly metadata?: unknown;
   };
 }
 
@@ -118,6 +134,8 @@ const requestSchema = z.looseObject({
   max_tokens: z.number().optional(),
   temperature: z.number().optional(),
   thinking: z.unknown().optional(),
+  output_config: z.unknown().optional(),
+  metadata: z.unknown().optional(),
   system: z.union([z.string(), z.array(blockSchema)]).optional(),
   tools: z.array(z.looseObject({ name: z.string().optional() })).optional(),
   messages: z
@@ -242,6 +260,18 @@ function describeBlock(block: Block): string {
   return block.type;
 }
 
+/** How many times `key` appears as an object key anywhere inside `value`. */
+function countKey(value: unknown, key: string): number {
+  if (Array.isArray(value))
+    return value.reduce<number>((sum, item) => sum + countKey(item, key), 0);
+  if (typeof value !== "object" || value === null) return 0;
+
+  return Object.entries(value).reduce(
+    (sum, [name, item]) => sum + (name === key ? 1 : 0) + countKey(item, key),
+    0,
+  );
+}
+
 /** The summary the mock records of a request. */
 function summarise(
   method: string,
@@ -285,6 +315,9 @@ function summarise(
               .join("\n"),
       ...(request.thinking === undefined ? {} : { thinking: request.thinking }),
       ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
+      ...(request.output_config === undefined ? {} : { outputConfig: request.output_config }),
+      ...(request.metadata === undefined ? {} : { metadata: request.metadata }),
+      cacheControlCount: countKey(request, "cache_control"),
     },
     toolCount: request.tools?.length ?? 0,
     toolNames: toolNamesOf(request),
@@ -448,6 +481,7 @@ export async function startMockMessages(
   let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
   let messageCount = 0;
   let latestResults: readonly ToolResult[] = [];
+  let attempts = 0;
 
   /** Chooses the reply for a Messages request. */
   const answer = (response: ServerResponse, request: MessagesRequest): void => {
@@ -515,6 +549,39 @@ export async function startMockMessages(
     }
     if (!url.startsWith("/v1/messages")) {
       sendJson(response, {});
+
+      return;
+    }
+    attempts += 1;
+    const fault = options.fault?.(attempts);
+    if (fault !== undefined && "status" in fault) {
+      response.writeHead(fault.status, {
+        "content-type": "application/json",
+        ...(fault.retryAfterSeconds === undefined
+          ? {}
+          : { "retry-after": String(fault.retryAfterSeconds) }),
+        ...CORS,
+      });
+      response.end(
+        JSON.stringify({
+          type: "error",
+          error: { type: "overloaded_error", message: "mock fault" },
+        }),
+      );
+
+      return;
+    }
+    if (fault !== undefined && "drop" in fault) {
+      response.destroy();
+
+      return;
+    }
+    if (fault !== undefined && "stallMs" in fault) {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        answer(response, body);
+      }, fault.stallMs);
+      timers.add(timer);
 
       return;
     }

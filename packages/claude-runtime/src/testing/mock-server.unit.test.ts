@@ -265,4 +265,75 @@ describe("startMockMessages", () => {
     await running.close();
     await expect(pending).rejects.toThrow();
   });
+
+  it("answers a faulted request with the status it names and carries on after it", async () => {
+    const running = await mock({
+      fault: (attempt) => (attempt === 1 ? { status: 529, retryAfterSeconds: 3 } : undefined),
+    });
+    const first = await call({
+      port: running.port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body([]),
+    });
+    const second = await call({
+      port: running.port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body([]),
+    });
+
+    expect([first.status, second.status]).toEqual([529, 200]);
+    expect(first.body).toContain("overloaded_error");
+  });
+
+  it("holds a stalled request for the time it names, then answers it", async () => {
+    const running = await mock({ fault: () => ({ stallMs: 150 }) });
+    const begun = performance.now();
+    const answer = await call({
+      port: running.port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body([]),
+    });
+
+    expect(answer.status).toBe(200);
+    expect(performance.now() - begun).toBeGreaterThanOrEqual(140);
+  });
+
+  it("drops the connection of a request marked to be dropped", async () => {
+    const running = await mock({ fault: () => ({ drop: true }) });
+
+    await expect(
+      call({ port: running.port, path: "/v1/messages", method: "POST", body: body([]) }),
+    ).rejects.toThrow();
+  });
+
+  it("records cache_control markers, the output config and the metadata of a request", async () => {
+    const running = await mock({});
+    await call({
+      port: running.port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body(
+        [
+          {
+            role: "user",
+            content: [{ type: "text", text: "x", cache_control: { type: "ephemeral" } }],
+          },
+        ],
+        {
+          output_config: { effort: "high" },
+          metadata: { user_id: "u" },
+          system: [{ type: "text", text: "s", cache_control: { type: "ephemeral" } }],
+        },
+      ),
+    });
+
+    expect(running.requests[0]?.body).toMatchObject({
+      cacheControlCount: 2,
+      outputConfig: { effort: "high" },
+      metadata: { user_id: "u" },
+    });
+  });
 });
