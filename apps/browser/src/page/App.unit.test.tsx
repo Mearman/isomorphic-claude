@@ -372,6 +372,78 @@ describe("App choosing a Claude Code version", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
+  describe("with a stored session", () => {
+    /** A stored session whose writes finish when the test says: `load` returns what the last finished write holds. */
+    function slowSession(): { session: PageSession; finish: () => void; pending: () => number } {
+      const waiting: (() => void)[] = [];
+      let stored: { turns: unknown; sessionId: string | null } = { turns: [], sessionId: null };
+      const session = {
+        id: "s",
+        load: async () => Promise.resolve({ files: {}, ...stored }),
+        adopt: () => undefined,
+        seed: async () => Promise.resolve(),
+        replaceFiles: async () => Promise.resolve(),
+        save: async (saved: { turns: unknown; sessionId: string | null }) =>
+          new Promise<void>((resolve) => {
+            waiting.push(() => {
+              stored = { turns: saved.turns, sessionId: saved.sessionId };
+              resolve();
+            });
+          }),
+        watch: () => () => undefined,
+      } as unknown as PageSession;
+
+      return {
+        session,
+        finish: () => {
+          waiting.shift()?.();
+        },
+        pending: () => waiting.length,
+      };
+    }
+
+    it("a read of the store that finishes while a later save is being written does not bring back the conversation the page just started again", async () => {
+      const { session, finish, pending } = slowSession();
+      renderApp({ session });
+      await act(async () => {
+        await pause(0);
+      });
+      await clickSend();
+      const frame = document.querySelector("iframe");
+      if (frame === null) throw new Error("no frame");
+      fromFrame(frame, {
+        type: "done",
+        out: { stdout: lines(init, assistant({ type: "text", text: "hello" }), done), stderr: "" },
+        exit: 0,
+        errors: [],
+      });
+      await act(async () => {
+        await pause(0);
+      });
+      // The run's save is being written; the page starts a new conversation, which is a second save.
+      expect(pending()).toBe(1);
+      await userEvent.click(screen.getByRole("button", { name: "New chat" }));
+      await act(async () => {
+        await pause(0);
+      });
+      expect(pending()).toBe(2);
+      // The first save finishes and its read sees the old conversation while the second is still being written.
+      await act(async () => {
+        finish();
+        await pause(0);
+      });
+
+      expect(document.getElementById("output")?.textContent.trim()).toBe("");
+
+      await act(async () => {
+        finish();
+        await pause(0);
+      });
+
+      expect(document.getElementById("output")?.textContent.trim()).toBe("");
+    });
+  });
+
   describe("with a real credential", () => {
     const CANARY = "e2e-credential-canary";
 

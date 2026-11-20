@@ -89,6 +89,8 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
   useEffect(() => {
     runActive.current = state.run !== null;
   }, [state.run]);
+  // How many saves of this tab are still being written: a read that finished meanwhile may hold what a later save is about to replace, and adopting it would undo what the page shows.
+  const saving = useRef(0);
   const signature = JSON.stringify([state.turns, state.sessionId]);
   const reload = useCallback(() => {
     if (session === undefined) return;
@@ -99,7 +101,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
 
         return;
       }
-      if (busy.current) return;
+      if (busy.current || saving.current > 0) return;
       session.adopt(snapshot);
       stored.current = JSON.stringify([snapshot.turns, snapshot.sessionId]);
       dispatch({ type: "restore", snapshot });
@@ -115,7 +117,11 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
     if (session === undefined || running || stored.current === null) return;
     if (stored.current === signature) return;
     stored.current = signature;
-    void session.save({ turns: state.turns, sessionId: state.sessionId }).then(reload);
+    saving.current += 1;
+    void session.save({ turns: state.turns, sessionId: state.sessionId }).finally(() => {
+      saving.current -= 1;
+      reload();
+    });
   }, [session, running, signature, state.turns, state.sessionId, reload]);
   const onMessage = useCallback(
     (message: FrameMessage) => {
