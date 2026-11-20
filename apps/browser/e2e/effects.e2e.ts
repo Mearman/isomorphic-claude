@@ -8,7 +8,7 @@ import {
   type MockMessages,
   type RequestSummary,
 } from "claude-runtime/testing/mock-server.ts";
-import { finished, STARTED_TIMEOUT_MS, textOf, type Outcome } from "./driver.ts";
+import { finished, textOf, type Outcome } from "./driver.ts";
 import { EFFECT_CASES } from "./effect-cases/all-cases.ts";
 import { IGNORED_CASES } from "./effect-cases/core.ts";
 import type { EffectCase, RunView } from "./effect-cases/types.ts";
@@ -72,6 +72,9 @@ function sessionOf(raw: string): string {
   return /"session_id":"([^"]+)"/u.exec(raw)?.[1] ?? "";
 }
 
+/** How long the first run may wait for the Claude Code bundle to load before the page is reloaded and the case tried again. */
+const FIRST_START_TIMEOUT_MS = 480_000;
+
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
 
@@ -105,7 +108,7 @@ async function runWith(
         return status === "running" || (status.startsWith("exit ") && output !== earlier);
       },
       before,
-      { timeout: loaded ? LATER_START_TIMEOUT_MS : STARTED_TIMEOUT_MS },
+      { timeout: loaded ? LATER_START_TIMEOUT_MS : FIRST_START_TIMEOUT_MS },
     )
     .catch(async (error: unknown) => {
       throw new Error(
@@ -200,9 +203,18 @@ export async function runEffects(): Promise<Outcome[]> {
     await chosen().reduce(async (previous, effect) => {
       await previous;
       const name = `[effect:${effect.covers.join("+")}] the run shows it`;
-      const view = await runCase(page, mock, effect, outcomes.length > 0).catch(
-        (error: unknown) => error,
-      );
+      const view = await runCase(page, mock, effect, outcomes.length > 0)
+        .catch(async (error: unknown) => {
+          // A page whose bundle load stalls is reloaded once, which starts the load again, and the case is tried again.
+          if (!(error instanceof Error) || !error.message.startsWith("the run did not start")) {
+            return error;
+          }
+          await page.reload();
+          await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
+
+          return runCase(page, mock, effect, false);
+        })
+        .catch((error: unknown) => error);
       if (view instanceof Error || !isRunView(view)) {
         outcomes.push({ name, ok: false, detail: String(view).slice(0, 1500) });
 
