@@ -13,22 +13,39 @@ import { EFFECT_CASES } from "./effect-cases/all-cases.ts";
 import { IGNORED_CASES } from "./effect-cases/core.ts";
 import type { EffectCase, RunView } from "./effect-cases/types.ts";
 
-/** The substring `EFFECT_ONLY` names, when it is set: a development run then drives only the cases that cover a name containing it, and the checks that need every case are skipped. */
+/** A narrowed run: `EFFECT_ONLY` keeps the cases that cover a name containing it (a development aid, which skips the checks that need every case), and `EFFECT_SLICE=from:to` keeps the cases at those positions of the full list, so CI runs the suite in parts: the manifest check always runs, and the session-flag cases run in the part that starts at 0. Both are read from the environment: `EFFECT_ONLY` keeps the cases that cover a name containing it, and `EFFECT_SLICE=from:to` keeps the cases at those positions of the full list, so a long suite can be run in parts. */
 const ONLY = process.env["EFFECT_ONLY"];
+const SLICE = process.env["EFFECT_SLICE"] === "" ? undefined : process.env["EFFECT_SLICE"];
+const [SLICE_FROM, SLICE_TO] = (SLICE ?? "0:")
+  .split(":")
+  .map((part) => (part === "" ? Infinity : Number(part)));
 
-/** Whether a development run's filter lets `effect` run. */
-function selected(effect: Readonly<EffectCase>): boolean {
-  return ONLY === undefined || effect.covers.some((name) => name.includes(ONLY));
+/** Every case that runs in the full suite, the ones that show an effect and the ones that show it ignored. */
+const ALL_CASES: readonly EffectCase[] = [...EFFECT_CASES, ...IGNORED_CASES];
+
+/** The cases a development run's narrowing lets run. */
+function chosen(): readonly EffectCase[] {
+  return ALL_CASES.filter(
+    (effect, index) =>
+      (ONLY === undefined || effect.covers.some((name) => name.includes(ONLY))) &&
+      index >= (SLICE_FROM ?? 0) &&
+      index < (SLICE_TO ?? Infinity),
+  );
+}
+
+/** Whether this run drives the session-flag cases: the whole suite, or the part of it that starts at the first case. */
+function runsSessionCases(): boolean {
+  return ONLY === undefined && (SLICE_FROM ?? 0) === 0;
 }
 
 /** The assertions of the effects flow, in the order they run: each case, then the session flags. `--list` prints these; a run that does not reach one reports it failed. */
 export const ASSERTIONS: readonly string[] = [
-  ...[...EFFECT_CASES, ...IGNORED_CASES]
-    .filter(selected)
-    .map((effect) => `[effect:${effect.covers.join("+")}] the run shows it`),
+  ...chosen().map((effect) => `[effect:${effect.covers.join("+")}] the run shows it`),
   ...(ONLY === undefined
+    ? ["the manifest marks exactly the names these cases cover as observed"]
+    : []),
+  ...(runsSessionCases()
     ? [
-        "the manifest marks exactly the names these cases cover as observed",
         "[effect:--continue] a continued run carries the earlier turn in the same session",
         "[effect:--fork-session] a forked continue answers in a new session",
       ]
@@ -73,10 +90,17 @@ async function runWith(
   await page.fill("#flags", flags);
   await page.fill("#env", env);
   await page.fill("#prompt", prompt);
+  const before = await textOf(page, "output");
   await page.click("#run");
+  // A run that ends between two polls is never seen running: the run has started once the status reads running, or the transcript has changed and the status is an exit.
   await page.waitForFunction(
-    () => document.querySelector("#status")?.textContent.trim() === "running",
-    null,
+    (earlier) => {
+      const status = document.querySelector("#status")?.textContent.trim() ?? "";
+      const output = document.querySelector("#output")?.textContent ?? "";
+
+      return status === "running" || (status.startsWith("exit ") && output !== earlier);
+    },
+    before,
     { timeout: STARTED_TIMEOUT_MS },
   );
   const done = await finished(page);
@@ -156,7 +180,7 @@ export async function runEffects(): Promise<Outcome[]> {
       .catch(() => undefined);
 
     // One page runs the cases one after another, since each is a message in the same browser tab.
-    await [...EFFECT_CASES, ...IGNORED_CASES].filter(selected).reduce(async (previous, effect) => {
+    await chosen().reduce(async (previous, effect) => {
       await previous;
       const view = await runCase(page, mock, effect);
       const shown = effect.shows(view);
@@ -192,6 +216,8 @@ export async function runEffects(): Promise<Outcome[]> {
           ? `${String(observed.size)} names`
           : `differs: ${mismatch.join(", ")}`,
     });
+
+    if (!runsSessionCases()) return outcomes;
 
     if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
     const first = await runWith(page, mock.port, "first of the continued pair", {});

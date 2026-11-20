@@ -1,5 +1,15 @@
+import { BATCH_0_CASES } from "./batch-0.ts";
+import { BATCH_1_CASES } from "./batch-1.ts";
+import { BATCH_2_CASES } from "./batch-2.ts";
+import { BATCH_3_CASES } from "./batch-3.ts";
 import { CORE_CASES } from "./core.ts";
 import type { EffectCase } from "./types.ts";
 
 /** Every case that shows a supported name taking effect, in the order they run: the core cases first, then each batch file's. */
-export const EFFECT_CASES: readonly EffectCase[] = [...CORE_CASES];
+export const EFFECT_CASES: readonly EffectCase[] = [
+  ...CORE_CASES,
+  ...BATCH_0_CASES,
+  ...BATCH_1_CASES,
+  ...BATCH_2_CASES,
+  ...BATCH_3_CASES,
+];

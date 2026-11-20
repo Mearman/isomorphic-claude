@@ -11,22 +11,22 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "ANTHROPIC_AWS_API_KEY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ANTHROPIC_AWS_BASE_URL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle reads it from process.env (kx); packages/node-shims/src/shims/netstubs.ts:1",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "ANTHROPIC_AWS_WORKSPACE_ID": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "ANTHROPIC_BASE_URL": {
       "reason": "the page sets it itself, so it is refused as an extra variable",
@@ -34,10 +34,10 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "ANTHROPIC_BEDROCK_BASE_URL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle reads it from process.env (Vx2); packages/node-shims/src/shims/netstubs.ts:",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "ANTHROPIC_BEDROCK_MANTLE_BASE_URL": {
       "reason": "works only on the remote machine provider, which the page cannot select: Endpoint override read by the CLI.",
@@ -48,10 +48,10 @@
       "status": "unsupported"
     },
     "ANTHROPIC_BEDROCK_SERVICE_TIER": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ANTHROPIC_BETAS": {
       "evidence": "observed",
@@ -76,14 +76,13 @@
       "status": "unsupported"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: tried values effort, thinking, bogus: request model and thinking fields identical; the capability's effect is not in the fields the mock records",
+      "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": {
       "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
@@ -94,14 +93,13 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with the new recorded fields: output_config (effort medium) and model identical with effort,thinking, none and unset",
+      "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION": {
       "reason": "It sets the description shown in the interactive /model picker, which a -p run never draws.",
@@ -112,19 +110,18 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: tried values effort, thinking, bogus: request model and thinking fields identical; the capability's effect is not in the fields the mock records",
+      "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_MODEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION": {
       "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
@@ -135,14 +132,13 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: tried effort, interleaved_thinking, effort,thinking and none on a pinned Opus alias: model, thinking, max_tokens, betas, headers and tool list were identical in every run, so the capability list shows in no channel the mock records",
+      "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION": {
       "reason": "It only labels a row of the interactive /model picker, which a -p stream-json run never renders.",
@@ -153,25 +149,24 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: output_config, thinking and every other recorded field were identical with effort,thinking and with it unset",
+      "status": "unsupported"
     },
     "ANTHROPIC_FEDERATION_RULE_ID": {
       "reason": "Federation applies only when no API key or OAuth token is set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (and ANTHROPIC_BASE_URL) and a caller cannot omit them, so the exchange never runs (precedence taken from the documentation, not verified in code).",
       "status": "unsupported"
     },
     "ANTHROPIC_FOUNDRY_API_KEY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); read from process.env by the bundle and sent as a header by fetch; the Foundry URL",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "ANTHROPIC_FOUNDRY_AUTH_TOKEN": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv (not reserved, so it reaches process.env); the bearer is an ordinary header on a fetch, so it works to a real host in the remote shape (remote-cli.worker.ts) and to a loopback gateway vi",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ANTHROPIC_FOUNDRY_BASE_URL": {
       "reason": "works only on the remote machine provider, which the page cannot select: Needs CLAUDE_CODE_USE_FOUNDRY and a Foundry key; in the browser shape fetch reaches only the page origin relays.",
@@ -182,33 +177,24 @@
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: read only on the Vertex path, which fails in the Google auth library before any request; without USE_VERTEX the variable is ignored",
+      "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_LOCATION": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); read from process.env by the bundle; only builds the request URL, sent by fetch",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_PROJECT": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "not verified in the browser runner, no case shows it: not attempted beyond one guess: CLAUDE_CODE_USE_ANTHROPIC_GCP with ANTHROPIC_GCP_BASE_URL sent nothing to the mock (the client was not selected), and the activating variables were not found",
+      "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
+      "status": "unsupported"
     },
     "ANTHROPIC_MODEL": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the page always passes --model, which wins; --model default ignored the variable",
+      "status": "unsupported"
     },
     "ANTHROPIC_ORGANIZATION_ID": {
       "reason": "The page always injects an API key or OAuth token, which the CLI's documented authentication precedence ranks above federation (confirmed in https://code.claude.com/docs/en/authentication, Authentication precedence: ANTHROPIC_API_KEY is 3, CLAUDE_CODE_OAUTH_TOKEN is 5, profile and federation credentials are 6), so the federation exchange never runs.",
@@ -219,93 +205,82 @@
       "status": "unsupported"
     },
     "ANTHROPIC_SMALL_FAST_MODEL": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a --model haiku run sent the same model with and without it, and a subagent run did too",
+      "status": "unsupported"
     },
     "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:371 sets ANTHROPIC_SMALL_FAST_MODEL and :376 lets extra env through; the region only shapes a Bedrock request URL (browser via gateway, remote direct). Bedrock SDK code is not in the repo",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the region only enters the Bedrock host or the signature; with the mock as base URL and auth skipped no request field differs",
+      "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_BASE_URL": {
       "reason": "works only on the remote machine provider, which the page cannot select: Endpoint override read by the CLI.",
       "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_PROJECT_ID": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); read from process.env by the bundle and put in the request URL; packages/node-shim",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: CLAUDE_CODE_USE_VERTEX=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
+      "status": "unsupported"
     },
     "ANTHROPIC_WORKSPACE_ID": {
       "reason": "Federation applies only when no API key or OAuth token is set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (and ANTHROPIC_BASE_URL) and a caller cannot omit them, so the exchange never runs (precedence taken from the documentation, not verified in code).",
       "status": "unsupported"
     },
     "API_FORCE_IDLE_TIMEOUT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock's stall holds the reply before any bytes, and the idle watchdog acts on a streamed body: a 1500 ms timeout against an 8 s stall changed nothing",
+      "status": "unsupported"
     },
     "API_TIMEOUT_MS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "AWS_BEARER_TOKEN_BEDROCK": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "BASH_DEFAULT_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a Bash step of sleep 3 with the variable at 1000 still finished with its output: the in-browser shell's sleep is not cut short by the tool timeout, so no timeout shows",
+      "status": "unsupported"
     },
     "BASH_MAX_OUTPUT_LENGTH": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "BASH_MAX_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a scripted Bash with timeout 600000 and sleep 6 returned done identically with BASH_MAX_TIMEOUT_MS=1000 and without it; the in-browser shell shows no timeout",
+      "status": "unsupported"
     },
     "BETA_TRACING_ENDPOINT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as endpoint: the CLI sent nothing to it; the OTLP exporter fails in this runtime (reading 'bind' of undefined)",
+      "status": "unsupported"
     },
     "CCR_FORCE_BUNDLE": {
       "reason": "It is for `claude --cloud`, a claude.ai dispatch that does not produce a stream-json turn here.",
       "status": "unsupported"
     },
     "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_AGENT_SDK_MCP_NO_PREFIX": {
       "reason": "It affects only in-process MCP servers an SDK client registers over the stream-json control channel, and the page runs plain -p with no SDK client.",
       "status": "unsupported"
     },
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with the override at 1 made no compaction request",
+      "status": "unsupported"
     },
     "CLAUDE_AUTO_BACKGROUND_TASKS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs minutes of elapsed time",
+      "status": "unsupported"
     },
     "CLAUDE_AX_PREPARK_MS": {
       "reason": "It paces line writes in screen reader mode of the terminal UI, which a -p run does not have.",
@@ -320,14 +295,13 @@
       "status": "unsupported"
     },
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: same: a stall before the first byte did not trip the byte watchdog; the mock cannot stall mid-stream",
+      "status": "unsupported"
     },
     "CLAUDE_CLIENT_PRESENCE_FILE": {
       "reason": "Only gates Remote Control mobile pushes, which exist in a Remote Control session and not in a -p stream-json run.",
@@ -338,91 +312,77 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a setup run wrote a CLAUDE.md in the extra directory, but the mock records no message text and the system prompt lacked it with and without the variable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT": {
       "reason": "It changes how the fullscreen terminal renderer repaints, which never runs here.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried: output_config is identical with and without it, for a Claude model and a gateway model, with the effort level variable blank",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle Iyi reads it from process.env; the apiKeyHelper it paces is a settings.json",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: paces an apiKeyHelper from a settings file; the scenario authenticates with the page's key so the helper never runs and no refresh shows",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": {
       "reason": "It stops the CLI opening a published artifact in a local browser, and artifact publishing needs a claude.ai connection and a desktop browser the runner does not have.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no change in tools, init line or request in this runtime",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS_AUTOREACT": {
       "reason": "Artifact comments reach the CLI over a claude.ai connection, which the runner (gateway or API-key/setup-token relay) never opens.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_PUBLISH_EDITS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Artifact tool is not in the CLI tool list in this runtime",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ATTRIBUTION_HEADER": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_AUTOMOUNT_ROOTS": {
-      "evidence": "delivered",
-      "note": "Absolute paths are checked against the in-browser fs provider (packages/node-shims/src fs shim).",
-      "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: only changes how long upward lookups wait on an automounter; the in-browser filesystem has none, so nothing differs",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_BACKGROUND_WORKER_CHECKIN_SECONDS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: removed upstream and documented as a no-op",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with a 100000 window made no compaction request",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
       "reason": "IDE integration needs a local socket to an editor, which no shape can open.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_MODE_MODEL": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: auto mode reports its safety check unavailable; no classifier request is made",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_MODE_SERVER": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: auto mode answered a scripted Bash call identically with the variable at 0 and unset, and made no classifier request to the mock in either run",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_AWS_CHAIN_RESOLVE_TIMEOUT_MS": {
       "reason": "works only on the remote machine provider, which the page cannot select: Bundle: cei() races the AWS default-chain resolve against this timeout, and mqo() calls loadSharedConfigFiles (fs); the remote provider serves ~/.aws and creden",
       "status": "unsupported"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: only affects TUI rendering; print-mode output identical",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the stream-json events of a run with a background command were identical with the variable at 0 and unset",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_BRIDGE_SESSION_ID": {
       "reason": "The CLI sets it itself only under an active Remote Control connection, which needs a claude.ai session and the interactive or remote-control entry point; a page cannot usefully set it and nothing in the runner opens that connection.",
@@ -437,9 +397,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_CHILD_SESSION": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_CLIENT_CERT": {
       "reason": "An mTLS client certificate needs a TLS context on the connection, and the shims stub tls/https and send everything through fetch in both shapes.",
@@ -458,80 +418,73 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_CONNECT_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: documented as removed and a no-op",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DEBUG_LOGS_DIR": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "The log file is written to the in-browser fs provider (packages/node-shims/src fs shim).",
       "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DEBUG_LOG_LEVEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_1M_CONTEXT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_AGENT_VIEW": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": {
       "reason": "It switches the fullscreen terminal renderer off, and a -p run with no TTY never starts that renderer.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_ARTIFACT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the tool or command is absent from the init message with or without the setting",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_ATTACHMENTS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_AUTH_REFRESH_LOCK": {
       "reason": "works only on the remote machine provider, which the page cannot select: gcpAuthRefresh/awsAuthRefresh run as real shell commands only on the machine provider.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock cannot answer in Bedrock's binary event stream, so the run fails before the header default matters, with or without it",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario passes it to process.env; it only changes how the CLI treats a Bedrock streaming response's content-type, reachable through a gateway (<origin>/gw/<port>, proxy.ts) in the ",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the without-run on a mock Bedrock base URL fails with the content-type error, but the with-run was not completed, so no pair exists",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF": {
       "reason": "It concerns a background-session supervisor handing work to the session's next process, and the run is one foreground -p process.",
@@ -546,100 +499,90 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_CFC_PROMPT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the system prompt and tool list were unchanged: no Chrome section is present in this runtime either way",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with a setup run writing /work/CLAUDE.md: the file's text lands in a user message block the request summary cuts to 60 characters, so with and without cannot be told apart",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_CRON": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: rm -rf /usr was denied identically with and without it in bypassPermissions",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: after a setup run that loaded a deferred tool, the resumed run offered the same tools and deferred list with and without the variable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_FAST_MODE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_FEATURE_FLAGS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: request, init message and headers were unchanged",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no suggestion or survey events in non-interactive output; analytics disabled",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: only affects /rewind, which needs an interactive session; a -p run showed no difference in files, tool results or requests",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FILE_MENTIONS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the system prompt differed only by the per-run billing hash: /work is not a git repository, so there is no git section to remove",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": {
       "reason": "It governs automatic backgrounding of MCP calls in an interactive session, which a -p run is not.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a real Bedrock or Vertex account",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:368-378 passes it. Bundle: the Bash tool's permission check (rm of a path matching the mounted-drive regex requires approval unless this var is set) is pure CLI logic over the command text, run b",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUSE": {
       "reason": "It disables mouse tracking in the fullscreen terminal renderer, which never starts without a TTY.",
@@ -654,120 +597,109 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the mock dropping the first connection, the CLI made the same two requests and succeeded with and without the variable, so the fallback it disables is not distinguished by request count or status",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": {
       "reason": "It only matters to the PushNotification tool, which the CLI does not offer in this run (absent from apps/browser/e2e/remote-flow.ts:TOOL_CLASSES, which fails on any unknown offered tool), and the check reads terminal keyboard focus that no TTY here provides.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS": {
       "reason": "It silences Notification hooks for can_use_tool requests sent to an SDK host, and the page owns the input format so no SDK host or control channel exists.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_POLICY_SKILLS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a setup run wrote a skill under four candidate managed-skills directories; none loaded with or without the variable, so the runtime shows no managed-skills source",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY": {
       "reason": "works only on the remote machine provider, which the page cannot select: same route as CLAUDE_CODE_USE_POWERSHELL_TOOL: only affects the PowerShell tool's command check, which exists only where a pwsh runs (remote shape, packages/pro",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario: HTTPS_PROXY and this var both reach process.env, and the check is a startup read of env before any network. Actual proxying is not needed for it (no proxy support in packa",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a safety classifier flagging a request, which the mock cannot produce",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no title request is made in -p mode either way",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_THINKING": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK": {
       "reason": "It only affects `claude ultrareview` and the /ultrareview command, which launch a cloud review from a terminal and are not a stream-json turn.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_ULTRATHINK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: init ultrathink fields and thinking budget identical with and without the keyword and variable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: compaction never starts under the mock token usage, so skipping it shows nothing",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL": {
       "reason": "It affects fullscreen terminal rendering, which a run with no pty never starts.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_WEB_FETCH": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_WINDOWS_SHELL_LAUNCHER": {
       "reason": "The cmd.exe PowerShell launcher exists only on Windows, and no shape provides a Windows host.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_WORKFLOWS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL": {
-      "evidence": "delivered",
-      "note": "buildScenario itself passes --resume <sessionId> on follow-up messages, so resumed -p turns occur",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a resumed interrupted or deferred-tool session, SDK mode",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_EFFORT_LEVEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_ENABLE_AUTO_MODE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: documented as accepted for compatibility with no effect",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
       "reason": "A session recap shown after idle time in an interactive session, never in a one-shot -p run.",
@@ -786,78 +718,67 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: its effect is not in the headers, body fields or tool names the mock records",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": {
       "reason": "Only fills the interactive /model picker, which a -p run never shows.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_OPUS_4_7_FAST_MODE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: removed in v2.1.142: the name only remains in the bundle list of known variables and changes no behaviour",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle eIn2() reads it and, in the stream-json print path (type \"prompt_suggestion",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no suggestion or survey events in non-interactive output; analytics disabled",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
       "reason": "Affects only the /share slash command, and slash commands are not available in a -p run (README Limits).",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_TASKS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: init tools and the request's tool list were identical with the variable at 0, 1 and unset in this build",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: OTLP exporters pointed at the mock sent nothing to it in a single-turn run, with or without the variable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: applies to SDK streaming-input sessions that stay idle after a query; the page runs -p, which exits at once, so the delay never runs",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no change in tools, init line or request in this runtime",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: tool list, slash commands and request were unchanged",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_EXTRA_BODY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a Read of a 1500-line file returned the same full numbered text with the limit at 100 and unset, so no output limit is applied to the result the model sees here",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the ~/.claude/projects tree is identical with and without it",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_FORCE_STRIKETHROUGH": {
       "reason": "It forces terminal strikethrough rendering, and a run with no pty renders nothing to a terminal.",
@@ -872,53 +793,46 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORK_SUBAGENT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: tool list, agents and request were unchanged with 0 and 1",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_GATEWAY_HINT_HEADERS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock answers non-messages paths at once, so a slow /v1/models cannot be made",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_GIT_BASH_PATH": {
       "reason": "It is read only on native Windows to locate bash.exe; the browser shape presents Linux and the remote agent runs commands in bash on a POSIX host.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_HIDDEN": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Glob tool fails with and without it because ripgrep is a shim marker with no search program",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_NO_IGNORE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Glob tool fails because ripgrep is unavailable in the in-browser machine",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: Grep fails here with 'the search program (ripgrep) is not known' with or without the variable, so the search timeout is unreachable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs minutes to pass",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock records decoded bodies and the headers showed no content-encoding difference",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_HIDE_CWD": {
       "reason": "It hides the working directory in the interactive startup logo, which a -p run never prints.",
@@ -937,24 +851,22 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a context of at least 100000 tokens",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_MAX_CONTEXT_TOKENS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server: the page cannot run a stdio server (a sleep server reports failed) and the mock is not an MCP endpoint",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": {
       "evidence": "observed",
@@ -962,48 +874,44 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "CLAUDE_CODE_MAX_RETRIES": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: documented as removed and a no-op",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_MAX_TURNS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_MCP_ALLOWLIST_ENV": {
       "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:100,280-284,300 a stdio MCP server (mcp-echo-server.ts) started by the CLI on the machine provider and called as mcp__e2e__echo (",
       "status": "unsupported"
     },
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a slow MCP tool call; no MCP server can start in the worker (a stdio server reported failed with and without the variable), so no call runs",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_MCP_STARTUP_WAIT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server: the page cannot run a stdio server (a sleep server reports failed) and the mock is not an MCP endpoint",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
       "reason": "Claude Code sets it itself when it binds a local inbox socket, and the net shim cannot bind a real one (the CLI's net runs in the worker even in the remote shape).",
@@ -1026,9 +934,8 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with 8 s stalls: the CLI made no non-streaming fallback request, so there is no timeout retry to limit",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_NO_FLICKER": {
       "reason": "Only changes fullscreen TUI rendering, and the run is a -p stream-json run with no pty or TUI.",
@@ -1039,10 +946,8 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_OAUTH_SCOPES": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle Vw reads it from process.env and zw() applies it to the access token built ",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: only read with CLAUDE_CODE_OAUTH_REFRESH_TOKEN, which needs a real OAuth token exchange",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_OAUTH_TOKEN": {
       "reason": "the page sets it itself, so it is refused as an extra variable",
@@ -1050,236 +955,207 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: removed upstream and documented as a no-op",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_DIAG_STDERR": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the OTLP exporters pointed at the mock the mock received no export request, so no flush is observable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS": {
       "reason": "The dynamic headers are only used by the OTLP exporter, which sends over node http and so cannot export in either shape; a helper refresh with nothing to send does nothing visible.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no OTLP export reaches the mock, so a flush at shutdown cannot be observed",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with 529 faults: retry delays are identical (about 0.5 s then 1.1 s) with and without it; the ceiling only bites after retries that wait tens of real seconds",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE": {
       "reason": "The updater only runs when the CLI's own binary path is a Homebrew or WinGet install, and the shimmed process is neither.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PERFORCE_MODE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_PLUGIN_CACHE_DIR": {
-      "evidence": "delivered",
-      "note": "Paths resolve on the in-browser fs provider (packages/node-shims/src fs shim).",
-      "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_DIRS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "Paths resolve on the in-browser fs provider (node-shims fs), so directories must exist there; use absolute paths or ~ (HOME /home/user).",
       "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "not verified in the browser runner, no case shows it: not attempted: reload on file change needs a change made during a run after the plugin loads, which one setup run plus one run does not provide",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
       "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:257 (real git runs on the machine provider) and packages/provider-memory/src/exec/coreutils.ts:672 (browser git is a stub that cl",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a plugin marketplace clone from a remote that fails; no git remote or network clone is available in the worker",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
       "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:257-263 and :410-415 run real git on the machine provider (git clone/worktree); packages/providers-contract/src/operations.ts:199",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_SEED_DIR": {
-      "evidence": "delivered",
-      "note": "Seed paths resolve on the in-browser fs provider (packages/node-shims/src fs shim).",
-      "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY": {
       "reason": "PowerShell tool commands exist only on a Windows host, and neither the presented Linux process nor the Linux sandbox-agent image provides one.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: runs were identical with and without it: the scripted background command completes at once, so the wait never reaches a ceiling",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_PROCESS_WRAPPER": {
       "reason": "It prefixes launches of Claude Code's own binary (the agent-view background service), which a -p run in a worker or on a remote provider never starts.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PROJECT_DIR_NAME": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_PROMPT_CACHE_TTL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_PROPAGATE_TRACEPARENT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PROXY_RESOLVES_HOSTS": {
       "reason": "It tunes the CLI's HTTP proxy agent, and there is no node http agent in either shape (fetch only).",
       "status": "unsupported"
     },
     "CLAUDE_CODE_REMOTE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: set only in cloud sessions; echoed empty in the Bash subprocess",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_REMOTE_SESSION_ID": {
       "reason": "It is an output of Anthropic's cloud sessions, not an input: setting it only pretends to be a cloud session with no transcript behind the link.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_RESTRICTED": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_RESUME_HINT_COMMAND": {
       "reason": "It rewrites the resume hint printed when an interactive local session exits, and a -p run prints no such hint (documented behaviour, no runner code involved).",
       "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a resumed interrupted or deferred-tool session, SDK mode",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:365 (the page resumes a session with --resume <id>, so the CLI's resume path runs) and :376 (extra env reaches it); session transcripts persist in provider-idb (scenario.ts session field in host/",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: acts only on a resumed session whose last turn was cut off and that has CLAUDE_CODE_RESUME_INTERRUPTED_TURN set; no way found to leave such a transcript before the real run",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_PROMPT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "not verified in the browser runner, no case shows it: not attempted: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a session whose last turn was interrupted, which was not built",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS": {
-      "evidence": "delivered",
-      "note": "buildScenario itself passes --resume <sessionId> on follow-up messages, so resumed -p turns occur",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a transcript with an interrupted tool call, which a scripted run cannot leave",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the minimum value is 60000 ms (one real minute) and no smaller value is accepted",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SAFE_MODE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SCRIPT_CAPS": {
-      "evidence": "delivered",
-      "note": "Needs CLAUDE_CODE_SUBPROCESS_ENV_SCRUB set too.",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which makes the CLI refuse to start without bubblewrap",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
       "reason": "It scales mouse-wheel scrolling in the fullscreen terminal renderer, which never runs here.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no observable difference in init, tools or request",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: hooks cannot spawn (ENOENT)",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SESSION_ID": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: an output variable the CLI sets for tool subprocesses: a Bash echo showed the CLI's own session id even when the page passed another value, so a case would pass without the setting",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SHELL": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:194-217,282-285 seeds /bin/bash, /usr/bin/zsh and others as shim-shell markers (a path to bash or zsh works in the browser shape); remote shape uses real shells (remote.e2e.ts Bash tool, provider",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a zsh path still ran bash in the shim",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SHELL_PREFIX": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bu",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SIMPLE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the AWS route runs against a mock base URL, but the without-run (no skip) was not completed to see signed headers, so no with and without pair exists",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH": {
       "reason": "works only on the remote machine provider, which the page cannot select: Skips Google auth for the Anthropic-on-Google-Cloud gateway.",
@@ -1290,120 +1166,105 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_BEDROCK_AUTH": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: acts on a failed fast-mode availability check to api.anthropic.com, which the page never makes (the model is the mock)",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: fast mode is off (sdk_opt_in_required) and no fast-mode check request appears",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": {
       "reason": "works only on the remote machine provider, which the page cannot select: Used with ANTHROPIC_CUSTOM_HEADERS, which is also passed through.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_MANTLE_AUTH": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); read from process.env by the bundle; it skips AWS auth, so it needs no network or ",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Mantle route was not run to completion in this round, so no with and without pair exists",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); read from process.env; the remembered result is a file under HOME, which both the ",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a real Bedrock or Vertex account",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_SKIP_VERTEX_AUTH": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: Vertex client sent no request to the mock with a base URL, project, region and skipped auth (run exits 1): the Vertex auth library path fails in this runtime",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: three startup refusals tried (invalid permission mode, invalid session id, missing MCP config file) wrote the same stderr-only text and no result message with or without the variable",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: hook commands fail to spawn in the browser worker (spawn ENOENT), so a Stop hook can never block",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: six inline sh -c and bash -c script forms returned identical results with and without it; no approval prompt surfaces in the page run",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL_FORCE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock records cache_control marker counts (3 either way), not their ttl value",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bu",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: there is no plugin installation to time",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:368-378 passes it; bundle: mX()/FBn() read it to start the skills sync. It needs claude.ai login credentials (a pro",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: applies only to Agent SDK apps that reload skills mid-session; a -p run never does",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS": {
       "reason": "works only on the remote machine provider, which the page cannot select: Only a timeout; the skill sync it waits on (CLAUDE_CODE_SYNC_SKILLS) downloads from claude.ai and needs egress and a credential it accepts, so it is untested.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: only affects TUI rendering; print-mode output identical",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_TASK_LIST_ID": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_TMPDIR": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/node-shims fs shim: the temp directory lives on the in-browser fs provider.",
       "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_TMUX_TRUECOLOR": {
       "reason": "It governs 24-bit colour output of the terminal renderer inside tmux, and the run writes plain stream-json with no terminal output.",
@@ -1418,37 +1279,34 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_TRANSCRIPT_LOCAL_GC": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: acts after a compaction once a transcript exceeds 5 MB, which a run of a few mock turns cannot reach",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
       "reason": "It bounds dialogs forwarded to a Remote Control or SDK host, and the run has no such client in either shape.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_USE_ANTHROPIC_AWS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_USE_BEDROCK": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_USE_FOUNDRY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_USE_MANTLE": {
       "reason": "works only on the remote machine provider, which the page cannot select: Bedrock Mantle via fetch; credentials by AWS env vars or a bearer token.",
@@ -1459,255 +1317,222 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_USE_VERTEX": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_WARN_DISK_FREE_GIB": {
-      "evidence": "delivered",
-      "note": "In the browser shape the free space is the in-memory provider's fixed figure.",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no free-space reminder reached the request with the threshold set above any size",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WARN_MEMORY_FREE_GIB": {
-      "evidence": "delivered",
-      "note": "In the browser shape the available memory is a fixed figure.",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the warning is a system reminder the mock summary captures only 60 characters of",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: WebFetch is refused here ('requested permissions to use WebFetch') under the page's permission mode, so no fetch runs to be cached",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WEBFETCH_DEADLINE_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock answers non-messages paths at once and WebFetch's domain check needs claude.ai, so no slow download can be made",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: acts on WebSearch call limits; WebSearch needs a real network",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs minutes of elapsed time",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a workflow run executing many agents at once; a scripted Workflow call cannot be made to run a measurable number",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the mock records no request timestamps, so a stagger between sibling agents cannot be measured",
+      "status": "unsupported"
     },
     "CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG": {
       "reason": "It prints a line above the interactive prompt, and a -p run has no prompt UI.",
       "status": "unsupported"
     },
     "CLAUDE_CONFIG_DIR": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/node-shims/src/shims/fs.ts (config dir resolves on the in-browser fs provider)",
       "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_EFFORT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with CLAUDE_STREAM_IDLE_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS at 1500 and the mock stalling 6 to 8 seconds, runs with the variable at 0, 1 and unset all made one request and succeeded; the stall is not cut short in this worker",
+      "status": "unsupported"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); read from process.env by the bundle; a timer over fetch response bytes",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Bedrock client rejects the mock's JSON reply (it needs a vnd.amazon.eventstream body the mock cannot send), so no stream exists to stall",
+      "status": "unsupported"
     },
     "CLAUDE_ENABLE_STREAM_WATCHDOG": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
+      "status": "unsupported"
     },
     "CLAUDE_ENV_FILE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/provider-memory/src/exec/shell/interpreter.ts:1164-1167 the shim shell implements `source`/`.`; remote shape runs a real shell (remote.e2e.ts Bash tool); the file lives on the session fs (provider-idb) or the machine",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_JOB_DIR": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the value reached Bash, but a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk, so the permission effect does not show",
+      "status": "unsupported"
     },
     "CLAUDE_PID": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX": {
       "reason": "Remote Control is started from an interactive claude.ai-logged-in session or its own command, never in a -p stream-json run, so no session name is generated.",
       "status": "unsupported"
     },
     "CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
+      "status": "unsupported"
     },
     "CLAUDE_STREAM_IDLE_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with 1500 and an 8 s stall: explicit values are clamped to a 5 minute minimum, so the stall does not trip it",
+      "status": "unsupported"
     },
     "CLAUDE_SUBAGENT_BG_SHELL_MAX_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: documented as removed and a no-op",
+      "status": "unsupported"
     },
     "DISABLE_AUTOUPDATER": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the page already disables updates and print mode has no update path",
+      "status": "unsupported"
     },
     "DISABLE_AUTO_COMPACT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: compaction never starts under the mock token usage, so there is nothing for the variable to disable",
+      "status": "unsupported"
     },
     "DISABLE_COMPACT": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "DISABLE_COST_WARNINGS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: cost warnings appear only in an interactive terminal UI",
+      "status": "unsupported"
     },
     "DISABLE_DOCTOR_COMMAND": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "DISABLE_ERROR_REPORTING": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no observable difference in init, tools, headers or request",
+      "status": "unsupported"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the tool or command is absent from the init message with or without the setting",
+      "status": "unsupported"
     },
     "DISABLE_FEEDBACK_COMMAND": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: /feedback answered 'isn't available in this environment' with and without the variable",
+      "status": "unsupported"
     },
     "DISABLE_GROWTHBOOK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: feature-flag fetching leaves no trace in the recorded requests or output",
+      "status": "unsupported"
     },
     "DISABLE_INSTALLATION_CHECKS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no observable difference: the installation warning is a terminal-only notice",
+      "status": "unsupported"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the tool or command is absent from the init message with or without the setting",
+      "status": "unsupported"
     },
     "DISABLE_INTERLEAVED_THINKING": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_LOGIN_COMMAND": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: /login is absent from the slash list with or without it",
+      "status": "unsupported"
     },
     "DISABLE_LOGOUT_COMMAND": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: init slash_commands were identical; the command is a terminal-interface command",
+      "status": "unsupported"
     },
     "DISABLE_PROMPT_CACHING": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "DISABLE_PROMPT_CACHING_FABLE": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_PROMPT_CACHING_HAIKU": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: cache_control count was 3 for a haiku model with and without it",
+      "status": "unsupported"
     },
     "DISABLE_PROMPT_CACHING_OPUS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "DISABLE_PROMPT_CACHING_SONNET": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "DISABLE_TELEMETRY": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_UPDATES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the page already disables updates and print mode has no update path",
+      "status": "unsupported"
     },
     "DISABLE_UPGRADE_COMMAND": {
       "reason": "It hides an interactive slash command and the run has no slash-command UI.",
       "status": "unsupported"
     },
     "DO_NOT_TRACK": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: telemetry is already disabled by the page; no observable difference in init or request",
+      "status": "unsupported"
     },
     "ENABLE_BETA_TRACING_DETAILED": {
       "reason": "Exports spans to an OTLP/HTTP collector, and the CLI's bundled OTLP exporter (0.208.0 sendWithHttp) POSTs through Node's http/https request function with hostname, port and agent, which throws in both shapes.",
       "status": "unsupported"
     },
     "ENABLE_CLAUDEAI_MCP_SERVERS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no claude.ai login, so no MCP servers either way",
+      "status": "unsupported"
     },
     "ENABLE_PROMPT_CACHING_1H": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ENABLE_PROMPT_CACHING_1H_BEDROCK": {
       "reason": "works only on the remote machine provider, which the page cannot select: Deprecated, still read by the CLI.",
       "status": "unsupported"
     },
     "ENABLE_TOOL_SEARCH": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "FORCE_AUTOUPDATE_PLUGINS": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bu",
@@ -1718,9 +1543,9 @@
       "status": "unsupported"
     },
     "FORCE_PROMPT_CACHING_5M": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "HTTPS_PROXY": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/node-shims/src/shims/netstubs.ts:364 tls.connect unavailable, so the CLI's own API traffic is fetch and not proxied; but providers-contract/src/operati",
@@ -1735,287 +1560,223 @@
       "status": "unsupported"
     },
     "MAX_MCP_OUTPUT_TOKENS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "status": "unsupported"
     },
     "MAX_STRUCTURED_OUTPUT_RETRIES": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "MAX_THINKING_TOKENS": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "MCP_CLIENT_SECRET": {
       "reason": "MCP OAuth needs a local callback server and a browser redirect; http/net listen is a FakeServer that never accepts connections in both shapes, so the flow cannot complete (a stdio MCP server, which needs no OAuth, does work: apps/browser/e2e/remote.e2e.ts:284).",
       "status": "unsupported"
     },
     "MCP_CONNECTION_NONBLOCKING": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server: init showed the same failed server status with 0 and unset",
+      "status": "unsupported"
     },
     "MCP_CONNECT_TIMEOUT_MS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a remote HTTP or SSE MCP server used before; none can connect from the worker",
+      "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_MAX_STALE_S": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
+      "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_STRIKES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server and an aged discovery cache across starts",
+      "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_TTL_S": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "status": "unsupported"
     },
     "MCP_OAUTH_CALLBACK_PORT": {
       "reason": "The OAuth redirect needs a real listening local socket and a browser; no shape provides a listener (the remote provider contract has fs, exec and process only: operations.ts:264-270).",
       "status": "unsupported"
     },
     "MCP_PROTOCOL_NEGOTIATION": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs an MCP server to probe; no MCP server can start in the worker",
+      "status": "unsupported"
     },
     "MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
+      "status": "unsupported"
     },
     "MCP_SDK_GENERATION": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server to connect to; nothing in init or the request names the client runtime",
+      "status": "unsupported"
     },
     "MCP_SERVER_CONNECTION_BATCH_SIZE": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "status": "unsupported"
     },
     "MCP_TIMEOUT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a stdio MCP server whose command cannot run reported status failed at once with and without the variable, so no startup timeout is reached",
+      "status": "unsupported"
     },
     "MCP_TOOL_TIMEOUT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
+      "status": "unsupported"
     },
     "NO_PROXY": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/node-shims/src/shims/netstubs.ts:364 tls.connect unavailable (CLI's own requests are fetch); providers-contract/src/operations.ts:199,211 env reaches m",
       "status": "unsupported"
     },
     "OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "status": "unsupported"
     },
     "OTEL_LOG_ASSISTANT_RESPONSES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
+      "status": "unsupported"
     },
     "OTEL_LOG_MANAGED_SETTINGS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the OTLP logs exporter pointed at the mock the mock received no export request, so no event can be read",
+      "status": "unsupported"
     },
     "OTEL_LOG_RAW_API_BODIES": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "OTEL_LOG_TOOL_CONTENT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "status": "unsupported"
     },
     "OTEL_LOG_TOOL_DETAILS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
+      "status": "unsupported"
     },
     "OTEL_LOG_USER_PROMPTS": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with OTEL_EXPORTER_OTLP_ENDPOINT pointed at the mock and logs and metrics exporters set to otlp, the mock received no export request (only the Messages request and a HEAD /api/hello), so no exported event can be read",
+      "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_ACCOUNT_UUID": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no OTLP export reaches the mock, so attributes cannot be read",
+      "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_ENTRYPOINT": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_REPOSITORY": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no /v1/metrics request arrived; the OTLP exporter fails in this runtime",
+      "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the OTLP metrics exporter pointed at the mock the mock received no export request, so no datapoint can be read",
+      "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_SESSION_ID": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no OTLP export reaches the mock, so attributes cannot be read",
+      "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_VERSION": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "status": "unsupported"
     },
     "OTEL_RESOURCE_INCLUDE_HOST": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no export request arrived; the OTLP exporter fails in this runtime",
+      "status": "unsupported"
     },
     "SLASH_COMMAND_TOOL_CHAR_BUDGET": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: /context's skills figure moved from 2.1k to 2k tokens with the budget at 100, but /context's estimate comes from count_tokens calls and is a rounded approximation, not a stable assertion",
+      "status": "unsupported"
     },
     "TASK_MAX_OUTPUT_LENGTH": {
-      "evidence": "delivered",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: removed upstream and documented as a no-op",
+      "status": "unsupported"
     },
     "USE_BUILTIN_RIPGREP": {
-      "evidence": "delivered",
-      "note": "rg is a shim marker (node-shims child_process); there is no separate system rg, so both settings reach the shim.",
-      "status": "shimmed",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: Grep fails identically with 0 and unset because ripgrep is a shim marker with no search program",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
       "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_7_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_0_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle matches the VERTEX_REGION_CLAUDE_ prefix in its env lists (wor); a region s",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_0_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle matches the VERTEX_REGION_CLAUDE_ prefix in its env lists (wor); a region s",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_1_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_5_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bundle matches the VERTEX_REGION_CLAUDE_ prefix in its env lists (wor); a region s",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_5_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_6_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_6_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_7_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_8_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_5_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:368-378 (buildScenario spreads options.env, which checkEnv at :148 only refuses the four RESERVED_ENV names) reaches the CLI; apps/browser/src/server/proxy.ts:30 (GATEWAY_URL, /gw/<port> relay) a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_5_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_OPUS": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:326-337 authEnv sets only ANTHROPIC_BASE_URL and the key or token, and :376 spreads extra env (not in RESERVED_ENV :97-102) into the process; apps/browser/src/server/proxy.ts:GATEWAY_URL relays a",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_SONNET": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_1": {
       "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_2": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:checkEnv/buildScenario (extra env reaches process.env, not reserved); apps/browser/src/server/proxy.ts:GATEWAY_PREFIX relays /gw/<port> to loopback; remote shape runs the CLI in a Node worker wit",
-      "status": "passthrough",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_HAIKU_4_5": {
       "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
@@ -2028,45 +1789,42 @@
   },
   "flags": {
     "--add-dir": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--advisor": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
+      "status": "unsupported"
     },
     "--agent": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--agents": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--allow-dangerously-skip-permissions": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:136 (checkFlags accepts any word not in RESERVED_FLAGS) and :352-367 (options.flags is appended to the CLI args); bundle: it gates a settings.json defaultMode of bypassPermissions in -p (cfo(): `",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: only adds bypassPermissions to the Shift+Tab mode cycle, which needs an interactive terminal; the init message and a -p run were identical with it",
+      "status": "unsupported"
     },
     "--allowedTools": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--append-subagent-system-prompt": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--append-subagent-system-prompt-file": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--append-system-prompt": {
       "evidence": "observed",
@@ -2074,23 +1832,23 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--append-system-prompt-file": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--autocompact": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--ax-screen-reader": {
       "reason": "It changes terminal TUI rendering, and the run is -p stream-json with no pty.",
       "status": "unsupported"
     },
     "--bare": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--betas": {
       "reason": "observed: the CLI in the page ignores --betas, sending only its own betas and none of the ones named (use ANTHROPIC_BETAS)",
@@ -2136,29 +1894,28 @@
       "status": "unsupported"
     },
     "--dangerously-skip-permissions": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--debug": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: debug output goes to the CLI's debug log or stderr; --debug=startup changed nothing in the stream, files or requests the page exposes",
+      "status": "unsupported"
     },
     "--debug-file": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "Writes to the in-browser fs provider.",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--desktop": {
       "reason": "Opens the Claude Desktop app and exits without a session, so no stream-json turn is produced, and there is no desktop.",
       "status": "unsupported"
     },
     "--disable-slash-commands": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--disallowedTools": {
       "evidence": "observed",
@@ -2166,33 +1923,31 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--effort": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--enable-auto-mode": {
-      "evidence": "delivered",
-      "note": "packages/claude-runtime/src/host/scenario.ts:136 (checkFlags accepts any word not in RESERVED_FLAGS) and :352-367 (options.flags is appended to the CLI args); bundle 2.1.309 still registers it as a hidden deprecated option (`(deprecated) Op",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: documented as removed in v2.1.111",
+      "status": "unsupported"
     },
     "--environment": {
       "reason": "It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",
       "status": "unsupported"
     },
     "--exclude-dynamic-system-prompt-sections": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--exec": {
       "reason": "It runs a PTY-backed background job and is paired with --bg, which cannot combine with the -p the runner always passes; no PTY exists in either shape.",
       "status": "unsupported"
     },
     "--fallback-model": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--fork-session": {
       "evidence": "observed",
@@ -2200,9 +1955,9 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--forward-subagent-text": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--from-pr": {
       "reason": "It opens the session picker and resumes a session, which is interactive and which the page does itself by session id.",
@@ -2213,9 +1968,9 @@
       "status": "unsupported"
     },
     "--include-hook-events": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--include-partial-messages": {
       "reason": "the page sets it itself, so it is refused as an extra flag",
@@ -2223,10 +1978,10 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--init": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "Setup hooks run via the bash shim.",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--init-only": {
       "reason": "It runs Setup and SessionStart hooks and exits before any conversation, so no turn is produced.",
@@ -2238,25 +1993,23 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--json-schema": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--maintenance": {
-      "evidence": "delivered",
-      "note": "Setup hooks run via the bash shim.",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: Setup hooks cannot spawn (ENOENT)",
+      "status": "unsupported"
     },
     "--max-budget-usd": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--max-turns": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--mcp-config": {
       "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:291-300 passes --mcp-config and a stdio server runs on the machine provider; not in RESERVED_FLAGS (scenario.ts:85-94) so options",
@@ -2272,20 +2025,17 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--name": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--no-chrome": {
-      "evidence": "delivered",
-      "note": "Harmless; Chrome integration is unavailable anyway.",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no Chrome integration in this runtime, so nothing differs",
+      "status": "unsupported"
     },
     "--no-session-persistence": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a listing of /home/user/.claude/projects from Bash showed the same project directory with and without the flag, and the shell cannot read the transcript files' presence reliably enough to assert a difference",
+      "status": "unsupported"
     },
     "--output-format": {
       "reason": "the page sets it itself, so it is refused as an extra flag",
@@ -2293,24 +2043,23 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--permission-mode": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--permission-prompt-tool": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:136 (checkFlags accepts any word not in RESERVED_FLAGS) and :352-367 (options.flags is appended to the CLI args); n",
       "status": "unsupported"
     },
     "--permission-prompts": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: no permission prompt arises in the page run: Write outside the working directory succeeded with and without the flag",
+      "status": "unsupported"
     },
     "--plugin-dir": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "Path read from the in-browser fs provider.",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--plugin-url": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:365-366 appends options.flags (checkFlags at :137 refuses only RESERVED_FLAGS, which does not include --plugin-url)",
@@ -2322,9 +2071,8 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--prompt-suggestions": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a one-turn run produced no prompt_suggestion message with or without the flag (very short conversations can produce none)",
+      "status": "unsupported"
     },
     "--ref": {
       "reason": "It only applies with --environment, which starts a cloud session from a terminal and is not a stream-json turn in either shape.",
@@ -2347,9 +2095,9 @@
       "status": "unsupported"
     },
     "--restricted": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--resume": {
       "reason": "the page sets it itself, so it is refused as an extra flag",
@@ -2357,30 +2105,27 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--safe-mode": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--session-id": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--setting-sources": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: with user only the init message, skills, plugins, tools and system prompt were identical to the default: the page's filesystem holds no user, project or local settings to drop",
+      "status": "unsupported"
     },
     "--settings": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--strict-mcp-config": {
-      "evidence": "delivered",
-      "note": "Harmless alone; skips configured MCP servers.",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: a setup run wrote /work/.mcp.json (and enableAllProjectMcpServers was set), but the project server never loaded, so the init mcp_servers list was the same with and without the flag",
+      "status": "unsupported"
     },
     "--system-prompt": {
       "evidence": "observed",
@@ -2388,20 +2133,19 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--system-prompt-file": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--system-prompt-snapshot": {
-      "evidence": "delivered",
-      "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "reason": "no effect could be shown in the browser runner after trying: the system prompt was identical with on and off in a single-request run; the difference needs a second request in one run that the prompt would change between",
+      "status": "unsupported"
     },
     "--teammate-mode": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "Use in-process; tmux and iterm2 values are not available.",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--teleport": {
       "reason": "Resumes a claude.ai cloud session in an interactive terminal, which needs a TTY and exits before a stream-json turn.",
@@ -2422,10 +2166,10 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--version": {
-      "evidence": "delivered",
+      "evidence": "observed",
       "note": "packages/claude-runtime/src/latest/smoke.ts:88 (the page boots every loaded bundle with --version and checks the printed version); packages/claude-runtime/src/host/scenario.ts:310 buildSmokeScenario; as an extra flag it is appended after -p",
       "status": "settable",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--worktree": {
       "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:46-48,257-263,410-415 EnterWorktree makes a real git worktree under .claude/worktrees on the machine provider; flag not in RESERV",

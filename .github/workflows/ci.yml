@@ -72,7 +72,7 @@ jobs:
 
   # The end-to-end scripts drive the built page in headless Chromium against the CLI bundle, which `build:bundle` builds from an installed Claude Code. The job installs a pinned copy of each from the npm registry and Playwright's download host, caches only those two installs, builds the bundle on the runner and leaves it there: the bundle and everything extracted from the binary are never cached, uploaded or printed (the README's terms section).
   e2e-script:
-    name: E2E script (${{ matrix.script }})
+    name: E2E script (${{ matrix.script }}${{ matrix.slice && format(' {0}', matrix.slice) || '' }})
     runs-on: exadev-runners
     timeout-minutes: 45
     strategy:
@@ -82,7 +82,10 @@ jobs:
         include:
           - { script: e2e, browser: true }
           - { script: "e2e:credentials", browser: true }
-          - { script: "e2e:effects", browser: true }
+          - { script: "e2e:effects", browser: true, slice: "0:35", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "35:70", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "70:105", version: "2.1.328" }
+          - { script: "e2e:effects", browser: true, slice: "105:", version: "2.1.328" }
           - { script: "e2e:storage", browser: true }
           - { script: "e2e:versions", browser: true }
           - { script: "e2e:calls", bundle: true }
@@ -91,7 +94,9 @@ jobs:
       contents: read
     env:
       # Bumped by hand with the same care as a dependency: the page must still load it and every script still pass. The browser scripts open the page on this version; the two that run a bundle without a browser build it from the install below.
-      CLAUDE_CODE_VERSION: "2.1.309"
+      CLAUDE_CODE_VERSION: ${{ matrix.version || '2.1.309' }}
+      # The effects script drives flags and variables that newer releases added, so it opens the page on a newer pinned release than the other scripts. It runs in parts, each a range of its cases.
+      EFFECT_SLICE: ${{ matrix.slice }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
