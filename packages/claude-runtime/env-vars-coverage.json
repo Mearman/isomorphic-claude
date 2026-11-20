@@ -854,6 +854,10 @@
       "reason": "no effect could be shown in the browser runner after trying: needs a context of at least 100000 tokens",
       "status": "unsupported"
     },
+    "CLAUDE_CODE_LOOP_KEEPALIVE": {
+      "reason": "it changes how an interactive self-paced /loop ends its iterations, and the runner only runs non-interactive -p turns",
+      "status": "unsupported"
+    },
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": {
       "evidence": "observed",
       "status": "passthrough",
@@ -1210,6 +1214,14 @@
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
       "reason": "no effect could be shown in the browser runner after trying: six inline sh -c and bash -c script forms returned identical results with and without it; no approval prompt surfaces in the page run",
+      "status": "unsupported"
+    },
+    "CLAUDE_CODE_SUBAGENT_EFFORT": {
+      "reason": "no effect could be shown in the browser runner after trying: with the default model and with an Opus model, with the main conversation at high effort, every request a spawned subagent made carried the main conversation's effort whatever this variable said",
+      "status": "unsupported"
+    },
+    "CLAUDE_CODE_SUBAGENT_HISTORY": {
+      "reason": "it removes a row of the interactive /tasks panel, which a non-interactive -p run never shows",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL": {
