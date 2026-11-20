@@ -41,6 +41,7 @@ function runsSessionCases(): boolean {
 /** The assertions of the effects flow, in the order they run: each case, then the session flags. `--list` prints these; a run that does not reach one reports it failed. */
 export const ASSERTIONS: readonly string[] = [
   ...chosen().map((effect) => `[effect:${effect.covers.join("+")}] the run shows it`),
+  "the page kept no earlier conversation, or a case that met one passed on its retry",
   ...(ONLY === undefined
     ? ["the manifest marks exactly the names these cases cover as observed"]
     : []),
@@ -215,6 +216,8 @@ export async function runEffects(): Promise<Outcome[]> {
       .catch(() => undefined);
 
     const retries: string[] = [];
+    const sharedSessions: string[] = [];
+    let previousSession = "";
     // One page runs the cases one after another, since each is a message in the same browser tab.
     await chosen().reduce(async (previous, effect) => {
       await previous;
@@ -248,6 +251,11 @@ export async function runEffects(): Promise<Outcome[]> {
 
         return;
       }
+      const session = sessionOf(view.raw);
+      if (session !== "" && session === previousSession) {
+        sharedSessions.push(name);
+      }
+      previousSession = session;
       const shown = effect.shows(view);
       outcomes.push({
         name,
@@ -261,7 +269,7 @@ export async function runEffects(): Promise<Outcome[]> {
     outcomes.push({
       name: "the page kept no earlier conversation, or a case that met one passed on its retry",
       ok: true,
-      detail: retries.length === 0 ? "no retries" : retries.join(" | "),
+      detail: `${retries.length === 0 ? "no retries" : retries.join(" | ")}; cases that ran in the session of the case before them: ${sharedSessions.length === 0 ? "none" : sharedSessions.join(", ")}`,
     });
     if (ONLY !== undefined) return outcomes;
 
