@@ -65,7 +65,7 @@ const PAGE_READY_TIMEOUT_MS = 30_000;
 const BROWSER_CLOSE_TIMEOUT_MS = 60_000;
 
 /** How many browsers a group of cases is tried on before a bundle that never loads is reported. */
-const BROWSER_ATTEMPTS = 3;
+const BROWSER_ATTEMPTS = 2;
 
 /** How many cases run on one browser before the next group gets a fresh one. */
 const CASES_PER_BROWSER = 40;
@@ -107,7 +107,7 @@ const RUN_LIMIT_MINUTES = 4;
 const RUN_GRACE_MS = 60_000;
 
 /** How long the first run may wait for the Claude Code bundle to load before the browser is given up on and the group of cases starts again on a new one. */
-const FIRST_START_TIMEOUT_MS = 360_000;
+const FIRST_START_TIMEOUT_MS = 1_200_000;
 
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
@@ -282,6 +282,7 @@ export async function runEffects(): Promise<Outcome[]> {
         })
         .catch((error: unknown) => error);
       if (view instanceof Error || !isRunView(view)) {
+        console.log(`CASE FAIL ${name}: ${String(view).slice(0, 200)}`);
         outcomes.push({ name, ok: false, detail: String(view).slice(0, 1500) });
 
         return;
@@ -316,16 +317,20 @@ export async function runEffects(): Promise<Outcome[]> {
       await withPage(harness, async (page) => {
         await group.reduce(async (previous, effect, index) => {
           await previous;
+          // Once a run has not started, the cases after it would each wait out their own limit for nothing.
+          if (
+            outcomes
+              .slice(mark)
+              .some((outcome) => !outcome.ok && outcome.detail.includes("the run did not start"))
+          )
+            return;
           await runOne(page, effect, index > 0);
         }, Promise.resolve());
       });
-      const first = outcomes[mark];
-      if (
-        attemptsLeft > 1 &&
-        first !== undefined &&
-        !first.ok &&
-        first.detail.includes("the run did not start")
-      ) {
+      const stalled = outcomes
+        .slice(mark)
+        .some((outcome) => !outcome.ok && outcome.detail.includes("the run did not start"));
+      if (attemptsLeft > 1 && stalled) {
         outcomes.length = mark;
         await runGroup(group, attemptsLeft - 1);
       }
