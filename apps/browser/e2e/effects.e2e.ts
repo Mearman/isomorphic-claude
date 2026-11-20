@@ -189,7 +189,7 @@ export async function runEffects(): Promise<Outcome[]> {
         ok: shown !== undefined,
         detail:
           shown ??
-          `status "${view.status}", last request: model ${String(view.request?.body.model)}, tools ${JSON.stringify(view.request?.toolNames)}`,
+          `status "${view.status}", last request: model ${String(view.request?.body.model)}, ${String(view.requests.length)} requests, stream tail ${JSON.stringify(view.raw.slice(-700))}`,
       });
     }, Promise.resolve());
 
@@ -232,7 +232,7 @@ export async function runEffects(): Promise<Outcome[]> {
         sessionOf(first.raw) !== "" &&
         sessionOf(continued.raw) === sessionOf(first.raw) &&
         (second?.messageCount ?? 0) > 1,
-      detail: `status "${continued.status}", sessions ${sessionOf(first.raw)} then ${sessionOf(continued.raw)}, messages ${String(second?.messageCount)}`,
+      detail: `status "${continued.status}", sessions ${sessionOf(first.raw)} then ${sessionOf(continued.raw)}, messages ${String(second?.messageCount)}, first tail ${JSON.stringify(first.raw.slice(-300))}, continued tail ${JSON.stringify(continued.raw.slice(-300))}`,
     });
     const forked = await runWith(page, mock.port, "third, forked", {
       flags: "--continue --fork-session",
