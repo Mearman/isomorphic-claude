@@ -135,12 +135,14 @@ function withMock(text: string | undefined, port: number): string {
 }
 
 /** How long the page's transcript must stay empty after a reset before the conversation is taken to be new. */
-const RESET_SETTLE_MS = 1_500;
+const RESET_SETTLE_MS = 3_000;
 /** How many times a reset is repeated when a late update from the page's own storage brings the earlier conversation back. */
 const RESET_ATTEMPTS = 5;
 
 /** Starts a new conversation and waits until it stays new: the page saves each conversation to its storage and reads changes back, so a save from the run that just ended can arrive after the reset and bring its session id back, which the next run would then try to resume. */
 async function startNewConversation(page: Page, attemptsLeft = RESET_ATTEMPTS): Promise<void> {
+  // The page saves the run that just ended and reads the save back; a reset in the middle of that would be undone by the read, so the reset waits for it to finish.
+  await page.waitForTimeout(RESET_SETTLE_MS);
   if (attemptsLeft === 0)
     throw new Error("the page kept an earlier conversation after repeated resets");
   await page.click("#reset");
