@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { startHarness } from "../src/testing/browser-harness.ts";
+import { startHarness, type Harness } from "../src/testing/browser-harness.ts";
 import {
   startMockMessages,
   type MockMessages,
@@ -60,6 +60,22 @@ const MANIFEST = path.resolve(
 
 /** How long the page may take to render its first control after it loads. */
 const PAGE_READY_TIMEOUT_MS = 30_000;
+
+/** How many cases run on one browser before the next group gets a fresh one. */
+const CASES_PER_BROWSER = 12;
+
+/** Opens a browser on the page, waits for its first control, runs `use` on it and closes the browser. */
+async function withPage(harness: Harness, use: (page: Page) => Promise<void>): Promise<void> {
+  const session = await harness.launchBrowser();
+  try {
+    await session.page
+      .waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS })
+      .catch(() => undefined);
+    await use(session.page);
+  } finally {
+    await session.close();
+  }
+}
 
 /** The model requests of the CLI's own turns: the ones that carry tools. */
 function turnsOf(mock: MockMessages): readonly RequestSummary[] {
@@ -212,19 +228,14 @@ export async function runEffects(): Promise<Outcome[]> {
   try {
     const [mock] = harness.mocks;
     if (mock === undefined) throw new Error("the harness started no mock");
-    const { page } = await harness.launchBrowser();
-    await page
-      .waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS })
-      .catch(() => undefined);
-
     const retries: string[] = [];
     const sharedSessions: string[] = [];
     let previousSession = "";
-    // One page runs the cases one after another, since each is a message in the same browser tab.
-    await chosen().reduce(async (previous, effect) => {
-      await previous;
+
+    /** Runs one case on `page`, trying it again once when the page stalls or keeps an earlier conversation, and records its outcome. `loaded` is whether this page has already loaded the bundle. */
+    const runOne = async (page: Page, effect: Readonly<EffectCase>, loaded: boolean) => {
       const name = `[effect:${effect.covers.join("+")}] the run shows it`;
-      const view = await runCase(page, mock, effect, outcomes.length > 0)
+      const view = await runCase(page, mock, effect, loaded)
         .catch(async (error: unknown) => {
           // A page whose bundle load stalls is reloaded once, which starts the load again, and the case is tried again.
           if (!(error instanceof Error) || !error.message.startsWith("the run did not start")) {
@@ -266,6 +277,24 @@ export async function runEffects(): Promise<Outcome[]> {
           shown ??
           `status "${view.status}", last request: model ${String(view.request?.body.model)}, ${String(view.requests.length)} requests, stream tail ${JSON.stringify(view.raw.slice(-700))}`,
       });
+    };
+
+    // A browser that has run many cases holds a great deal of memory (each run builds Claude Code in the page, and the page keeps its sessions), which can starve the machine, so the cases run in groups, each on a browser of its own.
+    const groups = chosen().reduce<EffectCase[][]>((all, effect) => {
+      const last = all.at(-1);
+      if (last === undefined || last.length >= CASES_PER_BROWSER) all.push([effect]);
+      else last.push(effect);
+
+      return all;
+    }, []);
+    await groups.reduce(async (earlier, group) => {
+      await earlier;
+      await withPage(harness, async (page) => {
+        await group.reduce(async (previous, effect, index) => {
+          await previous;
+          await runOne(page, effect, index > 0);
+        }, Promise.resolve());
+      });
     }, Promise.resolve());
 
     outcomes.push({
@@ -299,33 +328,37 @@ export async function runEffects(): Promise<Outcome[]> {
 
     if (!runsSessionCases()) return outcomes;
 
-    await startNewConversation(page);
-    const first = await runWith(page, mock.port, "first of the continued pair", { loaded: true });
-    const continued = await runWith(page, mock.port, "second of the continued pair", {
-      flags: "--continue",
-      loaded: true,
-    });
-    const second = turnsOf(mock).at(-1);
-    outcomes.push({
-      name: "[effect:--continue] a continued run carries the earlier turn in the same session",
-      ok:
-        continued.status === "exit 0" &&
-        sessionOf(first.raw) !== "" &&
-        sessionOf(continued.raw) === sessionOf(first.raw) &&
-        (second?.messageCount ?? 0) > 1,
-      detail: `status "${continued.status}", sessions ${sessionOf(first.raw)} then ${sessionOf(continued.raw)}, messages ${String(second?.messageCount)}, first tail ${JSON.stringify(first.raw.slice(-300))}, continued tail ${JSON.stringify(continued.raw.slice(-300))}`,
-    });
-    const forked = await runWith(page, mock.port, "third, forked", {
-      flags: "--continue --fork-session",
-      loaded: true,
-    });
-    outcomes.push({
-      name: "[effect:--fork-session] a forked continue answers in a new session",
-      ok:
-        forked.status === "exit 0" &&
-        sessionOf(forked.raw) !== "" &&
-        sessionOf(forked.raw) !== sessionOf(continued.raw),
-      detail: `status "${forked.status}", sessions ${sessionOf(continued.raw)} then ${sessionOf(forked.raw)}`,
+    await withPage(harness, async (page) => {
+      await startNewConversation(page);
+      const first = await runWith(page, mock.port, "first of the continued pair", {
+        loaded: false,
+      });
+      const continued = await runWith(page, mock.port, "second of the continued pair", {
+        flags: "--continue",
+        loaded: true,
+      });
+      const second = turnsOf(mock).at(-1);
+      outcomes.push({
+        name: "[effect:--continue] a continued run carries the earlier turn in the same session",
+        ok:
+          continued.status === "exit 0" &&
+          sessionOf(first.raw) !== "" &&
+          sessionOf(continued.raw) === sessionOf(first.raw) &&
+          (second?.messageCount ?? 0) > 1,
+        detail: `status "${continued.status}", sessions ${sessionOf(first.raw)} then ${sessionOf(continued.raw)}, messages ${String(second?.messageCount)}, first tail ${JSON.stringify(first.raw.slice(-300))}, continued tail ${JSON.stringify(continued.raw.slice(-300))}`,
+      });
+      const forked = await runWith(page, mock.port, "third, forked", {
+        flags: "--continue --fork-session",
+        loaded: true,
+      });
+      outcomes.push({
+        name: "[effect:--fork-session] a forked continue answers in a new session",
+        ok:
+          forked.status === "exit 0" &&
+          sessionOf(forked.raw) !== "" &&
+          sessionOf(forked.raw) !== sessionOf(continued.raw),
+        detail: `status "${forked.status}", sessions ${sessionOf(continued.raw)} then ${sessionOf(forked.raw)}`,
+      });
     });
   } finally {
     await harness.close();
