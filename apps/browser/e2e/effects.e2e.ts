@@ -8,7 +8,7 @@ import {
   type MockMessages,
   type RequestSummary,
 } from "claude-runtime/testing/mock-server.ts";
-import { finished, textOf, type Outcome } from "./driver.ts";
+import { textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES } from "./effect-cases/all-cases.ts";
 import { IGNORED_CASES } from "./effect-cases/core.ts";
 import type { EffectCase, RunView } from "./effect-cases/types.ts";
@@ -62,7 +62,7 @@ const MANIFEST = path.resolve(
 const PAGE_READY_TIMEOUT_MS = 30_000;
 
 /** How many cases run on one browser before the next group gets a fresh one. */
-const CASES_PER_BROWSER = 12;
+const CASES_PER_BROWSER = 40;
 
 /** Opens a browser on the page, waits for its first control, runs `use` on it and closes the browser. */
 async function withPage(harness: Harness, use: (page: Page) => Promise<void>): Promise<void> {
@@ -89,6 +89,11 @@ function sessionOf(raw: string): string {
   return /"session_id":"([^"]+)"/u.exec(raw)?.[1] ?? "";
 }
 
+/** The time limit the page puts on a run of a case, in minutes: the longest case here, a stalled reply that outlasts a timeout, takes well under one. */
+const RUN_LIMIT_MINUTES = 4;
+/** How long past the page's own limit the harness waits for the page to say the run ended. */
+const RUN_GRACE_MS = 60_000;
+
 /** How long the first run may wait for the Claude Code bundle to load before the page is reloaded and the case tried again. */
 const FIRST_START_TIMEOUT_MS = 480_000;
 
@@ -112,6 +117,7 @@ async function runWith(
   await page.fill("#gateway", String(port));
   await page.fill("#flags", flags);
   await page.fill("#env", env);
+  await page.fill("#limit", String(RUN_LIMIT_MINUTES));
   await page.fill("#prompt", prompt);
   const before = await textOf(page, "output");
   await page.click("#run");
@@ -133,7 +139,21 @@ async function runWith(
         { cause: error },
       );
     });
-  const done = await finished(page);
+  // A run that never ends is cut off by the page's own time limit, set short here, so one hung case costs minutes, not the job.
+  await waitForPage(
+    page,
+    () => {
+      const status = document.querySelector("#status")?.textContent.trim() ?? "";
+
+      return status.startsWith("exit ") || status.startsWith("no exit");
+    },
+    "the run to end",
+    RUN_LIMIT_MINUTES * 60_000 + RUN_GRACE_MS,
+  );
+  const done = {
+    status: await textOf(page, "status"),
+    files: await textOf(page, "files"),
+  };
 
   return { status: done.status, raw: await textOf(page, "raw"), files: done.files };
 }
@@ -270,6 +290,7 @@ export async function runEffects(): Promise<Outcome[]> {
       }
       previousSession = session;
       const shown = effect.shows(view);
+      console.log(`CASE ${shown === undefined ? "FAIL" : "ok"} ${name}`);
       outcomes.push({
         name,
         ok: shown !== undefined,
@@ -279,7 +300,7 @@ export async function runEffects(): Promise<Outcome[]> {
       });
     };
 
-    // A browser that has run many cases holds a great deal of memory (each run builds Claude Code in the page, and the page keeps its sessions), which can starve the machine, so the cases run in groups, each on a browser of its own.
+    // The cases run in groups, each on a browser of its own, so that no single browser is asked to keep going indefinitely; a group is long enough that the load of the Claude Code bundle, which a new browser repeats, stays a small part of the run.
     const groups = chosen().reduce<EffectCase[][]>((all, effect) => {
       const last = all.at(-1);
       if (last === undefined || last.length >= CASES_PER_BROWSER) all.push([effect]);
