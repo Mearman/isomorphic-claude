@@ -61,6 +61,9 @@ const MANIFEST = path.resolve(
 /** How long the page may take to render its first control after it loads. */
 const PAGE_READY_TIMEOUT_MS = 30_000;
 
+/** How many browsers a group of cases is tried on before a bundle that never loads is reported. */
+const BROWSER_ATTEMPTS = 3;
+
 /** How many cases run on one browser before the next group gets a fresh one. */
 const CASES_PER_BROWSER = 40;
 
@@ -94,8 +97,8 @@ const RUN_LIMIT_MINUTES = 4;
 /** How long past the page's own limit the harness waits for the page to say the run ended. */
 const RUN_GRACE_MS = 60_000;
 
-/** How long the first run may wait for the Claude Code bundle to load before the page is reloaded and the case tried again. */
-const FIRST_START_TIMEOUT_MS = 480_000;
+/** How long the first run may wait for the Claude Code bundle to load before the browser is given up on and the group of cases starts again on a new one. */
+const FIRST_START_TIMEOUT_MS = 360_000;
 
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
@@ -256,16 +259,6 @@ export async function runEffects(): Promise<Outcome[]> {
     const runOne = async (page: Page, effect: Readonly<EffectCase>, loaded: boolean) => {
       const name = `[effect:${effect.covers.join("+")}] the run shows it`;
       const view = await runCase(page, mock, effect, loaded)
-        .catch(async (error: unknown) => {
-          // A page whose bundle load stalls is reloaded once, which starts the load again, and the case is tried again.
-          if (!(error instanceof Error) || !error.message.startsWith("the run did not start")) {
-            return error;
-          }
-          await page.reload();
-          await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
-
-          return runCase(page, mock, effect, false);
-        })
         .then(async (result) => {
           // A run that failed to resume a session was not meant to resume one: the page kept the earlier conversation. It is tried again once, on a page that has been reloaded and reset.
           if (!isRunView(result) || !result.raw.includes("Failed to resume session")) return result;
@@ -308,14 +301,29 @@ export async function runEffects(): Promise<Outcome[]> {
 
       return all;
     }, []);
-    await groups.reduce(async (earlier, group) => {
-      await earlier;
+    /** Runs a group on a browser of its own. A browser whose Claude Code bundle never loads is thrown away: the group's outcomes are dropped and it starts again on a new browser, up to `BROWSER_ATTEMPTS` times, since a reload of the same page stalls the same way. */
+    const runGroup = async (group: readonly EffectCase[], attemptsLeft: number): Promise<void> => {
+      const mark = outcomes.length;
       await withPage(harness, async (page) => {
         await group.reduce(async (previous, effect, index) => {
           await previous;
           await runOne(page, effect, index > 0);
         }, Promise.resolve());
       });
+      const first = outcomes[mark];
+      if (
+        attemptsLeft > 1 &&
+        first !== undefined &&
+        !first.ok &&
+        first.detail.includes("the run did not start")
+      ) {
+        outcomes.length = mark;
+        await runGroup(group, attemptsLeft - 1);
+      }
+    };
+    await groups.reduce(async (earlier, group) => {
+      await earlier;
+      await runGroup(group, BROWSER_ATTEMPTS);
     }, Promise.resolve());
 
     outcomes.push({
