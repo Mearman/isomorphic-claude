@@ -133,6 +133,21 @@ function withMock(text: string | undefined, port: number): string {
     .replaceAll("{mock}", `http://127.0.0.1:${String(port)}`);
 }
 
+/** How long the page's transcript must stay empty after a reset before the conversation is taken to be new. */
+const RESET_SETTLE_MS = 1_500;
+/** How many times a reset is repeated when a late update from the page's own storage brings the earlier conversation back. */
+const RESET_ATTEMPTS = 5;
+
+/** Starts a new conversation and waits until it stays new: the page saves each conversation to its storage and reads changes back, so a save from the run that just ended can arrive after the reset and bring its session id back, which the next run would then try to resume. */
+async function startNewConversation(page: Page, attemptsLeft = RESET_ATTEMPTS): Promise<void> {
+  if (attemptsLeft === 0)
+    throw new Error("the page kept an earlier conversation after repeated resets");
+  await page.click("#reset");
+  await page.waitForTimeout(RESET_SETTLE_MS);
+  if ((await textOf(page, "output")).trim() !== "")
+    await startNewConversation(page, attemptsLeft - 1);
+}
+
 /** Runs one case on the page: the shared text mock, or a mock of its own when the case scripts tool calls or faults. Starts a new conversation first so no earlier session changes the request. A case with a `setup` makes that run first, on its own mock, without a reset in between, so what it wrote is there when the real run starts. */
 async function runCase(
   page: Page,
@@ -140,7 +155,7 @@ async function runCase(
   effect: Readonly<EffectCase>,
   loaded: boolean,
 ): Promise<RunView> {
-  if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
+  await startNewConversation(page);
   if (effect.setup !== undefined) {
     const prepare = await startMockMessages({ script: "tools", plan: effect.setup.plan });
     try {
@@ -256,7 +271,7 @@ export async function runEffects(): Promise<Outcome[]> {
 
     if (!runsSessionCases()) return outcomes;
 
-    if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
+    await startNewConversation(page);
     const first = await runWith(page, mock.port, "first of the continued pair", { loaded: true });
     const continued = await runWith(page, mock.port, "second of the continued pair", {
       flags: "--continue",
