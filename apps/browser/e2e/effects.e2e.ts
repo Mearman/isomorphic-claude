@@ -280,6 +280,20 @@ export async function runEffects(): Promise<Outcome[]> {
             return again;
           });
         })
+        .then(async (result) => {
+          // A run that ended in failure having written nothing and asked the model for nothing never reached what the case shows, so it is tried again once; a case that shows an effect always leaves some trace.
+          if (
+            !isRunView(result) ||
+            result.raw !== "" ||
+            result.requests.length > 0 ||
+            result.status === "exit 0"
+          ) {
+            return result;
+          }
+          retries.push(`${name}: ${result.status}, no output`);
+
+          return runCase(page, mock, effect, true);
+        })
         .catch((error: unknown) => error);
       if (view instanceof Error || !isRunView(view)) {
         console.log(`CASE FAIL ${name}: ${String(view).slice(0, 200)}`);
