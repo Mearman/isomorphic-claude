@@ -61,6 +61,9 @@ const MANIFEST = path.resolve(
 /** How long the page may take to render its first control after it loads. */
 const PAGE_READY_TIMEOUT_MS = 30_000;
 
+/** How long a browser is given to close before it is left behind. */
+const BROWSER_CLOSE_TIMEOUT_MS = 60_000;
+
 /** How many browsers a group of cases is tried on before a bundle that never loads is reported. */
 const BROWSER_ATTEMPTS = 3;
 
@@ -76,7 +79,13 @@ async function withPage(harness: Harness, use: (page: Page) => Promise<void>): P
       .catch(() => undefined);
     await use(session.page);
   } finally {
-    await session.close();
+    // A browser that no longer answers would hold the whole job at its close, so the close is given a minute.
+    await Promise.race([
+      session.close(),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, BROWSER_CLOSE_TIMEOUT_MS).unref();
+      }),
+    ]);
   }
 }
 
