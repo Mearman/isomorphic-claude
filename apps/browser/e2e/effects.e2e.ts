@@ -72,6 +72,9 @@ function sessionOf(raw: string): string {
   return /"session_id":"([^"]+)"/u.exec(raw)?.[1] ?? "";
 }
 
+/** How long a run may take to start once an earlier run has loaded the bundle. */
+const LATER_START_TIMEOUT_MS = 180_000;
+
 /** What the page showed when a run ended. */
 interface PageRun {
   readonly status: string;
@@ -84,7 +87,7 @@ async function runWith(
   page: Page,
   port: number,
   prompt: string,
-  { flags = "", env = "" }: Readonly<{ flags?: string; env?: string }>,
+  { flags = "", env = "", loaded }: Readonly<{ flags?: string; env?: string; loaded: boolean }>,
 ): Promise<PageRun> {
   await page.fill("#gateway", String(port));
   await page.fill("#flags", flags);
@@ -92,20 +95,32 @@ async function runWith(
   await page.fill("#prompt", prompt);
   const before = await textOf(page, "output");
   await page.click("#run");
-  // A run that ends between two polls is never seen running: the run has started once the status reads running, or the transcript has changed and the status is an exit.
-  await page.waitForFunction(
-    (earlier) => {
-      const status = document.querySelector("#status")?.textContent.trim() ?? "";
-      const output = document.querySelector("#output")?.textContent ?? "";
+  // A run that ends between two polls is never seen running: the run has started once the status reads running, or the transcript has changed and the status is an exit. The first run waits for the Claude Code bundle to load; later runs have it, so a run that has not started soon is stuck.
+  await page
+    .waitForFunction(
+      (earlier) => {
+        const status = document.querySelector("#status")?.textContent.trim() ?? "";
+        const output = document.querySelector("#output")?.textContent ?? "";
 
-      return status === "running" || (status.startsWith("exit ") && output !== earlier);
-    },
-    before,
-    { timeout: STARTED_TIMEOUT_MS },
-  );
+        return status === "running" || (status.startsWith("exit ") && output !== earlier);
+      },
+      before,
+      { timeout: loaded ? LATER_START_TIMEOUT_MS : STARTED_TIMEOUT_MS },
+    )
+    .catch(async (error: unknown) => {
+      throw new Error(
+        `the run did not start: status "${await textOf(page, "status")}", output "${(await textOf(page, "output")).slice(-300)}", raw "${(await textOf(page, "raw")).slice(-500)}"`,
+        { cause: error },
+      );
+    });
   const done = await finished(page);
 
   return { status: done.status, raw: await textOf(page, "raw"), files: done.files };
+}
+
+/** Whether a value a case run resolved to is the view of a run, and not the error it was caught as. */
+function isRunView(value: unknown): value is RunView {
+  return typeof value === "object" && value !== null && "raw" in value && "requests" in value;
 }
 
 /** The text with `{mock}` and `{mockPort}` replaced by the mock's origin and port. */
@@ -120,12 +135,13 @@ async function runCase(
   page: Page,
   text: MockMessages,
   effect: Readonly<EffectCase>,
+  loaded: boolean,
 ): Promise<RunView> {
   if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
   if (effect.setup !== undefined) {
     const prepare = await startMockMessages({ script: "tools", plan: effect.setup.plan });
     try {
-      await runWith(page, prepare.port, "prepare", {});
+      await runWith(page, prepare.port, "prepare", { loaded });
     } finally {
       await prepare.close();
     }
@@ -148,6 +164,7 @@ async function runCase(
       {
         flags: withMock(effect.flags, mock.port),
         env: withMock(effect.env, mock.port),
+        loaded: loaded || effect.setup !== undefined,
       },
     );
 
@@ -182,10 +199,18 @@ export async function runEffects(): Promise<Outcome[]> {
     // One page runs the cases one after another, since each is a message in the same browser tab.
     await chosen().reduce(async (previous, effect) => {
       await previous;
-      const view = await runCase(page, mock, effect);
+      const name = `[effect:${effect.covers.join("+")}] the run shows it`;
+      const view = await runCase(page, mock, effect, outcomes.length > 0).catch(
+        (error: unknown) => error,
+      );
+      if (view instanceof Error || !isRunView(view)) {
+        outcomes.push({ name, ok: false, detail: String(view).slice(0, 1500) });
+
+        return;
+      }
       const shown = effect.shows(view);
       outcomes.push({
-        name: `[effect:${effect.covers.join("+")}] the run shows it`,
+        name,
         ok: shown !== undefined,
         detail:
           shown ??
@@ -220,9 +245,10 @@ export async function runEffects(): Promise<Outcome[]> {
     if (!runsSessionCases()) return outcomes;
 
     if ((await page.locator("#reset").count()) > 0) await page.click("#reset");
-    const first = await runWith(page, mock.port, "first of the continued pair", {});
+    const first = await runWith(page, mock.port, "first of the continued pair", { loaded: true });
     const continued = await runWith(page, mock.port, "second of the continued pair", {
       flags: "--continue",
+      loaded: true,
     });
     const second = turnsOf(mock).at(-1);
     outcomes.push({
@@ -236,6 +262,7 @@ export async function runEffects(): Promise<Outcome[]> {
     });
     const forked = await runWith(page, mock.port, "third, forked", {
       flags: "--continue --fork-session",
+      loaded: true,
     });
     outcomes.push({
       name: "[effect:--fork-session] a forked continue answers in a new session",
