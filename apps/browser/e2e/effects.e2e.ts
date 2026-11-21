@@ -65,19 +65,20 @@ const PAGE_READY_TIMEOUT_MS = 30_000;
 const BROWSER_CLOSE_TIMEOUT_MS = 60_000;
 
 /** How many browsers a group of cases is tried on before a bundle that never loads is reported. */
-const BROWSER_ATTEMPTS = 2;
+const BROWSER_ATTEMPTS = 4;
 
 /** How many cases run on one browser before the next group gets a fresh one. */
 const CASES_PER_BROWSER = 40;
 
 /** Opens a browser on the page, waits for its first control, runs `use` on it and closes the browser. */
-async function withPage(harness: Harness, use: (page: Page) => Promise<void>): Promise<void> {
+async function withPage<T>(harness: Harness, use: (page: Page) => Promise<T>): Promise<T> {
   const session = await harness.launchBrowser();
   try {
     await session.page
       .waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS })
       .catch(() => undefined);
-    await use(session.page);
+
+    return await use(session.page);
   } finally {
     // A browser that no longer answers would hold the whole job at its close, so the close is given a minute.
     await Promise.race([
@@ -107,7 +108,7 @@ const RUN_LIMIT_MINUTES = 4;
 const RUN_GRACE_MS = 60_000;
 
 /** How long the first run may wait for the Claude Code bundle to load before the browser is given up on and the group of cases starts again on a new one. */
-const FIRST_START_TIMEOUT_MS = 1_200_000;
+const FIRST_START_TIMEOUT_MS = 300_000;
 
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
@@ -325,28 +326,38 @@ export async function runEffects(): Promise<Outcome[]> {
 
       return all;
     }, []);
-    /** Runs a group on a browser of its own. A browser whose Claude Code bundle never loads is thrown away: the group's outcomes are dropped and it starts again on a new browser, up to `BROWSER_ATTEMPTS` times, since a reload of the same page stalls the same way. */
+    /** Whether an outcome says the browser itself stalled, not that the case failed: its Claude Code bundle never loaded, or a run never ended although the page's own limit had passed. */
+    const stalledOutcome = (outcome: Outcome | undefined): boolean =>
+      outcome !== undefined &&
+      !outcome.ok &&
+      (outcome.detail.includes("the run did not start") ||
+        outcome.detail.includes("timed out waiting for the run to end"));
+
+    /** Runs a group on a browser of its own. When the browser stalls, the case it stalled on is dropped and the rest of the group, that case included, starts again on a new browser, up to `BROWSER_ATTEMPTS` times in all; a reload of the same page stalls the same way. Cases that passed before the stall stay. */
     const runGroup = async (group: readonly EffectCase[], attemptsLeft: number): Promise<void> => {
-      const mark = outcomes.length;
-      await withPage(harness, async (page) => {
-        await group.reduce(async (previous, effect, index) => {
-          await previous;
-          // Once a run has not started, the cases after it would each wait out their own limit for nothing.
-          if (
-            outcomes
-              .slice(mark)
-              .some((outcome) => !outcome.ok && outcome.detail.includes("the run did not start"))
-          )
-            return;
+      const stalledAt = await withPage(harness, async (page) =>
+        group.reduce<Promise<number | undefined>>(async (previous, effect, index) => {
+          const stalled = await previous;
+          if (stalled !== undefined) return stalled;
           await runOne(page, effect, index > 0);
-        }, Promise.resolve());
-      });
-      const stalled = outcomes
-        .slice(mark)
-        .some((outcome) => !outcome.ok && outcome.detail.includes("the run did not start"));
-      if (attemptsLeft > 1 && stalled) {
-        outcomes.length = mark;
-        await runGroup(group, attemptsLeft - 1);
+
+          return stalledOutcome(outcomes.at(-1)) ? index : undefined;
+        }, Promise.resolve(undefined)),
+      );
+      if (stalledAt === undefined) return;
+      if (attemptsLeft > 1) {
+        outcomes.pop();
+        await runGroup(group.slice(stalledAt), attemptsLeft - 1);
+
+        return;
+      }
+      for (const effect of group.slice(stalledAt + 1)) {
+        outcomes.push({
+          name: `[effect:${effect.covers.join("+")}] the run shows it`,
+          ok: false,
+          detail:
+            "not run: the browser stalled on an earlier case and every attempt on a new browser did too",
+        });
       }
     };
     await groups.reduce(async (earlier, group) => {
