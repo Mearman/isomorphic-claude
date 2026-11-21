@@ -28,4 +28,14 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
       return text.includes(".txt") ? "a debug log file was written" : undefined;
     },
   },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT"],
+    flags: "--model my-gateway-alias",
+    env: "CLAUDE_CODE_MAX_CONTEXT_TOKENS=3000\nCLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1",
+    // For a model the CLI does not recognise it assumes a context window and compacts to stay within it before it asks the API; with a 3000-token window the first prompt already overflows, so without the variable the run compacts and ends before any request is made, and with it the CLI goes straight to the API and gets its answer.
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status === "exit 0" && requests.length > 0
+        ? "the CLI asked the API instead of compacting to an assumed window"
+        : undefined,
+  },
 ];
