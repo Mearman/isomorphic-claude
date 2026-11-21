@@ -185,7 +185,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_PROJECT": {
-      "reason": "not verified in the browser runner, no case shows it: not attempted beyond one guess: CLAUDE_CODE_USE_ANTHROPIC_GCP with ANTHROPIC_GCP_BASE_URL sent nothing to the mock (the client was not selected), and the activating variables were not found",
+      "reason": "no effect could be shown in the browser runner after trying: with the Google Cloud provider switched on and the base URL pointed at the mock, with and without the skip-auth variable, the run exits 1 with zero requests and \"Cannot read properties of undefined (reading 'GOOGLE_SDK_NODE_LOGGING')\" because the bundled Google SDK crashes before any request",
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID": {
@@ -801,6 +801,10 @@
       "status": "passthrough",
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
+    "CLAUDE_CODE_FULL_SIGN_IN_LINK": {
+      "reason": "it changes the claude.ai login URL the CLI prints, and the runner signs in only with a key or token, never through a login flow",
+      "status": "unsupported"
+    },
     "CLAUDE_CODE_GATEWAY_HINT_HEADERS": {
       "evidence": "observed",
       "status": "passthrough",
@@ -1012,7 +1016,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
-      "reason": "not verified in the browser runner, no case shows it: not attempted: reload on file change needs a change made during a run after the plugin loads, which one setup run plus one run does not provide",
+      "reason": "no effect could be shown in the browser runner after trying: the page runs one -p prompt per process and the docs tie reloading to a session that takes more than one prompt, so no reload can happen inside a run; a skill added or edited mid-run was never picked up with the variable at 1, at 0 or unset (the old skill body was loaded every time)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
@@ -1093,8 +1097,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_PROMPT": {
-      "reason": "not verified in the browser runner, no case shows it: not attempted: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a session whose last turn was interrupted, which was not built",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-4.ts"
     },
     "CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS": {
       "reason": "no effect could be shown in the browser runner after trying: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a transcript with an interrupted tool call, which a scripted run cannot leave",

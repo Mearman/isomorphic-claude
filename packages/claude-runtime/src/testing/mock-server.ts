@@ -68,6 +68,8 @@ export interface RequestSummary {
   messageCount: number;
   /** The last few messages, as a compact line: role, then each block's type and a snippet. */
   shape: string;
+  /** The text of every text block in every message, in order, one block per line and none cut short: where a test reads what the CLI put into the conversation, such as a skill body or a continuation prompt. */
+  messageText: string;
   /** The content of the last message's first tool result, cut short, when it has one. */
   result?: string;
   /** Whether that tool result was an error. */
@@ -324,6 +326,11 @@ function summarise(
     deferredToolNames: deferredToolNamesOf(request),
     messageCount: messages.length,
     shape,
+    messageText: messages
+      .flatMap((message) => blocksOf(message.content))
+      .filter((block) => block.type === "text")
+      .map((block) => block.text ?? "")
+      .join("\n"),
     ...(result === undefined
       ? {}
       : {

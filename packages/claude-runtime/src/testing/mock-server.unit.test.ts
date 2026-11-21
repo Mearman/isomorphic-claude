@@ -252,6 +252,23 @@ describe("startMockMessages", () => {
     expect(requests[1]).toMatchObject({ toolCount: 0, messageCount: 0 });
   });
 
+  it("records the whole text of every text block of the conversation, and none of a tool result", async () => {
+    const { port, requests } = await mock({ script: "tools" });
+    const long = "x".repeat(300);
+    await ask(port, [
+      { role: "user", content: "plain turn" },
+      { role: "assistant", content: [{ type: "text", text: long }] },
+      {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: "t0", content: "a result" },
+          { type: "text", text: "after the result" },
+        ],
+      },
+    ]);
+    expect(requests[0]?.messageText).toBe(`plain turn\n${long}\nafter the result`);
+  });
+
   it("closes while a delayed reply is pending", async () => {
     const running = await startMockMessages({ delayFirstReplyMs: 60_000 });
     const pending = call({
