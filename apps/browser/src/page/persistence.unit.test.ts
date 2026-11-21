@@ -115,6 +115,18 @@ describe("a stored page session", () => {
     expect((await a.load()).turns.map((t) => t.prompt).sort()).toEqual(["from a", "from b"]);
   });
 
+  it("saves that overlap leave the conversation id as the last save set it", async () => {
+    const [a] = await tabs();
+    await open(a);
+    // The page saves a finished run and a new conversation back to back, without waiting for the first.
+    await Promise.all([
+      a.save({ turns: [turn("first")], sessionId: "abc" }),
+      a.save({ turns: [], sessionId: null }),
+    ]);
+
+    expect((await a.load()).sessionId).toBeNull();
+  });
+
   it("a save never writes, overwrites or removes a file, whatever the tab last saw", async () => {
     const [a] = await tabs();
     await open(a);

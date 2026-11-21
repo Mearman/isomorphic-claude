@@ -83,6 +83,8 @@ export function createPageSession(provider: IdbProvider): PageSession {
   const keep = (next: Saved): void => {
     saved = next;
   };
+  /** The writes of the saves so far, in order: a save's writes start after the previous save's end, so the conversation id file ends as the last save left it. */
+  let writes: Promise<void> = Promise.resolve();
   /** The stored turn files each loaded snapshot was read from, so adopting one knows their names. */
   const turnFiles = new WeakMap<object, { name: string; text: string }[]>();
 
@@ -223,8 +225,11 @@ export function createPageSession(provider: IdbProvider): PageSession {
       /* The new state is remembered before the writes start, so a second save that overlaps this one
          writes only what this one does not; a failed write forgets it again and the next save retries. */
       keep(next);
+      const written = writes.then(writesFor(before, snapshot, next));
+      // A failed save is reported to its own caller only: the next save's writes still run after it.
+      writes = written.catch(() => undefined);
       try {
-        await writesFor(before, snapshot, next)();
+        await written;
       } catch (error) {
         keep(before);
         throw error;
