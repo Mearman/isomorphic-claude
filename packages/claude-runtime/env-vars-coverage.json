@@ -76,7 +76,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES": {
-      "reason": "no effect could be shown in the browser runner after trying: tried values effort, thinking, bogus: request model and thinking fields identical; the capability's effect is not in the fields the mock records",
+      "reason": "ran custom model/pinned Opus alias with the capability list set to effort,thinking, effort, thinking, adaptive_thinking,interleaved_thinking and bogus, against the same runs without it, for claude-opus-4-1, claude-sonnet-4-5 and unknown model ids, with the effort level variable set: model, thinking, output_config, max_tokens and anthropic-beta were identical in every pair, so the list changes no field the CLI sends in a non-interactive run (it feeds the interactive /model and /effort pickers)",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL": {
@@ -93,8 +93,9 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with the new recorded fields: output_config (effort medium) and model identical with effort,thinking, none and unset",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": {
       "evidence": "observed",
@@ -110,7 +111,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "no effect could be shown in the browser runner after trying: tried values effort, thinking, bogus: request model and thinking fields identical; the capability's effect is not in the fields the mock records",
+      "reason": "no request field differs: with ANTHROPIC_DEFAULT_HAIKU_MODEL set to probe-haiku, claude-haiku-4-5 or claude-3-5-haiku-20241022 and CLAUDE_CODE_EFFORT_LEVEL=high, values none, effort, thinking, effort,thinking,adaptive_thinking and bogus all produced the identical model, thinking and output_config (probe-haiku: adaptive thinking, effort high; haiku-4-5: budget thinking, no effort; 3-5-haiku: neither); the capability list has no effect on what the CLI sends in this build",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_MODEL": {
@@ -132,7 +133,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "no effect could be shown in the browser runner after trying: tried effort, interleaved_thinking, effort,thinking and none on a pinned Opus alias: model, thinking, max_tokens, betas, headers and tool list were identical in every run, so the capability list shows in no channel the mock records",
+      "reason": "ran custom model/pinned Opus alias with the capability list set to effort,thinking, effort, thinking, adaptive_thinking,interleaved_thinking and bogus, against the same runs without it, for claude-opus-4-1, claude-sonnet-4-5 and unknown model ids, with the effort level variable set: model, thinking, output_config, max_tokens and anthropic-beta were identical in every pair, so the list changes no field the CLI sends in a non-interactive run (it feeds the interactive /model and /effort pickers)",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL": {
@@ -149,8 +150,9 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "no effect could be shown in the browser runner after trying: output_config, thinking and every other recorded field were identical with effort,thinking and with it unset",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "ANTHROPIC_FEDERATION_RULE_ID": {
       "reason": "Federation applies only when no API key or OAuth token is set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (and ANTHROPIC_BASE_URL) and a caller cannot omit them, so the exchange never runs (precedence taken from the documentation, not verified in code).",
@@ -249,7 +251,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "BASH_MAX_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: a scripted Bash with timeout 600000 and sleep 6 returned done identically with BASH_MAX_TIMEOUT_MS=1000 and without it; the in-browser shell shows no timeout",
+      "reason": "the in-browser shell enforces no Bash timeout: a Bash with timeout 1000 and sleep 4 returned done identically with and without the variable, so no ceiling can be observed",
       "status": "unsupported"
     },
     "BETA_TRACING_ENDPOINT": {
@@ -279,7 +281,7 @@
       "status": "unsupported"
     },
     "CLAUDE_AUTO_BACKGROUND_TASKS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs minutes of elapsed time",
+      "reason": "the subagent moves to the background only after about two minutes and no variable shortens it; a held subagent reply of 8 seconds showed no backgrounding, and a case of over two minutes exceeds the run's bounded time",
       "status": "unsupported"
     },
     "CLAUDE_AX_PREPARK_MS": {
@@ -300,8 +302,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: same: a stall before the first byte did not trip the byte watchdog; the mock cannot stall mid-stream",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CLIENT_PRESENCE_FILE": {
       "reason": "Only gates Remote Control mobile pushes, which exist in a Remote Control session and not in a -p stream-json run.",
@@ -312,15 +315,16 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": {
-      "reason": "no effect could be shown in the browser runner after trying: a setup run wrote a CLAUDE.md in the extra directory, but the mock records no message text and the system prompt lacked it with and without the variable",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT": {
       "reason": "It changes how the fullscreen terminal renderer repaints, which never runs here.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
-      "reason": "no effect could be shown in the browser runner after trying: retried: output_config is identical with and without it, for a Claude model and a gateway model, with the effort level variable blank",
+      "reason": "ran with and without it on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku and an unknown gateway model id, each with --effort high and the effort level variable: output_config and thinking were identical with and without it in every pair",
       "status": "unsupported"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
@@ -369,7 +373,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_MODE_SERVER": {
-      "reason": "no effect could be shown in the browser runner after trying: auto mode answered a scripted Bash call identically with the variable at 0 and unset, and made no classifier request to the mock in either run",
+      "reason": "Ran with --permission-mode auto and the variable at 0: the scripted Bash call completed, init permissionMode auto, and no classifier request reached the mock; the prior pass found the same with it unset. Auto mode needs the real server-side classifier.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AWS_CHAIN_RESOLVE_TIMEOUT_MS": {
@@ -377,11 +381,11 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
-      "reason": "no effect could be shown in the browser runner after trying: only affects TUI rendering; print-mode output identical",
+      "reason": "the diff is a TUI rendering: Bash that appends to a file gave an identical tool result and stream with the variable at 1, 0 and unset in print mode",
       "status": "unsupported"
     },
     "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": {
-      "reason": "no effect could be shown in the browser runner after trying: the stream-json events of a run with a background command were identical with the variable at 0 and unset",
+      "reason": "ran a background subagent with a held reply, with the variable at 0 and unset, with CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1: both runs emitted session_state_changed running then idle in the same order; the host-status difference is on the remote-control channel the page does not have",
       "status": "unsupported"
     },
     "CLAUDE_CODE_BRIDGE_SESSION_ID": {
@@ -479,7 +483,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock cannot answer in Bedrock's binary event stream, so the run fails before the header default matters, with or without it",
+      "reason": "Prior-pass evidence, not re-run: the mock cannot answer in Bedrock vnd.amazon.eventstream binary framing, so the run fails before the Content-Type default matters, with or without the variable.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD": {
@@ -517,8 +521,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT": {
-      "reason": "no effect could be shown in the browser runner after trying: rm -rf /usr was denied identically with and without it in bypassPermissions",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": {
       "reason": "no effect could be shown in the browser runner after trying: after a setup run that loaded a deferred tool, the resumed run offered the same tools and deferred list with and without the variable",
@@ -548,7 +553,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": {
-      "reason": "no effect could be shown in the browser runner after trying: only affects /rewind, which needs an interactive session; a -p run showed no difference in files, tool results or requests",
+      "reason": "checkpointing only backs files up for /rewind, an interactive command: after a Write and an Edit in a -p run no file-history directory exists under /home/user/.claude with or without the variable, and /rewind is not available to a run",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FILE_MENTIONS": {
@@ -575,7 +580,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a real Bedrock or Vertex account",
+      "reason": "Prior-pass evidence, not re-run: it acts only when a real Bedrock or Vertex account loses access to a model mid-session, which needs the real provider refusing a model.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT": {
@@ -632,7 +637,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a safety classifier flagging a request, which the mock cannot produce",
+      "reason": "needs a safety classifier flagging a request; the mock model has no classifier and the mock cannot return one (documented as the behaviour switchModelsOnFlag controls)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
@@ -658,7 +663,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_ULTRATHINK": {
-      "reason": "no effect could be shown in the browser runner after trying: init ultrathink fields and thinking budget identical with and without the keyword and variable",
+      "reason": "ran the prompt 'ultrathink about this' with the variable at 1, 0 and unset, and 'think about this', on claude-sonnet-4-5, claude-sonnet-4-6, claude-opus-4-6, an unknown model and with MAX_THINKING_TOKENS=1024: thinking and output_config were identical in every run, so the keyword changes nothing a non-interactive run sends (it is a prompt-box highlight)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": {
@@ -684,7 +689,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a resumed interrupted or deferred-tool session, SDK mode",
+      "reason": "Prior-pass evidence, not re-run: it acts only when resuming an interrupted or deferred-tool session with -p, which the page cannot drive.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EFFORT_LEVEL": {
@@ -738,8 +743,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_TASKS": {
-      "reason": "no effect could be shown in the browser runner after trying: init tools and the request's tool list were identical with the variable at 0, 1 and unset in this build",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
       "reason": "no effect could be shown in the browser runner after trying: OTLP exporters pointed at the mock sent nothing to it in a single-turn run, with or without the variable",
@@ -777,7 +783,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": {
-      "reason": "no effect could be shown in the browser runner after trying: the ~/.claude/projects tree is identical with and without it",
+      "reason": "with CLAUDE_CODE_CHILD_SESSION=1 the transcript under /home/user/.claude/projects/-work is written with and without the variable, so the in-browser run is never treated as a nested session that skips persistence",
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORCE_STRIKETHROUGH": {
@@ -831,7 +837,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": {
-      "reason": "no effect could be shown in the browser runner after trying: needs minutes to pass",
+      "reason": "no effect could be shown in the browser runner after trying: with the value at 1 (its minimum), an active /goal and a background agent held for 100 s, no check-in message reached the model, and the page caps a run at 4 minutes",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
@@ -855,7 +861,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a context of at least 100000 tokens",
+      "reason": "it sets the context size at which Claude Code compacts a conversation the person has left idle (the docs: the idleCompaction setting, \"a conversation you leave idle\"), which is interactive-session behaviour; a -p run ends when the reply ends, so no conversation is ever left idle",
       "status": "unsupported"
     },
     "CLAUDE_CODE_LOOP_KEEPALIVE": {
@@ -873,7 +879,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server: the page cannot run a stdio server (a sleep server reports failed) and the mock is not an MCP endpoint",
+      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called; the description cap is read only when the tools of a working server are sent",
       "status": "unsupported"
     },
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": {
@@ -910,15 +916,16 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a slow MCP tool call; no MCP server can start in the worker (a stdio server reported failed with and without the variable), so no call runs",
+      "reason": "Prior-pass evidence, not re-run: a stdio MCP server reported failed to start in the worker with and without the variable, so no MCP call runs; the docs also tie the interactive wait to a session the -p run is not.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_MCP_STARTUP_WAIT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server: the page cannot run a stdio server (a sleep server reports failed) and the mock is not an MCP endpoint",
+      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called",
       "status": "unsupported"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
@@ -954,7 +961,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_OAUTH_SCOPES": {
-      "reason": "no effect could be shown in the browser runner after trying: only read with CLAUDE_CODE_OAUTH_REFRESH_TOKEN, which needs a real OAuth token exchange",
+      "reason": "Documented as read only together with CLAUDE_CODE_OAUTH_REFRESH_TOKEN, which is read only by the claude auth login subcommand; the page passes its own fixed arguments so that subcommand cannot run, and it needs a real OAuth token exchange.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_OAUTH_TOKEN": {
@@ -993,7 +1000,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with 529 faults: retry delays are identical (about 0.5 s then 1.1 s) with and without it; the ceiling only bites after retries that wait tens of real seconds",
+      "reason": "the ceiling is at least 32000 ms and only bites on the eighth and later retries of 529s (about two minutes of real waiting, no shortening variable); a 529 with retry-after 45 waited about 46 s identically with the variable at 64000 and without it",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE": {
@@ -1024,7 +1031,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a plugin marketplace clone from a remote that fails; no git remote or network clone is available in the worker",
+      "reason": "needs a plugin marketplace checkout that fails to refresh from a git remote; the in-browser git is a stub (git clone reports 'not a git repository', run: git --version prints a shim) and there is no network clone",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
@@ -1040,8 +1047,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: runs were identical with and without it: the scripted background command completes at once, so the wait never reaches a ceiling",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_PROCESS_WRAPPER": {
       "reason": "It prefixes launches of Claude Code's own binary (the agent-view background service), which a -p run in a worker or on a remote provider never starts.",
@@ -1089,8 +1097,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a resumed interrupted or deferred-tool session, SDK mode",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS": {
       "reason": "no effect could be shown in the browser runner after trying: acts only on a resumed session whose last turn was cut off and that has CLAUDE_CODE_RESUME_INTERRUPTED_TURN set; no way found to leave such a transcript before the real run",
@@ -1197,7 +1206,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a real Bedrock or Vertex account",
+      "reason": "the memory is of models a real Bedrock or Vertex account cannot invoke; the Bedrock route sent a request to the mock and failed on its binary event-stream check, the Vertex route exits 1 with no request (Google auth library), so no account access check runs",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY": {
@@ -1218,7 +1227,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
-      "reason": "no effect could be shown in the browser runner after trying: six inline sh -c and bash -c script forms returned identical results with and without it; no approval prompt surfaces in the page run",
+      "reason": "Ran four inline sh -c and bash -c forms (command substitution, eval, redirect, variable-built rm) with and without the variable, twice: identical tool results; no approval prompt surfaces in a -p run on the page, which is where the variable acts.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_EFFORT": {
@@ -1269,7 +1278,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
-      "reason": "no effect could be shown in the browser runner after trying: only affects TUI rendering; print-mode output identical",
+      "reason": "only colours diff output in the TUI; print-mode stream and tool results are identical (reported by the earlier attempt, not re-run by me)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_TASK_LIST_ID": {
@@ -1356,19 +1365,21 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR": {
-      "reason": "no effect could be shown in the browser runner after trying: acts on WebSearch call limits; WebSearch needs a real network",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-5.ts"
     },
     "CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE": {
-      "reason": "no effect could be shown in the browser runner after trying: needs minutes of elapsed time",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a workflow run executing many agents at once; a scripted Workflow call cannot be made to run a measurable number",
+      "reason": "the Workflow tool cannot run a script in the worker: with bypassPermissions a one-agent, an agent plus Promise.all and an agent plus parallel() script each ended 'Dynamic workflow failed: h108 is not a function' and made no agent requests, with and without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock records no request timestamps, so a stagger between sibling agents cannot be measured",
+      "reason": "a Workflow call in a non-interactive run returns 'Review dynamic workflow before running' (an interactive approval) and starts no agent, with or without the variable, so no sibling requests exist to space",
       "status": "unsupported"
     },
     "CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG": {
@@ -1391,7 +1402,7 @@
       "status": "unsupported"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK": {
-      "reason": "no effect could be shown in the browser runner after trying: the Bedrock client rejects the mock's JSON reply (it needs a vnd.amazon.eventstream body the mock cannot send), so no stream exists to stall",
+      "reason": "Prior-pass evidence, not re-run: the Bedrock client rejects the mock JSON reply because it needs a vnd.amazon.eventstream body the mock cannot send, so no Bedrock stream exists to stall.",
       "status": "unsupported"
     },
     "CLAUDE_ENABLE_STREAM_WATCHDOG": {
@@ -1422,7 +1433,7 @@
       "status": "unsupported"
     },
     "CLAUDE_STREAM_IDLE_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with 1500 and an 8 s stall: explicit values are clamped to a 5 minute minimum, so the stall does not trip it",
+      "reason": "explicit values are clamped to a 5 minute minimum (docs sentence in desc), which exceeds the page's 4 minute run limit and no variable shortens it; with 1500 and an 8 s mid-stream stall the run completed identically",
       "status": "unsupported"
     },
     "CLAUDE_SUBAGENT_BG_SHELL_MAX_MS": {
@@ -1485,7 +1496,7 @@
       "status": "unsupported"
     },
     "DISABLE_LOGOUT_COMMAND": {
-      "reason": "no effect could be shown in the browser runner after trying: init slash_commands were identical; the command is a terminal-interface command",
+      "reason": "/logout answers \"/logout isn't available in this environment.\" with and without the variable and the init slash_commands list holds no logout either way: it is a terminal-interface command",
       "status": "unsupported"
     },
     "DISABLE_PROMPT_CACHING": {
@@ -1577,7 +1588,7 @@
       "status": "unsupported"
     },
     "MAX_MCP_OUTPUT_TOKENS": {
-      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "reason": "Prior-pass evidence, not re-run: no MCP server can start in the worker, so no MCP tool response exists to cap.",
       "status": "unsupported"
     },
     "MAX_STRUCTURED_OUTPUT_RETRIES": {
@@ -1595,27 +1606,28 @@
       "status": "unsupported"
     },
     "MCP_CONNECTION_NONBLOCKING": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server: init showed the same failed server status with 0 and unset",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "MCP_CONNECT_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "reason": "with a remote server held 9 seconds, MCP_CONNECT_TIMEOUT_MS=1000 and unset both gave the same two connection attempts about 5 seconds apart and the same failed status: the variable bounds the connection of a working server batch, which the page cannot provide",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a remote HTTP or SSE MCP server used before; none can connect from the worker",
+      "reason": "Prior-pass evidence, not re-run: needs a remote HTTP or SSE MCP server used before; none connects from the worker.",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_MAX_STALE_S": {
-      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
+      "reason": "needs a discovery-cache entry written by an earlier successful MCP connection: the mock answers {} to MCP http requests and stdio servers cannot start in the worker, so every server ends status failed and no cache entry is ever written",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_STRIKES": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server and an aged discovery cache across starts",
+      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called; it also needs an aged discovery cache across starts",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_TTL_S": {
-      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "reason": "Prior-pass evidence, not re-run: needs a started MCP server and a stored discovery entry; stdio servers cannot run in the worker.",
       "status": "unsupported"
     },
     "MCP_OAUTH_CALLBACK_PORT": {
@@ -1623,19 +1635,21 @@
       "status": "unsupported"
     },
     "MCP_PROTOCOL_NEGOTIATION": {
-      "reason": "no effect could be shown in the browser runner after trying: needs an MCP server to probe; no MCP server can start in the worker",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE": {
-      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-5.ts"
     },
     "MCP_SDK_GENERATION": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a working MCP server to connect to; nothing in init or the request names the client runtime",
+      "reason": "Prior-pass evidence, not re-run: needs a working MCP server to connect to; nothing in init or the model request names the client runtime.",
       "status": "unsupported"
     },
     "MCP_SERVER_CONNECTION_BATCH_SIZE": {
-      "reason": "no effect could be shown in the browser runner after trying: a case cannot start an MCP server; stdio servers cannot run in the in-browser machine here",
+      "reason": "stdio MCP servers cannot run in the in-browser machine: three node stdio servers from a setup-written --mcp-config all reported status failed in init with the variable at 1 and unset",
       "status": "unsupported"
     },
     "MCP_TIMEOUT": {
@@ -1643,7 +1657,7 @@
       "status": "unsupported"
     },
     "MCP_TOOL_TIMEOUT": {
-      "reason": "no effect could be shown in the browser runner after trying: needs MCP servers the page cannot start",
+      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called",
       "status": "unsupported"
     },
     "NO_PROXY": {
@@ -1716,7 +1730,7 @@
       "status": "unsupported"
     },
     "USE_BUILTIN_RIPGREP": {
-      "reason": "no effect could be shown in the browser runner after trying: Grep fails identically with 0 and unset because ripgrep is a shim marker with no search program",
+      "reason": "Ran Grep with the variable at 0: it fails with the generic search-failed error; the prior pass saw the same with it unset, because ripgrep in the worker is a shim marker with no search program, so system rg versus bundled rg cannot be told apart.",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
@@ -1724,7 +1738,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "reason": "the Vertex client path crashes in the worker before any request: with CLAUDE_CODE_USE_VERTEX, ANTHROPIC_VERTEX_BASE_URL at the mock and the model pinned the run ended 'API Error: Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' with no request sent, so a region can never be seen",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_7_SONNET": {
@@ -1740,7 +1754,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_1_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "reason": "needs the Vertex client: with CLAUDE_CODE_USE_VERTEX=1, a mock base URL, project, skipped auth and the region variable set the run exits 1 with 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sends no request, so no region reaches a URL",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_5_OPUS": {
@@ -1756,7 +1770,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_6_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "reason": "Prior-pass evidence, not re-run: the Vertex route needs a cloud endpoint and the bundled Google SDK crashes before any request (GOOGLE_SDK_NODE_LOGGING of undefined), so no request URL exists to show the region.",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_7_OPUS": {
@@ -1772,7 +1786,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_5_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "reason": "same Vertex client crash as VERTEX_REGION_CLAUDE_3_5_SONNET: 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)', no request reaches the mock",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_OPUS": {
@@ -1792,7 +1806,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_2": {
-      "reason": "no effect could be shown in the browser runner after trying: needs a cloud provider endpoint; a case cannot name the mock's port in a base URL",
+      "reason": "needs the Vertex client: same run as the 4.1 Opus variable, exit 1 in the Google auth library before any request",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_HAIKU_4_5": {
@@ -1825,7 +1839,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--allow-dangerously-skip-permissions": {
-      "reason": "no effect could be shown in the browser runner after trying: only adds bypassPermissions to the Shift+Tab mode cycle, which needs an interactive terminal; the init message and a -p run were identical with it",
+      "reason": "Ran with --permission-mode plan: init permissionMode plan, and the scripted ExitPlanMode call is unavailable in -p; the flag only adds bypassPermissions to the Shift+Tab cycle, which needs an interactive terminal.",
       "status": "unsupported"
     },
     "--allowedTools": {
@@ -2132,8 +2146,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--setting-sources": {
-      "reason": "no effect could be shown in the browser runner after trying: with user only the init message, skills, plugins, tools and system prompt were identical to the default: the page's filesystem holds no user, project or local settings to drop",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "--settings": {
       "evidence": "observed",
@@ -2155,7 +2170,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--system-prompt-snapshot": {
-      "reason": "no effect could be shown in the browser runner after trying: the system prompt was identical with on and off in a single-request run; the difference needs a second request in one run that the prompt would change between",
+      "reason": "ran a three-request run (Write of a CLAUDE.md, then Bash) with off and on: system prompt length and message counts were identical in every request, as the CLAUDE.md the model wrote mid-run is not reloaded into the system prompt either way",
       "status": "unsupported"
     },
     "--teammate-mode": {

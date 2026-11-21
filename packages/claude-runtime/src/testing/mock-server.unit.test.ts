@@ -1,3 +1,4 @@
+import http from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { call } from "./http-client.ts";
@@ -352,5 +353,41 @@ describe("startMockMessages", () => {
       outputConfig: { effort: "high" },
       metadata: { user_id: "u" },
     });
+  });
+
+  it("sends the start of a streamed reply and holds the rest back when told to stall mid-stream", async () => {
+    const running = await mock({ fault: () => ({ stallMidStreamMs: 300 }) });
+    const chunks: { at: number; text: string }[] = [];
+    const begun = performance.now();
+    await new Promise<void>((resolve, reject) => {
+      const request = http.request(
+        {
+          port: running.port,
+          path: "/v1/messages",
+          method: "POST",
+          headers: { "content-type": "application/json" },
+        },
+        (response) => {
+          response.on("data", (chunk: Buffer) => {
+            chunks.push({ at: performance.now() - begun, text: chunk.toString() });
+          });
+          response.on("end", resolve);
+        },
+      );
+      request.on("error", reject);
+      request.end(body([], { stream: true }));
+    });
+
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(chunks[0]?.text).toContain("message_start");
+    expect((chunks.at(-1)?.at ?? 0) - (chunks[0]?.at ?? 0)).toBeGreaterThanOrEqual(250);
+  });
+
+  it("records when each request was received", async () => {
+    const running = await mock({});
+    const before = Date.now();
+    await call({ port: running.port, path: "/v1/messages", method: "POST", body: body([]) });
+
+    expect(running.requests[0]?.receivedAt).toBeGreaterThanOrEqual(before);
   });
 });

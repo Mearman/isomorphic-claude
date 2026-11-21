@@ -3,6 +3,9 @@ import { BATCH_1_CASES } from "./batch-1.ts";
 import { BATCH_2_CASES } from "./batch-2.ts";
 import { BATCH_3_CASES } from "./batch-3.ts";
 import { BATCH_4_CASES } from "./batch-4.ts";
+import { BATCH_5_CASES } from "./batch-5.ts";
+import { BATCH_6_CASES } from "./batch-6.ts";
+import { BATCH_7_CASES } from "./batch-7.ts";
 import { CORE_CASES } from "./core.ts";
 import type { EffectCase } from "./types.ts";
 
@@ -14,4 +17,7 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...BATCH_2_CASES,
   ...BATCH_3_CASES,
   ...BATCH_4_CASES,
+  ...BATCH_7_CASES,
+  ...BATCH_6_CASES,
+  ...BATCH_5_CASES,
 ];

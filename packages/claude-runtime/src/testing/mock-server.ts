@@ -32,6 +32,10 @@ export interface MockOptions {
 export type Fault =
   | { readonly status: number; readonly retryAfterSeconds?: number }
   | { readonly stallMs: number }
+  | {
+      /** Sends the start of a streamed reply, then holds the rest back this long, so the connection goes quiet in the middle of a stream; a request that is not streamed is held as a whole. */
+      readonly stallMidStreamMs: number;
+    }
   | { readonly drop: true };
 
 /** What a scripted tool call returned to the model. */
@@ -76,6 +80,8 @@ export interface RequestSummary {
   resultIsError?: boolean;
   /** The credential headers the request carried, as sent: `x-api-key` for a key, `authorization` for a token. */
   auth: { readonly apiKey?: string; readonly authorization?: string };
+  /** When the mock received the request, in milliseconds since the epoch. */
+  receivedAt: number;
   /** Every header the request carried that had one value, by lower-case name. */
   headers: Readonly<Record<string, string>>;
   /** The fields of the request body that a test of a flag or variable reads: what the CLI asked the model for. */
@@ -301,6 +307,7 @@ function summarise(
       ...(typeof apiKey === "string" ? { apiKey } : {}),
       ...(typeof authorization === "string" ? { authorization } : {}),
     },
+    receivedAt: Date.now(),
     headers: Object.fromEntries(
       Object.entries(headers).flatMap(([name, value]) =>
         typeof value === "string" ? [[name, value]] : [],
@@ -435,7 +442,18 @@ interface Reply {
 }
 
 /** Answers a Messages request with `blocks`, as server-sent events when the request asked to stream and as one JSON message otherwise. */
-function sendMessage(response: ServerResponse, request: MessagesRequest, reply: Reply): void {
+/** How a streamed reply is held back, when it is: for how long after its first event, and the timers the server clears on close. */
+interface Stall {
+  readonly afterStartMs: number;
+  readonly timers: Set<NodeJS.Timeout>;
+}
+
+function sendMessage(
+  response: ServerResponse,
+  request: MessagesRequest,
+  reply: Reply,
+  stall?: Stall,
+): void {
   const { id, blocks, stopReason } = reply;
   const model = request.model ?? "mock";
   if (request.stream === true) {
@@ -444,9 +462,24 @@ function sendMessage(response: ServerResponse, request: MessagesRequest, reply: 
       "cache-control": "no-cache",
       ...CORS,
     });
-    for (const [name, data] of streamEvents(id, model, blocks, stopReason)) {
-      response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+    const events = streamEvents(id, model, blocks, stopReason);
+    const write = (list: typeof events): void => {
+      for (const [name, data] of list) {
+        response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
+    };
+    if (stall !== undefined && stall.afterStartMs > 0) {
+      write(events.slice(0, 1));
+      const timer = setTimeout(() => {
+        stall.timers.delete(timer);
+        write(events.slice(1));
+        response.end();
+      }, stall.afterStartMs);
+      stall.timers.add(timer);
+
+      return;
     }
+    write(events);
     response.end();
 
     return;
@@ -491,16 +524,25 @@ export async function startMockMessages(
   let attempts = 0;
 
   /** Chooses the reply for a Messages request. */
-  const answer = (response: ServerResponse, request: MessagesRequest): void => {
+  const answer = (
+    response: ServerResponse,
+    request: MessagesRequest,
+    midStreamStallMs = 0,
+  ): void => {
     messageCount += 1;
     const id = `msg_mock${String(messageCount)}`;
     const hasTools = (request.tools?.length ?? 0) > 0;
     if (!hasTools) {
-      sendMessage(response, request, {
-        id,
-        blocks: [{ type: "text", text: PLAIN_REPLY }],
-        stopReason: "end_turn",
-      });
+      sendMessage(
+        response,
+        request,
+        {
+          id,
+          blocks: [{ type: "text", text: PLAIN_REPLY }],
+          stopReason: "end_turn",
+        },
+        { afterStartMs: midStreamStallMs, timers },
+      );
 
       return;
     }
@@ -514,22 +556,37 @@ export async function startMockMessages(
           }) ?? (options.plan === undefined ? steps[done] : undefined))
         : undefined;
     if (step !== undefined) {
-      sendMessage(response, request, {
-        id,
-        blocks: [
-          { type: "tool_use", id: `toolu_mock${String(done)}`, name: step.tool, input: step.input },
-        ],
-        stopReason: "tool_use",
-      });
+      sendMessage(
+        response,
+        request,
+        {
+          id,
+          blocks: [
+            {
+              type: "tool_use",
+              id: `toolu_mock${String(done)}`,
+              name: step.tool,
+              input: step.input,
+            },
+          ],
+          stopReason: "tool_use",
+        },
+        { afterStartMs: midStreamStallMs, timers },
+      );
 
       return;
     }
     const reply = script === "tools" ? TOOLS_DONE_REPLY : TEXT_REPLY;
-    sendMessage(response, request, {
-      id,
-      blocks: [{ type: "text", text: reply }],
-      stopReason: "end_turn",
-    });
+    sendMessage(
+      response,
+      request,
+      {
+        id,
+        blocks: [{ type: "text", text: reply }],
+        stopReason: "end_turn",
+      },
+      { afterStartMs: midStreamStallMs, timers },
+    );
   };
 
   const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -580,6 +637,11 @@ export async function startMockMessages(
     }
     if (fault !== undefined && "drop" in fault) {
       response.destroy();
+
+      return;
+    }
+    if (fault !== undefined && "stallMidStreamMs" in fault) {
+      answer(response, body, fault.stallMidStreamMs);
 
       return;
     }
