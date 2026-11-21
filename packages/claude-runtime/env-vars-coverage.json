@@ -227,7 +227,7 @@
       "status": "unsupported"
     },
     "API_FORCE_IDLE_TIMEOUT": {
-      "reason": "no effect could be shown in the browser runner after trying: with the stream watchdog switched on and a timeout of 10 s, a reply that went quiet mid-stream for 25 s was waited out with a single request, with or without this variable, so the idle timeout never engaged in this build",
+      "reason": "no effect could be shown in the browser runner after trying: with the variable set and with it unset, a reply that went quiet mid-stream for 400 s was cut off and asked for again before the stall ended, so the stream watchdogs that are on by default act the same either way and the timeout this variable keeps on cannot be told apart from them",
       "status": "unsupported"
     },
     "API_TIMEOUT_MS": {
@@ -545,7 +545,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_FEATURE_FLAGS": {
-      "reason": "no effect could be shown in the browser runner after trying: request, init message and headers were unchanged",
+      "reason": "no effect could be shown in the browser runner after trying: the feature-flag fetch it turns off goes to a service the runner does not relay, and the request, init message and headers the model sees were the same with the variable set and unset",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
@@ -667,7 +667,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": {
-      "reason": "no effect could be shown in the browser runner after trying: with the window set to 3000 tokens, compaction off and this variable set, the CLI still stopped at the context limit before any request, so the limit that stopped it comes from the window variable and not from the assumed window this variable skips",
+      "reason": "no effect could be shown in the browser runner after trying: with an unrecognised model name and the mock reporting a conversation of 900000 tokens, the run compacted the same way with the variable set and with it unset, so no assumed-window compaction it could skip appeared in this build",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL": {
