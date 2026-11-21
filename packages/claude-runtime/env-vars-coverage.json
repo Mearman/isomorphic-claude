@@ -64,7 +64,7 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION": {
-      "reason": "It only adds a row to the interactive /model picker, which a -p stream-json run never shows; --model already accepts any id.",
+      "reason": "The CLI treats the id as a known model for --model validation as well as a picker row, but with the id given to --model and the variable set or unset, an unknown id in this runner ended the same way both times (exit 1 with no request once the assumed window was small), so no change in what the CLI asks the model could be shown.",
       "status": "unsupported"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": {
@@ -125,7 +125,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION": {
-      "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
+      "reason": "The description is also used as the model's own description of the Opus alias in the CLI, but with the alias pointed at a custom id and a marker in the description, the marker reached neither the request body nor any message in a run with the variable or without it, so no effect could be shown in a -p run.",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME": {
@@ -324,7 +324,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
-      "reason": "ran with and without it on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku and an unknown gateway model id, each with --effort high and the effort level variable: output_config and thinking were identical with and without it in every pair",
+      "reason": "The CLI forces effort support on for models not on its unsupported list, but with --effort high on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku, claude-opus-4-1, claude-opus-4, claude-3-opus and an unknown gateway model id, output_config and thinking were identical with and without the variable in every pair.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
