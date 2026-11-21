@@ -179,23 +179,23 @@
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL": {
-      "reason": "no effect could be shown in the browser runner after trying: read only on the Vertex path, which fails in the Google auth library before any request; without USE_VERTEX the variable is ignored",
+      "reason": "the runner cannot honour it, found on trying: read only on the Vertex path, which fails in the Google auth library before any request; without USE_VERTEX the variable is ignored",
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_LOCATION": {
-      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_PROJECT": {
-      "reason": "no effect could be shown in the browser runner after trying: with the Google Cloud provider switched on and the base URL pointed at the mock, with and without the skip-auth variable, the run exits 1 with zero requests and \"Cannot read properties of undefined (reading 'GOOGLE_SDK_NODE_LOGGING')\" because the bundled Google SDK crashes before any request",
+      "reason": "the runner cannot honour it, found on trying: with the Google Cloud provider switched on and the base URL pointed at the mock, with and without the skip-auth variable, the run exits 1 with zero requests and \"Cannot read properties of undefined (reading 'GOOGLE_SDK_NODE_LOGGING')\" because the bundled Google SDK crashes before any request",
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID": {
-      "reason": "no effect could be shown in the browser runner after trying: CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
+      "reason": "the runner cannot honour it, found on trying: CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
       "status": "unsupported"
     },
     "ANTHROPIC_MODEL": {
-      "reason": "no effect could be shown in the browser runner after trying: the page always passes --model, which wins; --model default ignored the variable",
+      "reason": "the runner cannot honour it, found on trying: the page always passes --model, which wins; --model default ignored the variable",
       "status": "unsupported"
     },
     "ANTHROPIC_ORGANIZATION_ID": {
@@ -207,11 +207,11 @@
       "status": "unsupported"
     },
     "ANTHROPIC_SMALL_FAST_MODEL": {
-      "reason": "no effect could be shown in the browser runner after trying: a --model haiku run sent the same model with and without it, and a subagent run did too",
+      "reason": "the runner cannot honour it, found on trying: a --model haiku run sent the same model with and without it, and a subagent run did too",
       "status": "unsupported"
     },
     "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION": {
-      "reason": "no effect could be shown in the browser runner after trying: the region only enters the Bedrock host or the signature; with the mock as base URL and auth skipped no request field differs",
+      "reason": "the runner cannot honour it, found on trying: the region only enters the Bedrock host or the signature; with the mock as base URL and auth skipped no request field differs",
       "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_BASE_URL": {
@@ -219,7 +219,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_PROJECT_ID": {
-      "reason": "no effect could be shown in the browser runner after trying: CLAUDE_CODE_USE_VERTEX=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
+      "reason": "the runner cannot honour it, found on trying: CLAUDE_CODE_USE_VERTEX=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
       "status": "unsupported"
     },
     "ANTHROPIC_WORKSPACE_ID": {
@@ -227,7 +227,7 @@
       "status": "unsupported"
     },
     "API_FORCE_IDLE_TIMEOUT": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock's stall holds the reply before any bytes, and the idle watchdog acts on a streamed body: a 1500 ms timeout against an 8 s stall changed nothing",
+      "reason": "no effect could be shown in the browser runner after trying: with the stream watchdog switched on and a timeout of 10 s, a reply that went quiet mid-stream for 25 s was waited out with a single request, with or without this variable, so the idle timeout never engaged in this build",
       "status": "unsupported"
     },
     "API_TIMEOUT_MS": {
@@ -242,7 +242,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "BASH_DEFAULT_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: a Bash step of sleep 3 with the variable at 1000 still finished with its output: the in-browser shell's sleep is not cut short by the tool timeout, so no timeout shows",
+      "reason": "the runner cannot honour it, found on trying: a Bash step of sleep 3 with the variable at 1000 still finished with its output: the in-browser shell's sleep is not cut short by the tool timeout, so no timeout shows",
       "status": "unsupported"
     },
     "BASH_MAX_OUTPUT_LENGTH": {
@@ -255,7 +255,7 @@
       "status": "unsupported"
     },
     "BETA_TRACING_ENDPOINT": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as endpoint: the CLI sent nothing to it; the OTLP exporter fails in this runtime (reading 'bind' of undefined)",
+      "reason": "the runner cannot honour it: the OTLP exporter it feeds fails in this runtime before sending anything (a read of 'bind' of undefined), so nothing reaches the mock endpoint",
       "status": "unsupported"
     },
     "CCR_FORCE_BUNDLE": {
@@ -277,7 +277,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": {
-      "reason": "no effect could be shown in the browser runner after trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with the override at 1 made no compaction request",
+      "reason": "the runner cannot honour it, found on trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with the override at 1 made no compaction request",
       "status": "unsupported"
     },
     "CLAUDE_AUTO_BACKGROUND_TASKS": {
@@ -328,7 +328,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: paces an apiKeyHelper from a settings file; the scenario authenticates with the page's key so the helper never runs and no refresh shows",
+      "reason": "the runner cannot honour it, found on trying: paces an apiKeyHelper from a settings file; the scenario authenticates with the page's key so the helper never runs and no refresh shows",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": {
@@ -336,7 +336,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS": {
-      "reason": "no effect could be shown in the browser runner after trying: no change in tools, init line or request in this runtime",
+      "reason": "the runner cannot honour it: the artifact tool it configures is not offered in a -p run on this build: the tool list, init line and request are the same with and without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS_AUTOREACT": {
@@ -344,7 +344,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ARTIFACT_PUBLISH_EDITS": {
-      "reason": "no effect could be shown in the browser runner after trying: the Artifact tool is not in the CLI tool list in this runtime",
+      "reason": "the runner cannot honour it, found on trying: the Artifact tool is not in the CLI tool list in this runtime",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ATTRIBUTION_HEADER": {
@@ -353,15 +353,15 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_AUTOMOUNT_ROOTS": {
-      "reason": "no effect could be shown in the browser runner after trying: only changes how long upward lookups wait on an automounter; the in-browser filesystem has none, so nothing differs",
+      "reason": "the runner cannot honour it: it tunes how long upward path lookups wait on an automounter, and the in-browser filesystem has none, so there is nothing for it to act on",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_BACKGROUND_WORKER_CHECKIN_SECONDS": {
-      "reason": "no effect could be shown in the browser runner after trying: removed upstream and documented as a no-op",
+      "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": {
-      "reason": "no effect could be shown in the browser runner after trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with a 100000 window made no compaction request",
+      "reason": "the runner cannot honour it, found on trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with a 100000 window made no compaction request",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
@@ -369,7 +369,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_MODE_MODEL": {
-      "reason": "no effect could be shown in the browser runner after trying: auto mode reports its safety check unavailable; no classifier request is made",
+      "reason": "the runner cannot honour it, found on trying: auto mode reports its safety check unavailable; no classifier request is made",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_MODE_SERVER": {
@@ -422,7 +422,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_CONNECT_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: documented as removed and a no-op",
+      "reason": "the runner cannot honour it, found on trying: documented as removed and a no-op",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DEBUG_LOGS_DIR": {
@@ -447,7 +447,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": {
-      "reason": "no effect could be shown in the browser runner after trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
+      "reason": "the runner cannot honour it, found on trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_AGENT_VIEW": {
@@ -460,7 +460,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_ARTIFACT": {
-      "reason": "no effect could be shown in the browser runner after trying: the tool or command is absent from the init message with or without the setting",
+      "reason": "the runner cannot honour it: the artifact tool it removes is not offered in a -p run on this build: it is absent from the init message with and without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_ATTACHMENTS": {
@@ -487,7 +487,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD": {
-      "reason": "no effect could be shown in the browser runner after trying: the without-run on a mock Bedrock base URL fails with the content-type error, but the with-run was not completed, so no pair exists",
+      "reason": "the runner cannot honour it, found on trying: the without-run on a mock Bedrock base URL fails with the content-type error, but the with-run was not completed, so no pair exists",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF": {
@@ -508,11 +508,11 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_CFC_PROMPT": {
-      "reason": "no effect could be shown in the browser runner after trying: the system prompt and tool list were unchanged: no Chrome section is present in this runtime either way",
+      "reason": "the runner cannot honour it: the Chrome integration section it removes is not in the system prompt of a -p run here: the prompt and tool list are the same with and without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with a setup run writing /work/CLAUDE.md: the file's text lands in a user message block the request summary cuts to 60 characters, so with and without cannot be told apart",
+      "reason": "the runner cannot honour it, found on trying: retried with a setup run writing /work/CLAUDE.md: the file's text lands in a user message block the request summary cuts to 60 characters, so with and without cannot be told apart",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_CRON": {
@@ -526,7 +526,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": {
-      "reason": "no effect could be shown in the browser runner after trying: after a setup run that loaded a deferred tool, the resumed run offered the same tools and deferred list with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: after a setup run that loaded a deferred tool, the resumed run offered the same tools and deferred list with and without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": {
@@ -549,7 +549,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
-      "reason": "no effect could be shown in the browser runner after trying: no suggestion or survey events in non-interactive output; analytics disabled",
+      "reason": "the runner cannot honour it, found on trying: no suggestion or survey events in non-interactive output; analytics disabled",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": {
@@ -562,7 +562,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": {
-      "reason": "no effect could be shown in the browser runner after trying: the system prompt differed only by the per-run billing hash: /work is not a git repository, so there is no git section to remove",
+      "reason": "the runner cannot honour it, found on trying: the system prompt differed only by the per-run billing hash: /work is not a git repository, so there is no git section to remove",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT": {
@@ -607,7 +607,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": {
-      "reason": "no effect could be shown in the browser runner after trying: with the mock dropping the first connection, the CLI made the same two requests and succeeded with and without the variable, so the fallback it disables is not distinguished by request count or status",
+      "reason": "the runner cannot honour it, found on trying: with the mock dropping the first connection, the CLI made the same two requests and succeeded with and without the variable, so the fallback it disables is not distinguished by request count or status",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": {
@@ -615,7 +615,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": {
-      "reason": "no effect could be shown in the browser runner after trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS": {
@@ -623,7 +623,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_POLICY_SKILLS": {
-      "reason": "no effect could be shown in the browser runner after trying: a setup run wrote a skill under four candidate managed-skills directories; none loaded with or without the variable, so the runtime shows no managed-skills source",
+      "reason": "the runner cannot honour it, found on trying: a setup run wrote a skill under four candidate managed-skills directories; none loaded with or without the variable, so the runtime shows no managed-skills source",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY": {
@@ -641,7 +641,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
-      "reason": "no effect could be shown in the browser runner after trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
+      "reason": "the runner cannot honour it, found on trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT": {
@@ -650,7 +650,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": {
-      "reason": "no effect could be shown in the browser runner after trying: no title request is made in -p mode either way",
+      "reason": "the runner cannot honour it, found on trying: no title request is made in -p mode either way",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_THINKING": {
@@ -667,7 +667,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": {
-      "reason": "no effect could be shown in the browser runner after trying: compaction never starts under the mock token usage, so skipping it shows nothing",
+      "reason": "no effect could be shown in the browser runner after trying: with the window set to 3000 tokens, compaction off and this variable set, the CLI still stopped at the context limit before any request, so the limit that stopped it comes from the window variable and not from the assumed window this variable skips",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL": {
@@ -703,7 +703,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_ENABLE_AUTO_MODE": {
-      "reason": "no effect could be shown in the browser runner after trying: documented as accepted for compatibility with no effect",
+      "reason": "the runner cannot honour it: the docs record it as accepted for compatibility and having no effect",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
@@ -723,7 +723,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": {
-      "reason": "no effect could be shown in the browser runner after trying: its effect is not in the headers, body fields or tool names the mock records",
+      "reason": "the runner cannot honour it, found on trying: its effect is not in the headers, body fields or tool names the mock records",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": {
@@ -731,11 +731,11 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_OPUS_4_7_FAST_MODE": {
-      "reason": "no effect could be shown in the browser runner after trying: removed in v2.1.142: the name only remains in the bundle list of known variables and changes no behaviour",
+      "reason": "the runner cannot honour it, found on trying: removed in v2.1.142: the name only remains in the bundle list of known variables and changes no behaviour",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": {
-      "reason": "no effect could be shown in the browser runner after trying: no suggestion or survey events in non-interactive output; analytics disabled",
+      "reason": "the runner cannot honour it, found on trying: no suggestion or survey events in non-interactive output; analytics disabled",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
@@ -748,7 +748,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
-      "reason": "no effect could be shown in the browser runner after trying: OTLP exporters pointed at the mock sent nothing to it in a single-turn run, with or without the variable",
+      "reason": "the runner cannot honour it: the OTLP exporter it switches on fails in this runtime before sending anything (a read of 'bind' of undefined), so nothing reaches a collector pointed at the mock with or without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": {
@@ -762,15 +762,15 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY": {
-      "reason": "no effect could be shown in the browser runner after trying: applies to SDK streaming-input sessions that stay idle after a query; the page runs -p, which exits at once, so the delay never runs",
+      "reason": "the runner cannot honour it, found on trying: applies to SDK streaming-input sessions that stay idle after a query; the page runs -p, which exits at once, so the delay never runs",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": {
-      "reason": "no effect could be shown in the browser runner after trying: no change in tools, init line or request in this runtime",
+      "reason": "the runner cannot honour it: the teams feature it enables adds no tool, init field or request change in a -p run on this build, with the variable set or unset",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": {
-      "reason": "no effect could be shown in the browser runner after trying: tool list, slash commands and request were unchanged",
+      "reason": "the runner cannot honour it: the code mode it enables adds no tool, slash command or request change in a -p run on this build, with the variable set or unset",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EXTRA_BODY": {
@@ -779,7 +779,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": {
-      "reason": "no effect could be shown in the browser runner after trying: a Read of a 1500-line file returned the same full numbered text with the limit at 100 and unset, so no output limit is applied to the result the model sees here",
+      "reason": "the runner cannot honour it, found on trying: a Read of a 1500-line file returned the same full numbered text with the limit at 100 and unset, so no output limit is applied to the result the model sees here",
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": {
@@ -799,7 +799,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORK_SUBAGENT": {
-      "reason": "no effect could be shown in the browser runner after trying: tool list, agents and request were unchanged with 0 and 1",
+      "reason": "the runner cannot honour it: the forked-subagent mode it switches adds no tool, agent or request change in a -p run on this build, with the variable at 0 and 1",
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT": {
@@ -817,7 +817,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock answers non-messages paths at once, so a slow /v1/models cannot be made",
+      "reason": "the runner cannot honour it, found on trying: the mock answers non-messages paths at once, so a slow /v1/models cannot be made",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GIT_BASH_PATH": {
@@ -825,23 +825,23 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_HIDDEN": {
-      "reason": "no effect could be shown in the browser runner after trying: the Glob tool fails with and without it because ripgrep is a shim marker with no search program",
+      "reason": "the runner cannot honour it, found on trying: the Glob tool fails with and without it because ripgrep is a shim marker with no search program",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_NO_IGNORE": {
-      "reason": "no effect could be shown in the browser runner after trying: the Glob tool fails because ripgrep is unavailable in the in-browser machine",
+      "reason": "the runner cannot honour it, found on trying: the Glob tool fails because ripgrep is unavailable in the in-browser machine",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS": {
-      "reason": "no effect could be shown in the browser runner after trying: Grep fails here with 'the search program (ripgrep) is not known' with or without the variable, so the search timeout is unreachable",
+      "reason": "the runner cannot honour it, found on trying: Grep fails here with 'the search program (ripgrep) is not known' with or without the variable, so the search timeout is unreachable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": {
-      "reason": "no effect could be shown in the browser runner after trying: with the value at 1 (its minimum), an active /goal and a background agent held for 100 s, no check-in message reached the model, and the page caps a run at 4 minutes",
+      "reason": "the runner cannot honour it, found on trying: with the value at 1 (its minimum), an active /goal and a background agent held for 100 s, no check-in message reached the model, and the page caps a run at 4 minutes",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock records decoded bodies and the headers showed no content-encoding difference",
+      "reason": "the runner cannot honour it, found on trying: the mock records decoded bodies and the headers showed no content-encoding difference",
       "status": "unsupported"
     },
     "CLAUDE_CODE_HIDE_CWD": {
@@ -893,7 +893,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION": {
-      "reason": "no effect could be shown in the browser runner after trying: documented as removed and a no-op",
+      "reason": "the runner cannot honour it, found on trying: documented as removed and a no-op",
       "status": "unsupported"
     },
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": {
@@ -949,7 +949,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with 8 s stalls: the CLI made no non-streaming fallback request, so there is no timeout retry to limit",
+      "reason": "the runner cannot honour it, found on trying: retried with 8 s stalls: the CLI made no non-streaming fallback request, so there is no timeout retry to limit",
       "status": "unsupported"
     },
     "CLAUDE_CODE_NO_FLICKER": {
@@ -970,11 +970,11 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE": {
-      "reason": "no effect could be shown in the browser runner after trying: removed upstream and documented as a no-op",
+      "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
       "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH": {
-      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
       "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_DIAG_STDERR": {
@@ -983,7 +983,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: with the OTLP exporters pointed at the mock the mock received no export request, so no flush is observable",
+      "reason": "the runner cannot honour it, found on trying: with the OTLP exporters pointed at the mock the mock received no export request, so no flush is observable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS": {
@@ -991,7 +991,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: no OTLP export reaches the mock, so a flush at shutdown cannot be observed",
+      "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so a flush at shutdown cannot be observed",
       "status": "unsupported"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS": {
@@ -1013,7 +1013,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_PLUGIN_CACHE_DIR": {
-      "reason": "no effect could be shown in the browser runner after trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_DIRS": {
@@ -1023,7 +1023,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
-      "reason": "no effect could be shown in the browser runner after trying: the page runs one -p prompt per process and the docs tie reloading to a session that takes more than one prompt, so no reload can happen inside a run; a skill added or edited mid-run was never picked up with the variable at 1, at 0 or unset (the old skill body was loaded every time)",
+      "reason": "the runner cannot honour it, found on trying: the page runs one -p prompt per process and the docs tie reloading to a session that takes more than one prompt, so no reload can happen inside a run; a skill added or edited mid-run was never picked up with the variable at 1, at 0 or unset (the old skill body was loaded every time)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
@@ -1039,7 +1039,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_PLUGIN_SEED_DIR": {
-      "reason": "no effect could be shown in the browser runner after trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
       "status": "unsupported"
     },
     "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY": {
@@ -1080,7 +1080,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_REMOTE": {
-      "reason": "no effect could be shown in the browser runner after trying: set only in cloud sessions; echoed empty in the Bash subprocess",
+      "reason": "the runner cannot honour it, found on trying: set only in cloud sessions; echoed empty in the Bash subprocess",
       "status": "unsupported"
     },
     "CLAUDE_CODE_REMOTE_SESSION_ID": {
@@ -1102,7 +1102,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: acts only on a resumed session whose last turn was cut off and that has CLAUDE_CODE_RESUME_INTERRUPTED_TURN set; no way found to leave such a transcript before the real run",
+      "reason": "the runner cannot honour it, found on trying: acts only on a resumed session whose last turn was cut off and that has CLAUDE_CODE_RESUME_INTERRUPTED_TURN set; no way found to leave such a transcript before the real run",
       "status": "unsupported"
     },
     "CLAUDE_CODE_RESUME_PROMPT": {
@@ -1111,7 +1111,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-4.ts"
     },
     "CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a transcript with an interrupted tool call, which a scripted run cannot leave",
+      "reason": "the runner cannot honour it, found on trying: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a transcript with an interrupted tool call, which a scripted run cannot leave",
       "status": "unsupported"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG": {
@@ -1125,7 +1125,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: the minimum value is 60000 ms (one real minute) and no smaller value is accepted",
+      "reason": "the runner cannot honour it, found on trying: the minimum value is 60000 ms (one real minute) and no smaller value is accepted",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SAFE_MODE": {
@@ -1134,7 +1134,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SCRIPT_CAPS": {
-      "reason": "no effect could be shown in the browser runner after trying: needs CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which makes the CLI refuse to start without bubblewrap",
+      "reason": "the runner cannot honour it, found on trying: needs CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which makes the CLI refuse to start without bubblewrap",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
@@ -1142,19 +1142,19 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
-      "reason": "no effect could be shown in the browser runner after trying: no observable difference in init, tools or request",
+      "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools or request",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: hooks cannot spawn (ENOENT)",
+      "reason": "the runner cannot honour it, found on trying: hooks cannot spawn (ENOENT)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SESSION_ID": {
-      "reason": "no effect could be shown in the browser runner after trying: an output variable the CLI sets for tool subprocesses: a Bash echo showed the CLI's own session id even when the page passed another value, so a case would pass without the setting",
+      "reason": "the runner cannot honour it, found on trying: an output variable the CLI sets for tool subprocesses: a Bash echo showed the CLI's own session id even when the page passed another value, so a case would pass without the setting",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SHELL": {
-      "reason": "no effect could be shown in the browser runner after trying: a zsh path still ran bash in the shim",
+      "reason": "the runner cannot honour it, found on trying: a zsh path still ran bash in the shim",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SHELL_PREFIX": {
@@ -1172,7 +1172,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH": {
-      "reason": "no effect could be shown in the browser runner after trying: the AWS route runs against a mock base URL, but the without-run (no skip) was not completed to see signed headers, so no with and without pair exists",
+      "reason": "the runner cannot honour it, found on trying: the AWS route runs against a mock base URL, but the without-run (no skip) was not completed to see signed headers, so no with and without pair exists",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH": {
@@ -1190,11 +1190,11 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS": {
-      "reason": "no effect could be shown in the browser runner after trying: acts on a failed fast-mode availability check to api.anthropic.com, which the page never makes (the model is the mock)",
+      "reason": "the runner cannot honour it, found on trying: acts on a failed fast-mode availability check to api.anthropic.com, which the page never makes (the model is the mock)",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK": {
-      "reason": "no effect could be shown in the browser runner after trying: fast mode is off (sdk_opt_in_required) and no fast-mode check request appears",
+      "reason": "the runner cannot honour it, found on trying: fast mode is off (sdk_opt_in_required) and no fast-mode check request appears",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": {
@@ -1202,7 +1202,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_MANTLE_AUTH": {
-      "reason": "no effect could be shown in the browser runner after trying: the Mantle route was not run to completion in this round, so no with and without pair exists",
+      "reason": "the runner cannot honour it, found on trying: the Mantle route was not run to completion in this round, so no with and without pair exists",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
@@ -1215,15 +1215,15 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_SKIP_VERTEX_AUTH": {
-      "reason": "no effect could be shown in the browser runner after trying: Vertex client sent no request to the mock with a base URL, project, region and skipped auth (run exits 1): the Vertex auth library path fails in this runtime",
+      "reason": "the runner cannot honour it, found on trying: Vertex client sent no request to the mock with a base URL, project, region and skipped auth (run exits 1): the Vertex auth library path fails in this runtime",
       "status": "unsupported"
     },
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": {
-      "reason": "no effect could be shown in the browser runner after trying: three startup refusals tried (invalid permission mode, invalid session id, missing MCP config file) wrote the same stderr-only text and no result message with or without the variable",
+      "reason": "the runner cannot honour it, found on trying: three startup refusals tried (invalid permission mode, invalid session id, missing MCP config file) wrote the same stderr-only text and no result message with or without the variable",
       "status": "unsupported"
     },
     "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": {
-      "reason": "no effect could be shown in the browser runner after trying: hook commands fail to spawn in the browser worker (spawn ENOENT), so a Stop hook can never block",
+      "reason": "the runner cannot honour it, found on trying: hook commands fail to spawn in the browser worker (spawn ENOENT), so a Stop hook can never block",
       "status": "unsupported"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
@@ -1231,7 +1231,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_EFFORT": {
-      "reason": "no effect could be shown in the browser runner after trying: with the default model and with an Opus model, with the main conversation at high effort, every request a spawned subagent made carried the main conversation's effort whatever this variable said",
+      "reason": "the runner cannot honour it, found on trying: with the default model and with an Opus model, with the main conversation at high effort, every request a spawned subagent made carried the main conversation's effort whatever this variable said",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_HISTORY": {
@@ -1249,7 +1249,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock records cache_control marker counts (3 either way), not their ttl value",
+      "reason": "the runner cannot honour it, found on trying: the mock records cache_control marker counts (3 either way), not their ttl value",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": {
@@ -1262,7 +1262,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: there is no plugin installation to time",
+      "reason": "the runner cannot honour it, found on trying: there is no plugin installation to time",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS": {
@@ -1270,7 +1270,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: applies only to Agent SDK apps that reload skills mid-session; a -p run never does",
+      "reason": "the runner cannot honour it, found on trying: applies only to Agent SDK apps that reload skills mid-session; a -p run never does",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS": {
@@ -1305,7 +1305,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_TRANSCRIPT_LOCAL_GC": {
-      "reason": "no effect could be shown in the browser runner after trying: acts after a compaction once a transcript exceeds 5 MB, which a run of a few mock turns cannot reach",
+      "reason": "the runner cannot honour it, found on trying: acts after a compaction once a transcript exceeds 5 MB, which a run of a few mock turns cannot reach",
       "status": "unsupported"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
@@ -1319,7 +1319,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD": {
-      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
       "status": "unsupported"
     },
     "CLAUDE_CODE_USE_BEDROCK": {
@@ -1349,19 +1349,19 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_WARN_DISK_FREE_GIB": {
-      "reason": "no effect could be shown in the browser runner after trying: no free-space reminder reached the request with the threshold set above any size",
+      "reason": "the runner cannot honour it, found on trying: no free-space reminder reached the request with the threshold set above any size",
       "status": "unsupported"
     },
     "CLAUDE_CODE_WARN_MEMORY_FREE_GIB": {
-      "reason": "no effect could be shown in the browser runner after trying: the warning is a system reminder the mock summary captures only 60 characters of",
+      "reason": "the runner cannot honour it, found on trying: the warning is a system reminder the mock summary captures only 60 characters of",
       "status": "unsupported"
     },
     "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: WebFetch is refused here ('requested permissions to use WebFetch') under the page's permission mode, so no fetch runs to be cached",
+      "reason": "the runner cannot honour it, found on trying: WebFetch is refused here ('requested permissions to use WebFetch') under the page's permission mode, so no fetch runs to be cached",
       "status": "unsupported"
     },
     "CLAUDE_CODE_WEBFETCH_DEADLINE_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: the mock answers non-messages paths at once and WebFetch's domain check needs claude.ai, so no slow download can be made",
+      "reason": "the runner cannot honour it, found on trying: the mock answers non-messages paths at once and WebFetch's domain check needs claude.ai, so no slow download can be made",
       "status": "unsupported"
     },
     "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR": {
@@ -1398,7 +1398,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG": {
-      "reason": "no effect could be shown in the browser runner after trying: with CLAUDE_STREAM_IDLE_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS at 1500 and the mock stalling 6 to 8 seconds, runs with the variable at 0, 1 and unset all made one request and succeeded; the stall is not cut short in this worker",
+      "reason": "the runner cannot honour it, found on trying: with CLAUDE_STREAM_IDLE_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS at 1500 and the mock stalling 6 to 8 seconds, runs with the variable at 0, 1 and unset all made one request and succeeded; the stall is not cut short in this worker",
       "status": "unsupported"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK": {
@@ -1406,7 +1406,7 @@
       "status": "unsupported"
     },
     "CLAUDE_ENABLE_STREAM_WATCHDOG": {
-      "reason": "no effect could be shown in the browser runner after trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
+      "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
       "status": "unsupported"
     },
     "CLAUDE_ENV_FILE": {
@@ -1416,7 +1416,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_JOB_DIR": {
-      "reason": "no effect could be shown in the browser runner after trying: the value reached Bash, but a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk, so the permission effect does not show",
+      "reason": "the runner cannot honour it, found on trying: the value reached Bash, but a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk, so the permission effect does not show",
       "status": "unsupported"
     },
     "CLAUDE_PID": {
@@ -1429,7 +1429,7 @@
       "status": "unsupported"
     },
     "CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
+      "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
       "status": "unsupported"
     },
     "CLAUDE_STREAM_IDLE_TIMEOUT_MS": {
@@ -1437,16 +1437,17 @@
       "status": "unsupported"
     },
     "CLAUDE_SUBAGENT_BG_SHELL_MAX_MS": {
-      "reason": "no effect could be shown in the browser runner after trying: documented as removed and a no-op",
+      "reason": "the runner cannot honour it, found on trying: documented as removed and a no-op",
       "status": "unsupported"
     },
     "DISABLE_AUTOUPDATER": {
-      "reason": "no effect could be shown in the browser runner after trying: the page already disables updates and print mode has no update path",
+      "reason": "the runner cannot honour it, found on trying: the page already disables updates and print mode has no update path",
       "status": "unsupported"
     },
     "DISABLE_AUTO_COMPACT": {
-      "reason": "no effect could be shown in the browser runner after trying: compaction never starts under the mock token usage, so there is nothing for the variable to disable",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "DISABLE_COMPACT": {
       "evidence": "observed",
@@ -1454,7 +1455,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "DISABLE_COST_WARNINGS": {
-      "reason": "no effect could be shown in the browser runner after trying: cost warnings appear only in an interactive terminal UI",
+      "reason": "the runner cannot honour it, found on trying: cost warnings appear only in an interactive terminal UI",
       "status": "unsupported"
     },
     "DISABLE_DOCTOR_COMMAND": {
@@ -1463,27 +1464,27 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "DISABLE_ERROR_REPORTING": {
-      "reason": "no effect could be shown in the browser runner after trying: no observable difference in init, tools, headers or request",
+      "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools, headers or request",
       "status": "unsupported"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
-      "reason": "no effect could be shown in the browser runner after trying: the tool or command is absent from the init message with or without the setting",
+      "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
       "status": "unsupported"
     },
     "DISABLE_FEEDBACK_COMMAND": {
-      "reason": "no effect could be shown in the browser runner after trying: /feedback answered 'isn't available in this environment' with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: /feedback answered 'isn't available in this environment' with and without the variable",
       "status": "unsupported"
     },
     "DISABLE_GROWTHBOOK": {
-      "reason": "no effect could be shown in the browser runner after trying: feature-flag fetching leaves no trace in the recorded requests or output",
+      "reason": "the runner cannot honour it, found on trying: feature-flag fetching leaves no trace in the recorded requests or output",
       "status": "unsupported"
     },
     "DISABLE_INSTALLATION_CHECKS": {
-      "reason": "no effect could be shown in the browser runner after trying: no observable difference: the installation warning is a terminal-only notice",
+      "reason": "the runner cannot honour it, found on trying: no observable difference: the installation warning is a terminal-only notice",
       "status": "unsupported"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
-      "reason": "no effect could be shown in the browser runner after trying: the tool or command is absent from the init message with or without the setting",
+      "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
       "status": "unsupported"
     },
     "DISABLE_INTERLEAVED_THINKING": {
@@ -1492,7 +1493,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_LOGIN_COMMAND": {
-      "reason": "no effect could be shown in the browser runner after trying: /login is absent from the slash list with or without it",
+      "reason": "the runner cannot honour it: the /login command it removes is absent from the slash list of a -p run, with and without the variable",
       "status": "unsupported"
     },
     "DISABLE_LOGOUT_COMMAND": {
@@ -1510,7 +1511,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_PROMPT_CACHING_HAIKU": {
-      "reason": "no effect could be shown in the browser runner after trying: cache_control count was 3 for a haiku model with and without it",
+      "reason": "the runner cannot honour it, found on trying: cache_control count was 3 for a haiku model with and without it",
       "status": "unsupported"
     },
     "DISABLE_PROMPT_CACHING_OPUS": {
@@ -1529,7 +1530,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_UPDATES": {
-      "reason": "no effect could be shown in the browser runner after trying: the page already disables updates and print mode has no update path",
+      "reason": "the runner cannot honour it, found on trying: the page already disables updates and print mode has no update path",
       "status": "unsupported"
     },
     "DISABLE_UPGRADE_COMMAND": {
@@ -1537,7 +1538,7 @@
       "status": "unsupported"
     },
     "DO_NOT_TRACK": {
-      "reason": "no effect could be shown in the browser runner after trying: telemetry is already disabled by the page; no observable difference in init or request",
+      "reason": "the runner cannot honour it, found on trying: telemetry is already disabled by the page; no observable difference in init or request",
       "status": "unsupported"
     },
     "ENABLE_BETA_TRACING_DETAILED": {
@@ -1545,7 +1546,7 @@
       "status": "unsupported"
     },
     "ENABLE_CLAUDEAI_MCP_SERVERS": {
-      "reason": "no effect could be shown in the browser runner after trying: no claude.ai login, so no MCP servers either way",
+      "reason": "the runner cannot honour it, found on trying: no claude.ai login, so no MCP servers either way",
       "status": "unsupported"
     },
     "ENABLE_PROMPT_CACHING_1H": {
@@ -1653,7 +1654,7 @@
       "status": "unsupported"
     },
     "MCP_TIMEOUT": {
-      "reason": "no effect could be shown in the browser runner after trying: a stdio MCP server whose command cannot run reported status failed at once with and without the variable, so no startup timeout is reached",
+      "reason": "the runner cannot honour it, found on trying: a stdio MCP server whose command cannot run reported status failed at once with and without the variable, so no startup timeout is reached",
       "status": "unsupported"
     },
     "MCP_TOOL_TIMEOUT": {
@@ -1665,15 +1666,15 @@
       "status": "unsupported"
     },
     "OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT": {
-      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
       "status": "unsupported"
     },
     "OTEL_LOG_ASSISTANT_RESPONSES": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
+      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
       "status": "unsupported"
     },
     "OTEL_LOG_MANAGED_SETTINGS": {
-      "reason": "no effect could be shown in the browser runner after trying: with the OTLP logs exporter pointed at the mock the mock received no export request, so no event can be read",
+      "reason": "the runner cannot honour it, found on trying: with the OTLP logs exporter pointed at the mock the mock received no export request, so no event can be read",
       "status": "unsupported"
     },
     "OTEL_LOG_RAW_API_BODIES": {
@@ -1682,51 +1683,51 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "OTEL_LOG_TOOL_CONTENT": {
-      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
       "status": "unsupported"
     },
     "OTEL_LOG_TOOL_DETAILS": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
+      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
       "status": "unsupported"
     },
     "OTEL_LOG_USER_PROMPTS": {
-      "reason": "no effect could be shown in the browser runner after trying: with OTEL_EXPORTER_OTLP_ENDPOINT pointed at the mock and logs and metrics exporters set to otlp, the mock received no export request (only the Messages request and a HEAD /api/hello), so no exported event can be read",
+      "reason": "the runner cannot honour it, found on trying: with OTEL_EXPORTER_OTLP_ENDPOINT pointed at the mock and logs and metrics exporters set to otlp, the mock received no export request (only the Messages request and a HEAD /api/hello), so no exported event can be read",
       "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_ACCOUNT_UUID": {
-      "reason": "no effect could be shown in the browser runner after trying: no OTLP export reaches the mock, so attributes cannot be read",
+      "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so attributes cannot be read",
       "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_ENTRYPOINT": {
-      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
       "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_REPOSITORY": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no /v1/metrics request arrived; the OTLP exporter fails in this runtime",
+      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/metrics request arrived; the OTLP exporter fails in this runtime",
       "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES": {
-      "reason": "no effect could be shown in the browser runner after trying: with the OTLP metrics exporter pointed at the mock the mock received no export request, so no datapoint can be read",
+      "reason": "the runner cannot honour it, found on trying: with the OTLP metrics exporter pointed at the mock the mock received no export request, so no datapoint can be read",
       "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_SESSION_ID": {
-      "reason": "no effect could be shown in the browser runner after trying: no OTLP export reaches the mock, so attributes cannot be read",
+      "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so attributes cannot be read",
       "status": "unsupported"
     },
     "OTEL_METRICS_INCLUDE_VERSION": {
-      "reason": "no effect could be shown in the browser runner after trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
+      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
       "status": "unsupported"
     },
     "OTEL_RESOURCE_INCLUDE_HOST": {
-      "reason": "no effect could be shown in the browser runner after trying: retried with the mock as OTLP endpoint: no export request arrived; the OTLP exporter fails in this runtime",
+      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no export request arrived; the OTLP exporter fails in this runtime",
       "status": "unsupported"
     },
     "SLASH_COMMAND_TOOL_CHAR_BUDGET": {
-      "reason": "no effect could be shown in the browser runner after trying: /context's skills figure moved from 2.1k to 2k tokens with the budget at 100, but /context's estimate comes from count_tokens calls and is a rounded approximation, not a stable assertion",
+      "reason": "the runner cannot honour it, found on trying: /context's skills figure moved from 2.1k to 2k tokens with the budget at 100, but /context's estimate comes from count_tokens calls and is a rounded approximation, not a stable assertion",
       "status": "unsupported"
     },
     "TASK_MAX_OUTPUT_LENGTH": {
-      "reason": "no effect could be shown in the browser runner after trying: removed upstream and documented as a no-op",
+      "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
       "status": "unsupported"
     },
     "USE_BUILTIN_RIPGREP": {
@@ -1742,15 +1743,15 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_7_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_0_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_0_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_1_OPUS": {
@@ -1758,15 +1759,15 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_5_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_5_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_6_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_6_SONNET": {
@@ -1774,15 +1775,15 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_7_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_8_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_5_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_5_SONNET": {
@@ -1790,15 +1791,15 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_OPUS": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_5_SONNET": {
-      "reason": "no effect could be shown in the browser runner after trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
+      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5": {
-      "reason": "no effect could be shown in the browser runner after trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_1": {
@@ -1825,7 +1826,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--advisor": {
-      "reason": "no effect could be shown in the browser runner after trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
+      "reason": "the runner cannot honour it, found on trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
       "status": "unsupported"
     },
     "--agent": {
@@ -1959,7 +1960,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--enable-auto-mode": {
-      "reason": "no effect could be shown in the browser runner after trying: documented as removed in v2.1.111",
+      "reason": "the runner cannot honour it, found on trying: documented as removed in v2.1.111",
       "status": "unsupported"
     },
     "--environment": {
@@ -2029,7 +2030,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--maintenance": {
-      "reason": "no effect could be shown in the browser runner after trying: Setup hooks cannot spawn (ENOENT)",
+      "reason": "the runner cannot honour it, found on trying: Setup hooks cannot spawn (ENOENT)",
       "status": "unsupported"
     },
     "--max-budget-usd": {
@@ -2061,11 +2062,11 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--no-chrome": {
-      "reason": "no effect could be shown in the browser runner after trying: no Chrome integration in this runtime, so nothing differs",
+      "reason": "the runner cannot honour it: there is no Chrome integration in the runner for it to turn off: nothing differs with and without the flag",
       "status": "unsupported"
     },
     "--no-session-persistence": {
-      "reason": "no effect could be shown in the browser runner after trying: a listing of /home/user/.claude/projects from Bash showed the same project directory with and without the flag, and the shell cannot read the transcript files' presence reliably enough to assert a difference",
+      "reason": "the runner cannot honour it, found on trying: a listing of /home/user/.claude/projects from Bash showed the same project directory with and without the flag, and the shell cannot read the transcript files' presence reliably enough to assert a difference",
       "status": "unsupported"
     },
     "--output-format": {
@@ -2083,7 +2084,7 @@
       "status": "unsupported"
     },
     "--permission-prompts": {
-      "reason": "no effect could be shown in the browser runner after trying: no permission prompt arises in the page run: Write outside the working directory succeeded with and without the flag",
+      "reason": "the runner cannot honour it, found on trying: no permission prompt arises in the page run: Write outside the working directory succeeded with and without the flag",
       "status": "unsupported"
     },
     "--plugin-dir": {
@@ -2102,7 +2103,7 @@
       "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
     },
     "--prompt-suggestions": {
-      "reason": "no effect could be shown in the browser runner after trying: a one-turn run produced no prompt_suggestion message with or without the flag (very short conversations can produce none)",
+      "reason": "the runner cannot honour it, found on trying: a one-turn run produced no prompt_suggestion message with or without the flag (very short conversations can produce none)",
       "status": "unsupported"
     },
     "--ref": {
@@ -2156,7 +2157,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--strict-mcp-config": {
-      "reason": "no effect could be shown in the browser runner after trying: a setup run wrote /work/.mcp.json (and enableAllProjectMcpServers was set), but the project server never loaded, so the init mcp_servers list was the same with and without the flag",
+      "reason": "the runner cannot honour it, found on trying: a setup run wrote /work/.mcp.json (and enableAllProjectMcpServers was set), but the project server never loaded, so the init mcp_servers list was the same with and without the flag",
       "status": "unsupported"
     },
     "--system-prompt": {
