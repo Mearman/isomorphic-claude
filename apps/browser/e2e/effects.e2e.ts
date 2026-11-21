@@ -65,7 +65,7 @@ const PAGE_READY_TIMEOUT_MS = 30_000;
 const BROWSER_CLOSE_TIMEOUT_MS = 60_000;
 
 /** How many browsers a group of cases is tried on before a bundle that never loads is reported. */
-const BROWSER_ATTEMPTS = 4;
+const BROWSER_ATTEMPTS = 2;
 
 /** How many cases run on one browser before the next group gets a fresh one. */
 const CASES_PER_BROWSER = 40;
@@ -108,7 +108,7 @@ const RUN_LIMIT_MINUTES = 4;
 const RUN_GRACE_MS = 60_000;
 
 /** How long the first run may wait for the Claude Code bundle to load before the browser is given up on and the group of cases starts again on a new one. */
-const FIRST_START_TIMEOUT_MS = 300_000;
+const FIRST_START_TIMEOUT_MS = 840_000;
 
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
