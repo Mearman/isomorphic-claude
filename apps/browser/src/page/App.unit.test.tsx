@@ -457,6 +457,66 @@ describe("App choosing a Claude Code version", () => {
       };
     }
 
+    it("a read of the store that began before a new conversation and ends after its save landed does not bring the old conversation back", async () => {
+      let stored: { turns: unknown; sessionId: string | null } = { turns: [], sessionId: null };
+      const heldReads: (() => void)[] = [];
+      const session = {
+        id: "s",
+        // Each read sees the store as it is when it starts, and ends when the test lets it.
+        load: async () => {
+          const seen = { files: {}, ...stored };
+
+          return new Promise<typeof seen>((resolve) => {
+            heldReads.push(() => {
+              resolve(seen);
+            });
+          });
+        },
+        adopt: () => undefined,
+        seed: async () => Promise.resolve(),
+        replaceFiles: async () => Promise.resolve(),
+        save: async (saved: { turns: unknown; sessionId: string | null }) => {
+          stored = { turns: saved.turns, sessionId: saved.sessionId };
+
+          return Promise.resolve();
+        },
+        watch: () => () => undefined,
+      } as unknown as PageSession;
+      renderApp({ session });
+      // The page's first read of the empty store.
+      await act(async () => {
+        heldReads.shift()?.();
+        await pause(0);
+      });
+      await clickSend();
+      const frame = document.querySelector("iframe");
+      if (frame === null) throw new Error("no frame");
+      fromFrame(frame, {
+        type: "done",
+        out: { stdout: lines(init, assistant({ type: "text", text: "hello" }), done), stderr: "" },
+        exit: 0,
+        errors: [],
+      });
+      // The run's save lands, and the read that follows it is held while the person starts a new conversation.
+      await act(async () => {
+        await pause(0);
+      });
+      await userEvent.click(screen.getByRole("button", { name: "New chat" }));
+      await act(async () => {
+        await pause(0);
+      });
+      // The reads end newest first, so the ones that began before the new conversation end last.
+      await act(async () => {
+        while (heldReads.length > 0) heldReads.pop()?.();
+        await pause(0);
+      });
+      await act(async () => {
+        await pause(0);
+      });
+
+      expect(document.getElementById("output")?.textContent.trim()).toBe("");
+    });
+
     it("a read of the store that finishes while a later save is being written does not bring back the conversation the page just started again", async () => {
       const { session, finish, pending } = slowSession();
       renderApp({ session });
