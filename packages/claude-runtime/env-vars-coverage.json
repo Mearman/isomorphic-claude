@@ -1931,8 +1931,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--debug": {
-      "reason": "no effect could be shown in the browser runner after trying: debug output goes to the CLI's debug log or stderr; --debug=startup changed nothing in the stream, files or requests the page exposes",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--debug-file": {
       "evidence": "observed",

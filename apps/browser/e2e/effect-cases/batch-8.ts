@@ -1,4 +1,4 @@
-import type { EffectCase } from "./types.ts";
+import type { EffectCase, RunView } from "./types.ts";
 
 /** Cases that turn off compaction, shown against the compaction a small context window makes the CLI start. */
 export const BATCH_8_CASES: readonly EffectCase[] = [
@@ -10,5 +10,22 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
       raw.includes('"terminal_reason":"blocking_limit"') && !raw.includes('"status":"compacting"')
         ? "the CLI stopped at the context limit instead of compacting"
         : undefined,
+  },
+  {
+    covers: ["--debug"],
+    // Debug logging writes a log file under the configuration directory, which a run without it does not create.
+    flags: "--debug",
+    plan: ({ toolNames, results }) =>
+      toolNames.includes("Bash") && results.length < 1
+        ? {
+            tool: "Bash",
+            input: { command: "ls /home/user/.claude/debug 2>&1 | head -3; echo end" },
+          }
+        : undefined,
+    shows: ({ toolResults }: Readonly<RunView>): string | undefined => {
+      const text = toolResults[0]?.text ?? "";
+
+      return text.includes(".txt") ? "a debug log file was written" : undefined;
+    },
   },
 ];
