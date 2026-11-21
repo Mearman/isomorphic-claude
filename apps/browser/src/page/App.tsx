@@ -123,11 +123,13 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
       reload();
     });
   }, [session, running, signature, state.turns, state.sessionId, reload]);
+  // The read of the session's files that follows the end of a run: a message sent before it lands would start its process on files that lack what the run last wrote, such as the transcript the conversation resumes from.
+  const filesRefresh = useRef<Promise<void>>(Promise.resolve());
   const onMessage = useCallback(
     (message: FrameMessage) => {
       if (session !== undefined && message.type === "done") {
         // The run's last writes may follow the last change this tab heard of: read the files once more.
-        void session.load().then((snapshot) => {
+        filesRefresh.current = session.load().then((snapshot) => {
           dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
         });
       }
@@ -148,9 +150,11 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
 
         return;
       }
-      void session.seed(STARTING_FILES).then(() => {
-        dispatch({ type: "send", origin, session: session.id });
-      });
+      void filesRefresh.current
+        .then(async () => session.seed(STARTING_FILES))
+        .then(() => {
+          dispatch({ type: "send", origin, session: session.id });
+        });
     };
     if (!needsCode(state) || !validateOptions(state.options, state.credential).ok) {
       dispatchSend();

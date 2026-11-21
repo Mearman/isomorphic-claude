@@ -372,6 +372,61 @@ describe("App choosing a Claude Code version", () => {
     expect(document.querySelector("iframe")).toBeNull();
   });
 
+  describe("a message sent as a run ends", () => {
+    it("starts its process on the files the run's last read returns, not the ones the page held before it", async () => {
+      const TRANSCRIPT = "/home/user/.claude/projects/-work/session.jsonl";
+      let release: () => void = () => undefined;
+      const slow = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let slowNext = false;
+      const session = {
+        id: "s",
+        // The read the page makes when a run ends is slow, and holds what the run wrote last.
+        load: async () => {
+          const mine = slowNext;
+          slowNext = false;
+          if (mine) await slow;
+
+          return { files: mine ? { [TRANSCRIPT]: "turn" } : {}, turns: [], sessionId: null };
+        },
+        adopt: () => undefined,
+        seed: async () => Promise.resolve(),
+        replaceFiles: async () => Promise.resolve(),
+        save: async () => Promise.resolve(),
+        watch: () => () => undefined,
+      } as unknown as PageSession;
+      renderApp({ session });
+      await act(async () => {
+        await pause(0);
+      });
+      await clickSend();
+      const frame = document.querySelector("iframe");
+      if (frame === null) throw new Error("no frame");
+      slowNext = true;
+      fromFrame(frame, {
+        type: "done",
+        out: { stdout: lines(init, assistant({ type: "text", text: "hello" }), done), stderr: "" },
+        exit: 0,
+        errors: [],
+      });
+      // The next message is sent while that read is still pending.
+      await userEvent.type(document.getElementById("prompt") ?? document.body, "again");
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await act(async () => {
+        await pause(0);
+      });
+      expect(status()).not.toBe("running");
+      await act(async () => {
+        release();
+        await pause(20);
+      });
+
+      expect(status()).toBe("running");
+      expect(Object.keys(window.__SCENARIO?.files ?? {})).toContain(TRANSCRIPT);
+    });
+  });
+
   describe("with a stored session", () => {
     /** A stored session whose writes finish when the test says: `load` returns what the last finished write holds. */
     function slowSession(): { session: PageSession; finish: () => void; pending: () => number } {
