@@ -563,8 +563,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS": {
-      "reason": "the runner cannot honour it, found on trying: the system prompt differed only by the per-run billing hash: /work is not a git repository, so there is no git section to remove",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT": {
       "evidence": "observed",
@@ -1516,8 +1517,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_PROMPT_CACHING_HAIKU": {
-      "reason": "the runner cannot honour it, found on trying: cache_control count was 3 for a haiku model with and without it",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "DISABLE_PROMPT_CACHING_OPUS": {
       "evidence": "observed",

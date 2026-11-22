@@ -115,4 +115,27 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the CLI compacted at the lowered threshold"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"],
+    // The git attribution reminder the CLI adds to the conversation is left out, while the prompt itself still arrives.
+    env: "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined => {
+      const text = request?.messageText ?? "";
+
+      return text.includes("probe CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS") &&
+        !text.includes("Attribution for git commits")
+        ? "the git attribution reminder was left out of the conversation"
+        : undefined;
+    },
+  },
+  {
+    covers: ["DISABLE_PROMPT_CACHING_HAIKU"],
+    // A Haiku model's requests carry no cache markers; the same request without the variable carries three.
+    flags: "--model haiku",
+    env: "DISABLE_PROMPT_CACHING_HAIKU=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request !== undefined && request.body.cacheControlCount === 0
+        ? "the Haiku request carried no cache markers"
+        : undefined,
+  },
 ];
