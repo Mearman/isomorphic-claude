@@ -38,4 +38,16 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the CLI asked the API instead of compacting to an assumed window"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_NEW_INIT"],
+    // The variable switches the /init command to its newer form, whose description in the skill list the CLI puts into the conversation names skills and hooks, where the older one names only the CLAUDE.md file.
+    env: "CLAUDE_CODE_NEW_INIT=1",
+    prompt: "/init",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.messageText.includes(
+        "Initialize new CLAUDE.md file(s) and optional skills/hooks",
+      ) === true
+        ? "the CLI described /init in its newer form"
+        : undefined,
+  },
 ];
