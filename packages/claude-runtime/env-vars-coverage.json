@@ -642,6 +642,10 @@
       "reason": "needs a safety classifier flagging a request; the mock model has no classifier and the mock cannot return one (documented as the behaviour switchModelsOnFlag controls)",
       "status": "unsupported"
     },
+    "CLAUDE_CODE_DISABLE_SHELL_HEAD_START": {
+      "reason": "It turns off a head start: the CLI runs the shell's start-up files while the model is still writing the session's first Bash command, so the command starts sooner once approved. In the CLI bundle the variable only makes the head-start check return \"switched_off\", and a run without it is the same except for timing: the command, its result and everything the model receives are unchanged. The runner's shell is a shim with no start-up files to run ahead.",
+      "status": "unsupported"
+    },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
       "reason": "the runner cannot honour it, found on trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
       "status": "unsupported"
