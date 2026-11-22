@@ -820,7 +820,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: the mock answers non-messages paths at once, so a slow /v1/models cannot be made",
+      "reason": "With the mock holding every /v1/models answer back for 20 s and the timeout set to 500 ms, the run made no /v1/models request at all, with the variable set or unset, so the gateway model discovery this timeout bounds never runs against the page's gateway.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GIT_BASH_PATH": {
