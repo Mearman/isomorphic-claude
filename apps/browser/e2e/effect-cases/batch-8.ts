@@ -138,4 +138,23 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the Haiku request carried no cache markers"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD"],
+    // With the guard off the Bedrock client does not stop at the stream reply's content type, so it goes on to a second, non-streaming request; with the guard it stops after the one.
+    env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD=1",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 2 && requests[1]?.url.endsWith("/invoke") === true
+        ? "the Bedrock client went on to the non-streaming request"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH"],
+    // The request to the Anthropic-on-AWS route carries the workspace id but no API key header when the CLI skips its own auth; without the variable it signs in with the key.
+    env: "CLAUDE_CODE_USE_ANTHROPIC_AWS=1\nANTHROPIC_AWS_WORKSPACE_ID=probe-workspace\nANTHROPIC_AWS_API_KEY=probe-key\nANTHROPIC_AWS_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.headers["anthropic-workspace-id"] === "probe-workspace" &&
+      request.headers["x-api-key"] === undefined
+        ? "the AWS-route request went out without an API key header"
+        : undefined,
+  },
 ];

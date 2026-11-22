@@ -488,8 +488,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD": {
-      "reason": "the runner cannot honour it, found on trying: the without-run on a mock Bedrock base URL fails with the content-type error, but the with-run was not completed, so no pair exists",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF": {
       "reason": "It concerns a background-session supervisor handing work to the session's next process, and the run is one foreground -p process.",
@@ -1183,8 +1184,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH": {
-      "reason": "the runner cannot honour it, found on trying: the AWS route runs against a mock base URL, but the without-run (no skip) was not completed to see signed headers, so no with and without pair exists",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH": {
       "reason": "works only on the remote machine provider, which the page cannot select: Skips Google auth for the Anthropic-on-Google-Cloud gateway.",
@@ -1290,7 +1292,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
-      "reason": "only colours diff output in the TUI; print-mode stream and tool results are identical (reported by the earlier attempt, not re-run by me)",
+      "reason": "It only colours diff output in the terminal UI. Run with it set to 0 and unset, a plain -p run sent the same request, with the same header names, auth and init line, so the colouring is not observable in print mode.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_TASK_LIST_ID": {
