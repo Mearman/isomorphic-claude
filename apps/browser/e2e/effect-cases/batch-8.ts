@@ -101,4 +101,18 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "a subagent request carried the 1h cache ttl"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"],
+    // Compaction follows the usage the model reports: with the threshold at 1 per cent a reply that reports a full-looking context makes the CLI compact before its next request, and without the override the same usage leaves the conversation alone.
+    env: "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=1",
+    inputTokens: 50_000,
+    plan: ({ toolNames, results }) =>
+      toolNames.includes("Bash") && results.length < 1
+        ? { tool: "Bash", input: { command: "echo hi" } }
+        : undefined,
+    shows: ({ raw }: Readonly<RunView>): string | undefined =>
+      raw.includes('"status":"compacting"')
+        ? "the CLI compacted at the lowered threshold"
+        : undefined,
+  },
 ];

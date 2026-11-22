@@ -212,6 +212,16 @@ describe("startMockMessages", () => {
     expect(requests.at(-1)?.body.cacheControlCount).toBe(3);
   });
 
+  it("reports the input token count it was given as the usage of every reply", async () => {
+    const { port } = await mock({ script: "text", inputTokens: 123_456 });
+    const message = await ask(port, conversation(0));
+    const usage = message["usage"];
+
+    expect(
+      typeof usage === "object" && usage !== null ? Reflect.get(usage, "input_tokens") : undefined,
+    ).toBe(123_456);
+  });
+
   it("works in the directory it is given", async () => {
     const { port } = await mock({ script: "tools", workDir: "/elsewhere" });
     const message = await ask(port, conversation(0));

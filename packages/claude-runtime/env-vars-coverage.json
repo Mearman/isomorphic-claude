@@ -277,8 +277,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": {
-      "reason": "the runner cannot honour it, found on trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with the override at 1 made no compaction request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_AUTO_BACKGROUND_TASKS": {
       "reason": "the subagent moves to the background only after about two minutes and no variable shortens it; a held subagent reply of 8 seconds showed no backgrounding, and a case of over two minutes exceeds the run's bounded time",
@@ -361,7 +362,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": {
-      "reason": "the runner cannot honour it, found on trying: compaction is driven by the model-reported token usage, which the mock fixes at 10 input tokens; a run with a 100000 window made no compaction request",
+      "reason": "With the mock reporting 50000 input tokens, a window of 3000 and a Bash call so the CLI read that usage on a second request, the run made the same two requests and showed no compaction with the variable set and unset; unlike the percentage threshold, the window did not change when the CLI compacts here, so no effect could be shown.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {

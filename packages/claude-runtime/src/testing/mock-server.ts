@@ -26,6 +26,8 @@ export interface MockOptions {
    * Makes a request to `/v1/messages` fail or stall instead of being answered. It is called once per such request, in order, with the 1-based count of those requests so far, and returns what to do: `undefined` answers normally, `{ status }` answers that HTTP status with an API error body (and an optional `retryAfterSeconds` header), `{ stallMs }` holds the response open that long before answering normally, and `{ drop: true }` closes the connection without answering.
    */
   fault?: (attempt: number) => Fault | undefined;
+  /** The input token count every reply reports as its usage, where the CLI reads how full the conversation is (what drives compaction). Defaults to a small fixed count. */
+  inputTokens?: number;
 }
 
 /** What a faulted request gets instead of an answer. */
@@ -392,12 +394,8 @@ function summarise(
 type StreamEvent = readonly [name: string, data: object];
 
 /** The events of a streamed reply that holds `blocks`. */
-function streamEvents(
-  id: string,
-  model: string,
-  blocks: readonly ReplyBlock[],
-  stopReason: string,
-): readonly StreamEvent[] {
+function streamEvents(id: string, model: string, reply: Reply): readonly StreamEvent[] {
+  const { blocks, stopReason, inputTokens } = reply;
   const events: StreamEvent[] = [
     [
       "message_start",
@@ -410,7 +408,7 @@ function streamEvents(
           model,
           content: [],
           stop_reason: null,
-          usage: { input_tokens: INPUT_TOKENS, output_tokens: 1 },
+          usage: { input_tokens: inputTokens, output_tokens: 1 },
         },
       },
     ],
@@ -480,6 +478,7 @@ interface Reply {
   id: string;
   blocks: readonly ReplyBlock[];
   stopReason: string;
+  inputTokens: number;
 }
 
 /** Answers a Messages request with `blocks`, as server-sent events when the request asked to stream and as one JSON message otherwise. */
@@ -495,7 +494,7 @@ function sendMessage(
   reply: Reply,
   stall?: Stall,
 ): void {
-  const { id, blocks, stopReason } = reply;
+  const { id, blocks, stopReason, inputTokens } = reply;
   const model = request.model ?? "mock";
   if (request.stream === true) {
     response.writeHead(OK, {
@@ -503,7 +502,7 @@ function sendMessage(
       "cache-control": "no-cache",
       ...CORS,
     });
-    const events = streamEvents(id, model, blocks, stopReason);
+    const events = streamEvents(id, model, reply);
     const write = (list: typeof events): void => {
       for (const [name, data] of list) {
         response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -535,7 +534,7 @@ function sendMessage(
       content: blocks,
       stop_reason: stopReason,
       stop_sequence: null,
-      usage: { input_tokens: INPUT_TOKENS, output_tokens: OUTPUT_TOKENS },
+      usage: { input_tokens: inputTokens, output_tokens: OUTPUT_TOKENS },
     }),
   );
 }
@@ -581,6 +580,7 @@ export async function startMockMessages(
           id,
           blocks: [{ type: "text", text: PLAIN_REPLY }],
           stopReason: "end_turn",
+          inputTokens: options.inputTokens ?? INPUT_TOKENS,
         },
         { afterStartMs: midStreamStallMs, timers },
       );
@@ -611,6 +611,7 @@ export async function startMockMessages(
             },
           ],
           stopReason: "tool_use",
+          inputTokens: options.inputTokens ?? INPUT_TOKENS,
         },
         { afterStartMs: midStreamStallMs, timers },
       );
@@ -625,6 +626,7 @@ export async function startMockMessages(
         id,
         blocks: [{ type: "text", text: reply }],
         stopReason: "end_turn",
+        inputTokens: options.inputTokens ?? INPUT_TOKENS,
       },
       { afterStartMs: midStreamStallMs, timers },
     );

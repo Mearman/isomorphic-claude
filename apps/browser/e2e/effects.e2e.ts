@@ -217,12 +217,13 @@ async function runCase(
     }
   }
   const own =
-    effect.plan === undefined && effect.fault === undefined
+    effect.plan === undefined && effect.fault === undefined && effect.inputTokens === undefined
       ? undefined
       : await startMockMessages({
           script: effect.plan === undefined ? "text" : "tools",
           ...(effect.plan === undefined ? {} : { plan: effect.plan }),
           ...(effect.fault === undefined ? {} : { fault: effect.fault }),
+          ...(effect.inputTokens === undefined ? {} : { inputTokens: effect.inputTokens }),
         });
   try {
     const mock = own ?? text;
