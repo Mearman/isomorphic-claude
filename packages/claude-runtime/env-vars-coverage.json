@@ -1117,8 +1117,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-4.ts"
     },
     "CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS": {
-      "reason": "With a session transcript written by a setup run that ends in a tool call and its result with no reply, resumed with --continue and CLAUDE_CODE_RESUME_INTERRUPTED_TURN set, the run made the same two requests and the message text was the same length with and without the variable, so no change could be shown; a transcript whose tool call has no result at all has not been built.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG": {
       "evidence": "observed",

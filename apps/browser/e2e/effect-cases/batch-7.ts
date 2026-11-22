@@ -29,7 +29,7 @@ const ENTRY_COMMON = {
 } as const;
 
 /** A session transcript cut off in the middle of a turn: the user asked, the model made a tool call and the result came back, but no reply followed. */
-function interruptedTranscript(): string {
+function interruptedTranscript(withResult = true): string {
   const at = (offsetMs: number): string => new Date(Date.now() - AGE_MS + offsetMs).toISOString();
   const entries: readonly Record<string, unknown>[] = [
     {
@@ -77,7 +77,7 @@ function interruptedTranscript(): string {
     },
   ];
 
-  return `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`;
+  return `${(withResult ? entries : entries.slice(0, 2)).map((entry) => JSON.stringify(entry)).join("\n")}\n`;
 }
 
 function oneBash(command: string, extra: Readonly<Record<string, unknown>> = {}) {
@@ -106,6 +106,19 @@ const interrupted = {
           input: {
             file_path: `${CONFIG_DIR}/projects/-work/${INTERRUPTED_SESSION}.jsonl`,
             content: interruptedTranscript(),
+          },
+        }
+      : undefined,
+};
+
+const cutOff = {
+  plan: ({ results }: Readonly<StepContext>): Step | undefined =>
+    results.length === 0
+      ? {
+          tool: "Write",
+          input: {
+            file_path: `${CONFIG_DIR}/projects/-work/${INTERRUPTED_SESSION}.jsonl`,
+            content: interruptedTranscript(false),
           },
         }
       : undefined,
@@ -220,6 +233,18 @@ export const BATCH_7_CASES: readonly EffectCase[] = [
     shows: ({ requests }: Readonly<RunView>): string | undefined =>
       requests.length === 1 && requests[0]?.messageText.includes("probe-resume-turn") === true
         ? "the turn too old to continue was left, and the prompt went out in the one request"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS"],
+    // The transcript ends in a tool call with no result; with the variable the resumed request shows that cut-off call and tells the model to continue from where it left off, and without it the request does not.
+    flags: "--continue",
+    env: `${RESUME}\nCLAUDE_CODE_RESUME_INTERRUPTED_TURN=1\nCLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS=1`,
+    prompt: "probe-resume-turn",
+    setup: cutOff,
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests[0]?.messageText.includes("Continue from where you left off.") === true
+        ? "the resumed request showed the cut-off call and continued from it"
         : undefined,
   },
 ];
