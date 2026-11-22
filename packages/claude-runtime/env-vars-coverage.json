@@ -40,8 +40,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "ANTHROPIC_BEDROCK_MANTLE_BASE_URL": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Endpoint override read by the CLI.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_BEDROCK_REGION_PREFIX": {
       "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_BEDROCK.",
@@ -1215,8 +1216,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_MANTLE_AUTH": {
-      "reason": "the runner cannot honour it, found on trying: the Mantle route was not run to completion in this round, so no with and without pair exists",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
       "reason": "the memory is of models a real Bedrock or Vertex account cannot invoke; the Bedrock route sent a request to the mock and failed on its binary event-stream check, the Vertex route exits 1 with no request (Google auth library), so no account access check runs",
@@ -1349,8 +1351,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_USE_MANTLE": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Bedrock Mantle via fetch; credentials by AWS env vars or a bearer token.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_USE_POWERSHELL_TOOL": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/provider-node/src/node-provider.ts:49 (host platform reported from the real machine) and node-exec.ts (real programs, so a pwsh on the machine can run)",

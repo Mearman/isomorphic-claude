@@ -157,4 +157,29 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the AWS-route request went out without an API key header"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_SKIP_MANTLE_AUTH"],
+    // Without the variable the Mantle client looks for AWS credentials or a bearer token, finds none and sends nothing; with it the request goes out unsigned.
+    env: "CLAUDE_CODE_USE_MANTLE=1\nANTHROPIC_BEDROCK_MANTLE_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_SKIP_MANTLE_AUTH=1",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 1 ? "the Mantle client sent its request without credentials" : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_BEDROCK_MANTLE_BASE_URL"],
+    // The Mantle client sends to the address this names; left unset it targets a real AWS host and nothing reaches the mock.
+    env: "CLAUDE_CODE_USE_MANTLE=1\nANTHROPIC_BEDROCK_MANTLE_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_SKIP_MANTLE_AUTH=1",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 1
+        ? "the Mantle request reached the address the variable names"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_USE_MANTLE"],
+    // The Mantle route carries none of the page's API key header; without the variable the request is the page's own, with that header.
+    env: "CLAUDE_CODE_USE_MANTLE=1\nANTHROPIC_BEDROCK_MANTLE_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_SKIP_MANTLE_AUTH=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request !== undefined && request.headers["x-api-key"] === undefined
+        ? "the request went by the Mantle route, without the page's API key header"
+        : undefined,
+  },
 ];
