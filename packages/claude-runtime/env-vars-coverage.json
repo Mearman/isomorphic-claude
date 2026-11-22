@@ -155,7 +155,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "ANTHROPIC_FEDERATION_RULE_ID": {
-      "reason": "Federation applies only when no API key or OAuth token is set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (and ANTHROPIC_BASE_URL) and a caller cannot omit them, so the exchange never runs (precedence taken from the documentation, not verified in code).",
+      "reason": "The CLI picks the federation source whenever this and ANTHROPIC_ORGANIZATION_ID are set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN and a caller cannot omit them; a run with both federation variables set beside the page's key authenticated with that key, made no token exchange request and exited 0, so the exchange never runs here and the variable cannot change a request.",
       "status": "unsupported"
     },
     "ANTHROPIC_FOUNDRY_API_KEY": {
