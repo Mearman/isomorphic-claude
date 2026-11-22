@@ -725,7 +725,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": {
-      "reason": "the runner cannot honour it, found on trying: its effect is not in the headers, body fields or tool names the mock records",
+      "reason": "With the mock recording every tool's declared input properties as well as the headers and body fields, a run with the variable set and one without sent the same anthropic-beta header and tool schemas, with no fine-grained or eager streaming property in either, so no effect could be shown.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": {
@@ -1358,7 +1358,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_WARN_MEMORY_FREE_GIB": {
-      "reason": "the runner cannot honour it, found on trying: the warning is a system reminder the mock summary captures only 60 characters of",
+      "reason": "With the threshold set at 100000 GiB, far above any machine's free memory, the full text of every message the model received (not a cut-down summary) carried no memory warning with the variable set or unset, so the check this variable tunes produced nothing observable in a -p run here.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS": {
