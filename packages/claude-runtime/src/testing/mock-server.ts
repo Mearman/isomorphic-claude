@@ -310,7 +310,7 @@ function cacheTtlsIn(value: unknown): readonly string[] {
   if (typeof value !== "object" || value === null) return [];
 
   return Object.entries(value).flatMap(([name, item]) => {
-    const ttl =
+    const ttl: unknown =
       name === "cache_control" && typeof item === "object" && item !== null
         ? Reflect.get(item, "ttl")
         : undefined;
