@@ -134,7 +134,7 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     flags: "--model haiku",
     env: "DISABLE_PROMPT_CACHING_HAIKU=1",
     shows: ({ request }: Readonly<RunView>): string | undefined =>
-      request !== undefined && request.body.cacheControlCount === 0
+      request?.body.cacheControlCount === 0
         ? "the Haiku request carried no cache markers"
         : undefined,
   },
