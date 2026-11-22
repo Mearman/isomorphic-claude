@@ -98,6 +98,8 @@ export interface RequestSummary {
     readonly outputConfig?: unknown;
     /** How many `cache_control` markers the request carries, anywhere in its system, messages and tools. */
     readonly cacheControlCount: number;
+    /** The `ttl` of every `cache_control` marker the request carries, in order; a marker without one contributes nothing. */
+    readonly cacheControlTtls: readonly string[];
     /** The `metadata` field, as sent. */
     readonly metadata?: unknown;
   };
@@ -302,6 +304,21 @@ function countKey(value: unknown, key: string): number {
   );
 }
 
+/** The `ttl` of every `cache_control` object found anywhere inside `value`, in document order. */
+function cacheTtlsIn(value: unknown): readonly string[] {
+  if (Array.isArray(value)) return value.flatMap((item) => cacheTtlsIn(item));
+  if (typeof value !== "object" || value === null) return [];
+
+  return Object.entries(value).flatMap(([name, item]) => {
+    const ttl =
+      name === "cache_control" && typeof item === "object" && item !== null
+        ? Reflect.get(item, "ttl")
+        : undefined;
+
+    return [...(typeof ttl === "string" ? [ttl] : []), ...cacheTtlsIn(item)];
+  });
+}
+
 /** The summary the mock records of a request. */
 function summarise(
   method: string,
@@ -349,6 +366,7 @@ function summarise(
       ...(request.output_config === undefined ? {} : { outputConfig: request.output_config }),
       ...(request.metadata === undefined ? {} : { metadata: request.metadata }),
       cacheControlCount: countKey(request, "cache_control"),
+      cacheControlTtls: cacheTtlsIn(request),
     },
     toolCount: request.tools?.length ?? 0,
     toolNames: toolNamesOf(request),

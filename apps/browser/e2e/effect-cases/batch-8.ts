@@ -81,4 +81,24 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the CLI exited after initialisation without asking the model"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL"],
+    // A subagent's requests carry the chosen ttl on their cache markers; without the variable they carry none.
+    env: "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h",
+    plan: ({ toolNames, results }) =>
+      toolNames.includes("Agent") && results.length < 1
+        ? {
+            tool: "Agent",
+            input: {
+              description: "probe",
+              prompt: "reply with the word ok",
+              subagent_type: "general-purpose",
+            },
+          }
+        : undefined,
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.some((entry) => entry.body.cacheControlTtls.includes("1h"))
+        ? "a subagent request carried the 1h cache ttl"
+        : undefined,
+  },
 ];

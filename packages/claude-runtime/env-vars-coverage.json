@@ -1252,8 +1252,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": {
-      "reason": "the runner cannot honour it, found on trying: the mock records cache_control marker counts (3 either way), not their ttl value",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": {
       "evidence": "observed",

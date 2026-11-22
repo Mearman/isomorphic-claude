@@ -188,6 +188,30 @@ describe("startMockMessages", () => {
     });
   });
 
+  it("records the ttl of every cache_control marker, in order", async () => {
+    const { port, requests } = await mock({ script: "text" });
+    await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: JSON.stringify({
+        system: [{ type: "text", text: "s", cache_control: { type: "ephemeral", ttl: "1h" } }],
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "a", cache_control: { type: "ephemeral" } },
+              { type: "text", text: "b", cache_control: { type: "ephemeral", ttl: "5m" } },
+            ],
+          },
+        ],
+      }),
+    });
+
+    expect(requests.at(-1)?.body.cacheControlTtls).toEqual(["1h", "5m"]);
+    expect(requests.at(-1)?.body.cacheControlCount).toBe(3);
+  });
+
   it("works in the directory it is given", async () => {
     const { port } = await mock({ script: "tools", workDir: "/elsewhere" });
     const message = await ask(port, conversation(0));
