@@ -210,4 +210,16 @@ export const BATCH_7_CASES: readonly EffectCase[] = [
         : undefined;
     },
   },
+  {
+    covers: ["CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS"],
+    // The interrupted turn is a minute old and the limit one second, so the CLI does not continue it on its own: the prompt goes out in the one request, where without the limit a request for the interrupted turn comes first.
+    flags: "--continue",
+    env: `${RESUME}\nCLAUDE_CODE_RESUME_INTERRUPTED_TURN=1\nCLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS=1000`,
+    prompt: "probe-resume-turn",
+    setup: interrupted,
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 1 && requests[0]?.messageText.includes("probe-resume-turn") === true
+        ? "the turn too old to continue was left, and the prompt went out in the one request"
+        : undefined,
+  },
 ];

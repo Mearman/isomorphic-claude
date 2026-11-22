@@ -1107,8 +1107,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS": {
-      "reason": "the runner cannot honour it, found on trying: acts only on a resumed session whose last turn was cut off and that has CLAUDE_CODE_RESUME_INTERRUPTED_TURN set; no way found to leave such a transcript before the real run",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_RESUME_PROMPT": {
       "evidence": "observed",
@@ -1116,7 +1117,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-4.ts"
     },
     "CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS": {
-      "reason": "the runner cannot honour it, found on trying: needs CLAUDE_CODE_RESUME_INTERRUPTED_TURN and a transcript with an interrupted tool call, which a scripted run cannot leave",
+      "reason": "With a session transcript written by a setup run that ends in a tool call and its result with no reply, resumed with --continue and CLAUDE_CODE_RESUME_INTERRUPTED_TURN set, the run made the same two requests and the message text was the same length with and without the variable, so no change could be shown; a transcript whose tool call has no result at all has not been built.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG": {
