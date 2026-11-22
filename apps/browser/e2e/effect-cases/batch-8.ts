@@ -62,4 +62,14 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         : undefined;
     },
   },
+  {
+    covers: ["--system-prompt-snapshot"],
+    // The setup run records the system prompt without the marker; the run that resumes it passes the marker, and only with the snapshot off is the prompt rendered afresh: with the default (on) the CLI reuses the record and the marker never reaches the model.
+    flags: "--system-prompt-snapshot off --append-system-prompt SNAPSHOTMARKER42",
+    setup: { plan: (): undefined => undefined },
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.body.system.includes("SNAPSHOTMARKER42") === true
+        ? "the resumed run rendered the system prompt afresh, with the new text"
+        : undefined,
+  },
 ];

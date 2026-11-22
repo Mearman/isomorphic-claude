@@ -2175,8 +2175,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--system-prompt-snapshot": {
-      "reason": "ran a three-request run (Write of a CLAUDE.md, then Bash) with off and on: system prompt length and message counts were identical in every request, as the CLAUDE.md the model wrote mid-run is not reloaded into the system prompt either way",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--teammate-mode": {
       "evidence": "observed",
