@@ -72,4 +72,13 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the resumed run rendered the system prompt afresh, with the new text"
         : undefined,
   },
+  {
+    covers: ["--init-only"],
+    // The CLI runs its initialisation and exits before it asks the model anything, so the run ends cleanly with no request at all; without the flag the same prompt reaches the model.
+    flags: "--init-only",
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status === "exit 0" && requests.length === 0
+        ? "the CLI exited after initialisation without asking the model"
+        : undefined,
+  },
 ];

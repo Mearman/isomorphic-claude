@@ -85,7 +85,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": {
-      "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
+      "reason": "The description is also used as the CLI's own description of the Fable alias, but with and without it (the alias pointed at a custom model id and a marker in the description), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": {
@@ -111,7 +111,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "no request field differs: with ANTHROPIC_DEFAULT_HAIKU_MODEL set to probe-haiku, claude-haiku-4-5 or claude-3-5-haiku-20241022 and CLAUDE_CODE_EFFORT_LEVEL=high, values none, effort, thinking, effort,thinking,adaptive_thinking and bogus all produced the identical model, thinking and output_config (probe-haiku: adaptive thinking, effort high; haiku-4-5: budget thinking, no effort; 3-5-haiku: neither); the capability list has no effect on what the CLI sends in this build",
+      "reason": "It declares which capabilities the custom Haiku model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_MODEL": {
@@ -133,7 +133,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "ran custom model/pinned Opus alias with the capability list set to effort,thinking, effort, thinking, adaptive_thinking,interleaved_thinking and bogus, against the same runs without it, for claude-opus-4-1, claude-sonnet-4-5 and unknown model ids, with the effort level variable set: model, thinking, output_config, max_tokens and anthropic-beta were identical in every pair, so the list changes no field the CLI sends in a non-interactive run (it feeds the interactive /model and /effort pickers)",
+      "reason": "It declares which capabilities the custom Opus model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL": {
@@ -142,7 +142,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION": {
-      "reason": "It only labels a row of the interactive /model picker, which a -p stream-json run never renders.",
+      "reason": "The description is also used as the CLI's own description of the Sonnet alias, but with and without it (the alias pointed at a custom model id and a marker in the description), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": {
@@ -704,7 +704,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_ENABLE_AUTO_MODE": {
-      "reason": "the runner cannot honour it: the docs record it as accepted for compatibility and having no effect",
+      "reason": "It enables the auto permission mode, but with and without it (--permission-mode auto in both runs), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
@@ -749,7 +749,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
-      "reason": "the runner cannot honour it: the OTLP exporter it switches on fails in this runtime before sending anything (a read of 'bind' of undefined), so nothing reaches a collector pointed at the mock with or without the variable",
+      "reason": "It switches telemetry on, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": {
@@ -767,7 +767,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": {
-      "reason": "the runner cannot honour it: the teams feature it enables adds no tool, init field or request change in a -p run on this build, with the variable set or unset",
+      "reason": "It turns on the agent teams feature, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": {
@@ -1238,7 +1238,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_HISTORY": {
-      "reason": "it removes a row of the interactive /tasks panel, which a non-interactive -p run never shows",
+      "reason": "It changes how a subagent's history is kept, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL": {
@@ -1843,7 +1843,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--allow-dangerously-skip-permissions": {
-      "reason": "Ran with --permission-mode plan: init permissionMode plan, and the scripted ExitPlanMode call is unavailable in -p; the flag only adds bypassPermissions to the Shift+Tab cycle, which needs an interactive terminal.",
+      "reason": "It makes the bypass-permissions mode available to switch to, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
       "status": "unsupported"
     },
     "--allowedTools": {
@@ -2020,8 +2020,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--init-only": {
-      "reason": "It runs Setup and SessionStart hooks and exits before any conversation, so no turn is produced.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--input-format": {
       "reason": "the page sets it itself, so it is refused as an extra flag",
