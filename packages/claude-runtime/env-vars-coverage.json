@@ -800,8 +800,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_FORK_SUBAGENT": {
-      "reason": "the runner cannot honour it: the forked-subagent mode it switches adds no tool, agent or request change in a -p run on this build, with the variable at 0 and 1",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT": {
       "evidence": "observed",

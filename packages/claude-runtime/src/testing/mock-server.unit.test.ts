@@ -167,6 +167,27 @@ describe("startMockMessages", () => {
     expect(toolResults()).toEqual([{ text: "whole", isError: false }]);
   });
 
+  it("records the input properties each offered tool declares", async () => {
+    const { port, requests } = await mock({ script: "text" });
+    await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: JSON.stringify({
+        tools: [
+          { name: "Agent", input_schema: { properties: { prompt: {}, run_in_background: {} } } },
+          { name: "Plain" },
+        ],
+        messages: [{ role: "user", content: "x" }],
+      }),
+    });
+
+    expect(requests.at(-1)?.toolInputs).toEqual({
+      Agent: ["prompt", "run_in_background"],
+      Plain: [],
+    });
+  });
+
   it("works in the directory it is given", async () => {
     const { port } = await mock({ script: "tools", workDir: "/elsewhere" });
     const message = await ask(port, conversation(0));

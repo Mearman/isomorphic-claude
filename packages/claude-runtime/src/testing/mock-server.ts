@@ -67,6 +67,8 @@ export interface RequestSummary {
   toolCount: number;
   /** The names of the tools the request offers the model. */
   toolNames: readonly string[];
+  /** The input properties each offered tool declares, by tool name. */
+  toolInputs: Readonly<Record<string, readonly string[]>>;
   /** The names of the tools the conversation lists as available through `ToolSearch` without offering them yet. */
   deferredToolNames: readonly string[];
   messageCount: number;
@@ -145,7 +147,16 @@ const requestSchema = z.looseObject({
   output_config: z.unknown().optional(),
   metadata: z.unknown().optional(),
   system: z.union([z.string(), z.array(blockSchema)]).optional(),
-  tools: z.array(z.looseObject({ name: z.string().optional() })).optional(),
+  tools: z
+    .array(
+      z.looseObject({
+        name: z.string().optional(),
+        input_schema: z
+          .looseObject({ properties: z.record(z.string(), z.unknown()).optional() })
+          .optional(),
+      }),
+    )
+    .optional(),
   messages: z
     .array(
       z.looseObject({
@@ -234,6 +245,17 @@ function toolResultsOf(request: MessagesRequest): readonly ToolResult[] {
 /** The names of the tools a request offers. */
 function toolNamesOf(request: MessagesRequest): readonly string[] {
   return (request.tools ?? []).flatMap((tool) => (tool.name === undefined ? [] : [tool.name]));
+}
+
+/** The input properties each offered tool declares, by tool name: where a test reads what a variable changes in a tool's schema. */
+function toolInputsOf(request: MessagesRequest): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(
+    (request.tools ?? []).flatMap((tool) =>
+      tool.name === undefined
+        ? []
+        : [[tool.name, Object.keys(tool.input_schema?.properties ?? {})]],
+    ),
+  );
 }
 
 const DEFERRED_HEADER = "deferred tools are now available via ToolSearch";
@@ -330,6 +352,7 @@ function summarise(
     },
     toolCount: request.tools?.length ?? 0,
     toolNames: toolNamesOf(request),
+    toolInputs: toolInputsOf(request),
     deferredToolNames: deferredToolNamesOf(request),
     messageCount: messages.length,
     shape,

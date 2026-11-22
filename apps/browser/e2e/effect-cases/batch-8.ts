@@ -50,4 +50,16 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the CLI described /init in its newer form"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_FORK_SUBAGENT"],
+    // Forked subagents run in the background by default, so the Agent tool stops offering the choice: its schema loses run_in_background and keeps the rest.
+    env: "CLAUDE_CODE_FORK_SUBAGENT=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined => {
+      const agent = request?.toolInputs["Agent"] ?? [];
+
+      return agent.includes("prompt") && !agent.includes("run_in_background")
+        ? "the Agent tool no longer offers run_in_background"
+        : undefined;
+    },
+  },
 ];
