@@ -1,6 +1,7 @@
 import http from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
+import { crc32 } from "node:zlib";
 import { z } from "zod";
 
 /** Which scripted conversation the mock plays: a single text reply, or a walk through tool calls. */
@@ -28,6 +29,8 @@ export interface MockOptions {
   fault?: (attempt: number) => Fault | undefined;
   /** The input token count every reply reports as its usage, where the CLI reads how full the conversation is (what drives compaction). Defaults to a small fixed count. */
   inputTokens?: number;
+  /** Answers a Bedrock streaming request (`/model/<id>/invoke-with-response-stream`) with the reply in AWS event-stream framing, the body a Bedrock client expects: `"eventstream"` names that framing in the `content-type` header and `"untyped"` leaves the header out. Unset: that path gets an empty JSON reply, which a Bedrock client rejects on its content type. */
+  bedrockStream?: "eventstream" | "untyped";
 }
 
 /** What a faulted request gets instead of an answer. */
@@ -128,6 +131,12 @@ const OK = 200;
 const NO_CONTENT = 204;
 const INPUT_TOKENS = 10;
 const OUTPUT_TOKENS = 5;
+/** The AWS event-stream string header value type, and the fixed parts of a message: the prelude (two lengths) and the two CRCs. */
+const STRING_HEADER_TYPE = 7;
+const PRELUDE_LENGTH = 8;
+const CRC_LENGTH = 4;
+const EVENT_STREAM_OVERHEAD = PRELUDE_LENGTH + 2 * CRC_LENGTH;
+const BEDROCK_STREAM_PATH = /^\/model\/([^/]+)\/invoke-with-response-stream/u;
 const SHAPE_MESSAGES = 4;
 const SHAPE_TEXT = 60;
 const SHAPE_RESULT = 120;
@@ -486,6 +495,44 @@ interface Reply {
 interface Stall {
   readonly afterStartMs: number;
   readonly timers: Set<NodeJS.Timeout>;
+  /** Frames each event as an AWS event-stream message instead of a server-sent event, naming the framing in the `content-type` header unless `"untyped"`. */
+  readonly eventStream?: "eventstream" | "untyped";
+}
+
+/** One header of an AWS event-stream message, a string value. */
+function eventStreamHeader(name: string, value: string): Buffer {
+  const key = Buffer.from(name);
+  const text = Buffer.from(value);
+  const out = Buffer.alloc(4 + key.length + text.length);
+  out.writeUInt8(key.length, 0);
+  key.copy(out, 1);
+  out.writeUInt8(STRING_HEADER_TYPE, 1 + key.length);
+  out.writeUInt16BE(text.length, 2 + key.length);
+  text.copy(out, 4 + key.length);
+
+  return out;
+}
+
+/** One AWS event-stream message carrying `event` the way Bedrock does: the event as JSON, base64 in a `bytes` field of a `chunk`. */
+function eventStreamFrame(event: object): Buffer {
+  const headers = Buffer.concat([
+    eventStreamHeader(":event-type", "chunk"),
+    eventStreamHeader(":content-type", "application/json"),
+    eventStreamHeader(":message-type", "event"),
+  ]);
+  const payload = Buffer.from(
+    JSON.stringify({ bytes: Buffer.from(JSON.stringify(event)).toString("base64") }),
+  );
+  const total = EVENT_STREAM_OVERHEAD + headers.length + payload.length;
+  const out = Buffer.alloc(total);
+  out.writeUInt32BE(total, 0);
+  out.writeUInt32BE(headers.length, 4);
+  out.writeUInt32BE(crc32(out.subarray(0, PRELUDE_LENGTH)), PRELUDE_LENGTH);
+  headers.copy(out, PRELUDE_LENGTH + CRC_LENGTH);
+  payload.copy(out, PRELUDE_LENGTH + CRC_LENGTH + headers.length);
+  out.writeUInt32BE(crc32(out.subarray(0, total - CRC_LENGTH)), total - CRC_LENGTH);
+
+  return out;
 }
 
 function sendMessage(
@@ -498,14 +545,25 @@ function sendMessage(
   const model = request.model ?? "mock";
   if (request.stream === true) {
     response.writeHead(OK, {
-      "content-type": "text/event-stream",
+      ...(stall?.eventStream === "untyped"
+        ? {}
+        : {
+            "content-type":
+              stall?.eventStream === "eventstream"
+                ? "application/vnd.amazon.eventstream"
+                : "text/event-stream",
+          }),
       "cache-control": "no-cache",
       ...CORS,
     });
     const events = streamEvents(id, model, reply);
     const write = (list: typeof events): void => {
       for (const [name, data] of list) {
-        response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+        response.write(
+          stall?.eventStream !== undefined
+            ? eventStreamFrame(data)
+            : `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`,
+        );
       }
     };
     if (stall !== undefined && stall.afterStartMs > 0) {
@@ -568,7 +626,9 @@ export async function startMockMessages(
     response: ServerResponse,
     request: MessagesRequest,
     midStreamStallMs = 0,
+    eventStream: Stall["eventStream"] = undefined,
   ): void => {
+    const stall: Stall = { afterStartMs: midStreamStallMs, timers, eventStream };
     messageCount += 1;
     const id = `msg_mock${String(messageCount)}`;
     const hasTools = (request.tools?.length ?? 0) > 0;
@@ -582,7 +642,7 @@ export async function startMockMessages(
           stopReason: "end_turn",
           inputTokens: options.inputTokens ?? INPUT_TOKENS,
         },
-        { afterStartMs: midStreamStallMs, timers },
+        stall,
       );
 
       return;
@@ -613,7 +673,7 @@ export async function startMockMessages(
           stopReason: "tool_use",
           inputTokens: options.inputTokens ?? INPUT_TOKENS,
         },
-        { afterStartMs: midStreamStallMs, timers },
+        stall,
       );
 
       return;
@@ -628,7 +688,7 @@ export async function startMockMessages(
         stopReason: "end_turn",
         inputTokens: options.inputTokens ?? INPUT_TOKENS,
       },
-      { afterStartMs: midStreamStallMs, timers },
+      stall,
     );
   };
 
@@ -646,15 +706,23 @@ export async function startMockMessages(
 
       return;
     }
-    const body = parseRequest(await text(request));
-    requests.push(summarise(method, url, body, request.headers));
+    const sent = parseRequest(await text(request));
+    requests.push(summarise(method, url, sent, request.headers));
+    const bedrockModel =
+      options.bedrockStream !== undefined ? BEDROCK_STREAM_PATH.exec(url)?.[1] : undefined;
+    // A Bedrock client names the model in the path and streams by the path, not by body fields.
+    const body: MessagesRequest =
+      bedrockModel === undefined
+        ? sent
+        : { ...sent, model: decodeURIComponent(bedrockModel), stream: true };
+    const framing = bedrockModel === undefined ? undefined : options.bedrockStream;
     if ((body.tools?.length ?? 0) > 0) latestResults = toolResultsOf(body);
     if (url.startsWith("/v1/messages/count_tokens")) {
       sendJson(response, { input_tokens: INPUT_TOKENS });
 
       return;
     }
-    if (!url.startsWith("/v1/messages")) {
+    if (bedrockModel === undefined && !url.startsWith("/v1/messages")) {
       sendJson(response, {});
 
       return;
@@ -684,14 +752,14 @@ export async function startMockMessages(
       return;
     }
     if (fault !== undefined && "stallMidStreamMs" in fault) {
-      answer(response, body, fault.stallMidStreamMs);
+      answer(response, body, fault.stallMidStreamMs, framing);
 
       return;
     }
     if (fault !== undefined && "stallMs" in fault) {
       const timer = setTimeout(() => {
         timers.delete(timer);
-        answer(response, body);
+        answer(response, body, 0, framing);
       }, fault.stallMs);
       timers.add(timer);
 
@@ -709,13 +777,13 @@ export async function startMockMessages(
       delayPending = false;
       const timer = setTimeout(() => {
         timers.delete(timer);
-        answer(response, body);
+        answer(response, body, 0, framing);
       }, options.delayFirstReplyMs);
       timers.add(timer);
 
       return;
     }
-    answer(response, body);
+    answer(response, body, 0, framing);
   };
 
   const server = http.createServer((request, response) => {

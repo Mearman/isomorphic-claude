@@ -1,6 +1,7 @@
 import http from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
+import { crc32 } from "node:zlib";
 import { call } from "./http-client.ts";
 import { startMockMessages } from "./mock-server.ts";
 import type { MockMessages } from "./mock-server.ts";
@@ -220,6 +221,65 @@ describe("startMockMessages", () => {
     expect(
       typeof usage === "object" && usage !== null ? Reflect.get(usage, "input_tokens") : undefined,
     ).toBe(123_456);
+  });
+
+  it("answers a Bedrock streaming request in AWS event-stream framing when asked to", async () => {
+    const { port } = await mock({ script: "text", bedrockStream: "eventstream" });
+    const reply = await fetch(
+      `http://127.0.0.1:${String(port)}/model/some.model/invoke-with-response-stream`,
+      {
+        method: "POST",
+        body: JSON.stringify({ anthropic_version: "bedrock-2023-05-31", messages: [] }),
+      },
+    );
+    const bytes = Buffer.from(await reply.arrayBuffer());
+    const types: string[] = [];
+    for (let at = 0; at < bytes.length;) {
+      const total = bytes.readUInt32BE(at);
+      const headers = bytes.readUInt32BE(at + 4);
+      expect(bytes.readUInt32BE(at + 8)).toBe(crc32(bytes.subarray(at, at + 8)));
+      expect(bytes.readUInt32BE(at + total - 4)).toBe(crc32(bytes.subarray(at, at + total - 4)));
+      const payload: unknown = JSON.parse(
+        bytes.subarray(at + 12 + headers, at + total - 4).toString(),
+      );
+      const encoded =
+        typeof payload === "object" && payload !== null ? Reflect.get(payload, "bytes") : undefined;
+      const event: unknown = JSON.parse(Buffer.from(String(encoded), "base64").toString());
+      types.push(
+        String(
+          typeof event === "object" && event !== null ? Reflect.get(event, "type") : undefined,
+        ),
+      );
+      at += total;
+    }
+
+    expect(reply.headers.get("content-type")).toBe("application/vnd.amazon.eventstream");
+    expect(types[0]).toBe("message_start");
+    expect(types.at(-1)).toBe("message_stop");
+  });
+
+  it("leaves the content type off an event-stream reply when asked to", async () => {
+    const { port } = await mock({ script: "text", bedrockStream: "untyped" });
+    const reply = await fetch(
+      `http://127.0.0.1:${String(port)}/model/some.model/invoke-with-response-stream`,
+      { method: "POST", body: "{}" },
+    );
+
+    expect(reply.headers.get("content-type")).toBeNull();
+    expect((await reply.arrayBuffer()).byteLength).toBeGreaterThan(0);
+  });
+
+  it("leaves a Bedrock streaming request unanswered as a stream unless asked", async () => {
+    const { port } = await mock({ script: "text" });
+    const reply = await fetch(
+      `http://127.0.0.1:${String(port)}/model/some.model/invoke-with-response-stream`,
+      {
+        method: "POST",
+        body: "{}",
+      },
+    );
+
+    expect(reply.headers.get("content-type")).toBe("application/json");
   });
 
   it("works in the directory it is given", async () => {

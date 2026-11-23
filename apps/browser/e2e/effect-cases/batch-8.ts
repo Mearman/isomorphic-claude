@@ -201,4 +201,28 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the Bedrock request carried one-hour cache markers"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK"],
+    bedrockStream: "eventstream",
+    env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=1\nCLAUDE_ENABLE_STREAM_WATCHDOG=1\nCLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK=1\nCLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS=10000",
+    fault: (attempt) => (attempt === 1 ? { stallMidStreamMs: 25_000 } : undefined),
+    shows: ({ requests }: Readonly<RunView>): string | undefined => {
+      const [first, second] = requests;
+      const gap =
+        second === undefined || first === undefined ? 0 : second.receivedAt - first.receivedAt;
+
+      return gap > 0 && gap < 20_000
+        ? "the stalled Bedrock stream was cut off and retried before the stall ended"
+        : undefined;
+    },
+  },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT"],
+    bedrockStream: "untyped",
+    env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=1\nCLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT=1",
+    shows: ({ status }: Readonly<RunView>): string | undefined =>
+      status === "exit 1"
+        ? "the Bedrock client rejected a stream reply with no content type"
+        : undefined,
+  },
 ];
