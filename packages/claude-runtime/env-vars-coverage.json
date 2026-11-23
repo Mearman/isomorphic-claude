@@ -380,7 +380,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_AWS_CHAIN_RESOLVE_TIMEOUT_MS": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Bundle: cei() races the AWS default-chain resolve against this timeout, and mqo() calls loadSharedConfigFiles (fs); the remote provider serves ~/.aws and creden",
+      "reason": "the runner cannot honour it, found on trying: with the container credentials endpoint held open by the mock the run ended with exit 1 in under 20 seconds with the variable at 3000 and without it (the default is 60000), so the AWS container credentials client's own timeout ends the wait before the variable's does",
       "status": "unsupported"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
@@ -586,7 +586,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
-      "reason": "Prior-pass evidence, not re-run: it acts only when a real Bedrock or Vertex account loses access to a model mid-session, which needs the real provider refusing a model.",
+      "reason": "the runner cannot honour it, found on trying: on the Bedrock route a 403 with the access-denied message to an unpinned default model ended the run with exit 1 and one request, with and without the variable; the fallback moves a later request to another model and a -p run makes one turn, and a model the page pins never falls back",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT": {
@@ -1196,7 +1196,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_AWS_CRED_CACHE": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Concerns the AWS credential provider chain used with Bedrock.",
+      "reason": "the runner cannot honour it, found on trying: on the Bedrock route with AWS keys in the environment all three requests were signed with the same key id with and without the variable, because the cached chain and the uncached chain resolve the same keys; the two differ only for a credential source that changes between requests, and the page has no AWS config files, credential process or container credentials endpoint it controls",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_BEDROCK_AUTH": {
@@ -1793,7 +1793,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_6_SONNET": {
-      "reason": "Prior-pass evidence, not re-run: the Vertex route needs a cloud endpoint and the bundled Google SDK crashes before any request (GOOGLE_SDK_NODE_LOGGING of undefined), so no request URL exists to show the region.",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route with CLAUDE_CODE_SKIP_VERTEX_AUTH, a base URL and a project id on the mock still exits 1 with no request reaching the mock (the bundled Google auth library fails first), so no request URL exists to show the region",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_4_7_OPUS": {
