@@ -855,7 +855,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
-      "reason": "the runner cannot honour it, found on trying: the mock records decoded bodies and the headers showed no content-encoding difference",
+      "reason": "the runner cannot honour it, found on trying: a 492323 byte request body reached the mock with no content-encoding header and the same content-length with the variable at 0 and without it, because the page reaches the model through its own relay, which the CLI treats as a proxy and so skips compression either way",
       "status": "unsupported"
     },
     "CLAUDE_CODE_HIDE_CWD": {
