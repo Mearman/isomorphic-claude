@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as childProcess from "./child_process.ts";
 import * as fs from "./fs.ts";
+import * as stream from "./stream.ts";
 import { registry as netRegistry } from "./netstubs.ts";
 import type { NodeModuleName } from "./registry.ts";
 import "./registry.ts";
@@ -33,6 +34,7 @@ const NAMES = {
   "stream/consumers": true,
   "util/types": true,
   url: true,
+  process: true,
 } satisfies Record<NodeModuleName, true>;
 
 describe("the registry of built-in modules", () => {
@@ -64,8 +66,30 @@ describe("the registry of built-in modules", () => {
     );
     expect(modules?.os.homedir).toBeTypeOf("function");
     expect(modules?.url.fileURLToPath).toBeTypeOf("function");
-    expect(modules?.stream.Readable).toBeTypeOf("function");
+    expect(Reflect.get(modules?.stream ?? {}, "Readable")).toBeTypeOf("function");
     expect(modules?.fs).not.toBe(fs);
+  });
+
+  it("serves the process object itself as the process module, with its environment", () => {
+    const modules = globalThis.__NODE_MODULES;
+    expect(modules?.process).toBe(globalThis.process);
+    expect(modules?.process.env).toBeTypeOf("object");
+  });
+
+  it("serves the stream module as the Stream constructor with the other streams as members, as Node does", () => {
+    const modules = globalThis.__NODE_MODULES;
+    expect(modules?.stream).toBeTypeOf("function");
+    expect(modules?.stream.prototype).toBeTypeOf("object");
+    expect(Reflect.get(modules?.stream ?? {}, "Readable")).toBe(stream.Readable);
+    expect(Reflect.get(modules?.stream ?? {}, "Stream")).toBe(modules?.stream);
+
+    // A CommonJS module that inherits from the module it requires, as the JSON web signature library does.
+    class Inheriting {
+      value = 1;
+    }
+    expect(() => {
+      Object.setPrototypeOf(Inheriting.prototype, modules?.stream.prototype ?? null);
+    }).not.toThrow();
   });
 
   it("serves the network stubs by name through __NODE_STUB", () => {

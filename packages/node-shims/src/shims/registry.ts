@@ -31,7 +31,7 @@ export interface NodeModules {
   "path/posix": typeof path;
   events: typeof events;
   util: typeof util;
-  stream: typeof stream;
+  stream: typeof stream.Stream;
   buffer: typeof buffer;
   assert: typeof assert;
   os: Merged<typeof os, typeof os.default>;
@@ -51,6 +51,7 @@ export interface NodeModules {
   "stream/consumers": typeof promises.streamConsumers;
   "util/types": typeof promises.utilTypes;
   url: Merged<typeof url, typeof url.default>;
+  process: typeof globalThis.process;
 }
 
 /** The name of a built-in module that has a shim. */
@@ -91,7 +92,8 @@ const modules: NodeModules = {
   "path/posix": path,
   events,
   util,
-  stream: { ...stream },
+  // Node's stream module is the Stream constructor itself with the other streams as members: a CommonJS module that inherits from what it requires (the JSON web signature library does) needs a constructor with a prototype.
+  stream: Object.defineProperties(stream.Stream, Object.getOwnPropertyDescriptors(stream)),
   buffer,
   assert,
   os: { ...os, ...os.default },
@@ -111,6 +113,7 @@ const modules: NodeModules = {
   "stream/consumers": promises.streamConsumers,
   "util/types": promises.utilTypes,
   url: { ...url, ...url.default },
+  process: globalThis.process,
 };
 
 const recorder = globalThis.__SHIM_RECORDER;
@@ -122,6 +125,9 @@ if (recorder !== undefined) {
   modules.os = recordModule("os", modules.os, recorder);
   globalThis.process = recordModule("process", globalThis.process, recorder);
 }
+
+// The process module is the global process itself (installed before this registry), and after the recorder wraps it, the wrapped one, so a module that requires "process" reads the same environment as the bundle.
+modules.process = globalThis.process;
 
 globalThis.__NODE_MODULES = modules;
 
