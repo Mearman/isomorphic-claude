@@ -330,4 +330,17 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         : undefined;
     },
   },
+  {
+    covers: ["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    env: "CLAUDE_AUTO_BACKGROUND_TASKS=1\nCLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=2000",
+    mcp: {
+      tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed", delayMs: 15000 }],
+    },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ toolResults }: Readonly<RunView>): string | undefined =>
+      toolResults.some((r) => r.text.includes("moved to the background"))
+        ? "the slow MCP call was moved to the background at the wait the variable names"
+        : undefined,
+  },
 ];

@@ -700,7 +700,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL": {
-      "reason": "Prior-pass evidence, not re-run: it acts only when resuming an interrupted or deferred-tool session with -p, which the page cannot drive.",
+      "reason": "the runner cannot honour it, found on trying: a setup run whose PreToolUse hook deferred a call to an MCP tool, resumed with --continue where that MCP server was not served, sent the prompt to the model and exited 0 with the variable and without it, so no pending deferred call for a missing tool was left to drop",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EFFORT_LEVEL": {
@@ -929,8 +929,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": {
-      "reason": "Prior-pass evidence, not re-run: a stdio MCP server reported failed to start in the worker with and without the variable, so no MCP call runs; the docs also tie the interactive wait to a session the -p run is not.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_MCP_STARTUP_WAIT_MS": {
       "evidence": "observed",
@@ -2188,7 +2189,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--strict-mcp-config": {
-      "reason": "the runner cannot honour it, found on trying: a setup run wrote /work/.mcp.json (and enableAllProjectMcpServers was set), but the project server never loaded, so the init mcp_servers list was the same with and without the flag",
+      "reason": "the runner cannot honour it, found on trying: a server declared in /home/user/.claude.json or /work/.mcp.json by a setup run did not connect with the flag or without it (writes to .mcp.json are refused as a sensitive file even with --dangerously-skip-permissions), so there is no second MCP source for the flag to exclude",
       "status": "unsupported"
     },
     "--system-prompt": {
