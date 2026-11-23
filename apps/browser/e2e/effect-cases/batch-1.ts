@@ -292,10 +292,12 @@ export const BATCH_1_CASES: readonly EffectCase[] = [
   },
   {
     covers: ["CLAUDE_CODE_USE_VERTEX"],
-    env: "CLAUDE_CODE_USE_VERTEX=1\nANTHROPIC_VERTEX_PROJECT_ID=probe-project\nCLOUD_ML_REGION=probe-region\nCLAUDE_CODE_SKIP_VERTEX_AUTH=1",
+    env: "CLAUDE_CODE_USE_VERTEX=1\nANTHROPIC_VERTEX_BASE_URL={mock}\nANTHROPIC_VERTEX_PROJECT_ID=probe-project\nCLOUD_ML_REGION=probe-region\nCLAUDE_CODE_SKIP_VERTEX_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0",
     flags: CLAUDE_MODEL,
-    shows: ({ raw }) =>
-      raw.includes("GOOGLE_SDK_NODE_LOGGING") ? "the CLI took the Vertex client path" : undefined,
+    shows: ({ requests }) =>
+      requests.some((request) => request.url.includes("/publishers/anthropic/models/"))
+        ? "the CLI took the Vertex client path"
+        : undefined,
   },
   {
     covers: ["CLAUDE_PID"],
