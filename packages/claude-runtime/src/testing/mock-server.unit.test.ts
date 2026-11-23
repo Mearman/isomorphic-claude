@@ -323,6 +323,18 @@ describe("startMockMessages", () => {
     expect(await reply.json()).toEqual({});
   });
 
+  it("answers a Vertex request by the model and streaming mode its path names", async () => {
+    const { port } = await mock({ script: "text" });
+    const base = `http://127.0.0.1:${String(port)}/projects/p/locations/l/publishers/anthropic/models/some-model`;
+    const streamed = await fetch(`${base}:streamRawPredict`, { method: "POST", body: "{}" });
+    const plain = await fetch(`${base}:rawPredict`, { method: "POST", body: "{}" });
+
+    expect(streamed.headers.get("content-type")).toBe("text/event-stream");
+    expect(await streamed.text()).toContain("message_start");
+    expect(plain.headers.get("content-type")).toBe("application/json");
+    expect(JSON.stringify(await plain.json())).toContain('"model":"some-model"');
+  });
+
   it("leaves a Bedrock streaming request unanswered as a stream unless asked", async () => {
     const { port } = await mock({ script: "text" });
     const reply = await fetch(

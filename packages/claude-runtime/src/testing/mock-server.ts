@@ -154,6 +154,9 @@ const OK = 200;
 const NO_CONTENT = 204;
 const INPUT_TOKENS = 10;
 const OUTPUT_TOKENS = 5;
+/** A Vertex request path: the model and whether the call streams are in the path, not the body. */
+const VERTEX_PATH =
+  /^\/projects\/[^/]+\/locations\/[^/]+\/publishers\/anthropic\/models\/([^/:]+):(streamRawPredict|rawPredict)/u;
 const BEDROCK_STREAM_PATH = /^\/model\/([^/]+)\/invoke-with-response-stream/u;
 const SHAPE_MESSAGES = 4;
 const SHAPE_TEXT = 60;
@@ -829,10 +832,18 @@ export async function startMockMessages(
     const bedrockModel =
       options.bedrockStream !== undefined ? BEDROCK_STREAM_PATH.exec(url)?.[1] : undefined;
     // A Bedrock client names the model in the path and streams by the path, not by body fields.
+    const vertex = VERTEX_PATH.exec(url);
+    // A Vertex client does the same, and streams when the path says `streamRawPredict`.
     const body: MessagesRequest =
-      bedrockModel === undefined
-        ? sent
-        : { ...sent, model: decodeURIComponent(bedrockModel), stream: true };
+      vertex === null
+        ? bedrockModel === undefined
+          ? sent
+          : { ...sent, model: decodeURIComponent(bedrockModel), stream: true }
+        : {
+            ...sent,
+            model: decodeURIComponent(vertex[1] ?? ""),
+            stream: vertex[2] === "streamRawPredict",
+          };
     const framing = bedrockModel === undefined ? undefined : options.bedrockStream;
     if ((body.tools?.length ?? 0) > 0) latestResults = toolResultsOf(body);
     if (url.startsWith("/v1/messages/count_tokens")) {
@@ -840,7 +851,7 @@ export async function startMockMessages(
 
       return;
     }
-    if (bedrockModel === undefined && !url.startsWith("/v1/messages")) {
+    if (bedrockModel === undefined && vertex === null && !url.startsWith("/v1/messages")) {
       sendJson(response, {});
 
       return;
