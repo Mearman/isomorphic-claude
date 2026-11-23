@@ -343,4 +343,31 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the slow MCP call was moved to the background at the wait the variable names"
         : undefined,
   },
+  {
+    covers: ["ANTHROPIC_FOUNDRY_BASE_URL"],
+    // The Foundry client sends to the address this names; without it the client builds an Azure host from the resource name and nothing reaches the mock.
+    env: "CLAUDE_CODE_USE_FOUNDRY=1\nANTHROPIC_FOUNDRY_BASE_URL={mock}\nANTHROPIC_FOUNDRY_API_KEY=probe-key\nCLAUDE_CODE_MAX_RETRIES=0",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 1
+        ? "the Foundry request reached the address the variable names"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_SKIP_FOUNDRY_AUTH"],
+    env: "CLAUDE_CODE_USE_FOUNDRY=1\nANTHROPIC_FOUNDRY_BASE_URL={mock}\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_SKIP_FOUNDRY_AUTH=1",
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status === "exit 0" && requests.length === 1
+        ? "the Foundry request went out without credentials"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_FOUNDRY_RESOURCE"],
+    env: "CLAUDE_CODE_USE_FOUNDRY=1\nANTHROPIC_FOUNDRY_RESOURCE=probe-resource\nANTHROPIC_FOUNDRY_API_KEY=probe-key\nCLAUDE_CODE_MAX_RETRIES=0",
+    shows: ({ raw, requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 0 &&
+      raw.includes('"type":"result"') &&
+      !raw.includes("Must provide one of the")
+        ? "the Foundry client took the resource name as its endpoint, so it left for an Azure host and not the mock"
+        : undefined,
+  },
 ];

@@ -173,12 +173,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ANTHROPIC_FOUNDRY_BASE_URL": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Needs CLAUDE_CODE_USE_FOUNDRY and a Foundry key; in the browser shape fetch reaches only the page origin relays.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_FOUNDRY_RESOURCE": {
-      "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:357 (extra env reaches the CLI whose fetch is Node's, so a <resource>.services.ai.azure.com host is reachable); in the browser sh",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL": {
       "reason": "the runner cannot honour it, found on trying: read only on the Vertex path, which fails in the Google auth library before any request; without USE_VERTEX the variable is ignored",
@@ -217,7 +219,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_BASE_URL": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Endpoint override read by the CLI.",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
       "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_PROJECT_ID": {
@@ -1194,7 +1196,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Skips Google auth for the Anthropic-on-Google-Cloud gateway.",
+      "reason": "the runner cannot honour it, found on trying: the Anthropic-on-Google-Cloud route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL and the skip variable set, so the variable cannot change a request",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_AWS_CRED_CACHE": {
@@ -1216,8 +1218,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Used with ANTHROPIC_CUSTOM_HEADERS, which is also passed through.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_MANTLE_AUTH": {
       "evidence": "observed",
@@ -1764,7 +1767,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_SONNET": {
@@ -1832,7 +1835,7 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_1": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_2": {
@@ -1840,11 +1843,11 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_HAIKU_4_5": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_HAIKU_5_5": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_VERTEX.",
+      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
       "status": "unsupported"
     }
   },
