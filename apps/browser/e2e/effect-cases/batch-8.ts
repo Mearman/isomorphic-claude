@@ -16,6 +16,54 @@ const MCP_ECHO_PLAN = ({
     : undefined;
 };
 
+/** The Vertex route pointed at the mock with its auth skipped: the request path carries the project, the region and the model. */
+const VERTEX_ENV =
+  "CLAUDE_CODE_USE_VERTEX=1\nANTHROPIC_VERTEX_BASE_URL={mock}\nANTHROPIC_VERTEX_PROJECT_ID=probe-project\nCLOUD_ML_REGION=us-east5\nCLAUDE_CODE_SKIP_VERTEX_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0";
+
+/** The first request's path on the Vertex route, whose model and region the run chose. */
+const vertexPath = ({ requests }: Readonly<RunView>): string => requests[0]?.url ?? "";
+
+/** The model names that have a region variable of their own, each with that variable: a run that pins the model and sets the variable goes to the variable's region, where the same run without it goes to the default region. */
+const VERTEX_REGION_MODELS: readonly (readonly [string, string])[] = [
+  ["claude-3-5-sonnet", "VERTEX_REGION_CLAUDE_3_5_SONNET"],
+  ["claude-3-7-sonnet", "VERTEX_REGION_CLAUDE_3_7_SONNET"],
+  ["claude-sonnet-4-5", "VERTEX_REGION_CLAUDE_4_5_SONNET"],
+  ["claude-sonnet-4-6", "VERTEX_REGION_CLAUDE_4_6_SONNET"],
+  ["claude-sonnet-5-5", "VERTEX_REGION_CLAUDE_5_5_SONNET"],
+  ["claude-3-5-haiku", "VERTEX_REGION_CLAUDE_3_5_HAIKU"],
+  ["claude-fable-5-1", "VERTEX_REGION_CLAUDE_FABLE_5_1"],
+  ["claude-fable-5-2", "VERTEX_REGION_CLAUDE_FABLE_5_2"],
+  ["claude-haiku-4-5", "VERTEX_REGION_CLAUDE_HAIKU_4_5"],
+  ["claude-haiku-5-5", "VERTEX_REGION_CLAUDE_HAIKU_5_5"],
+  ["claude-opus-4-1", "VERTEX_REGION_CLAUDE_4_1_OPUS"],
+  ["claude-opus-4-5", "VERTEX_REGION_CLAUDE_4_5_OPUS"],
+  ["claude-opus-4-6", "VERTEX_REGION_CLAUDE_4_6_OPUS"],
+  ["claude-opus-4-7", "VERTEX_REGION_CLAUDE_4_7_OPUS"],
+  ["claude-opus-4-8", "VERTEX_REGION_CLAUDE_4_8_OPUS"],
+  ["claude-opus-5-5", "VERTEX_REGION_CLAUDE_5_5_OPUS"],
+  ["claude-sonnet-4", "VERTEX_REGION_CLAUDE_4_0_SONNET"],
+  ["claude-sonnet-5", "VERTEX_REGION_CLAUDE_5_SONNET"],
+  ["claude-fable-5", "VERTEX_REGION_CLAUDE_FABLE_5"],
+  ["claude-opus-4", "VERTEX_REGION_CLAUDE_4_0_OPUS"],
+  ["claude-opus-5", "VERTEX_REGION_CLAUDE_5_OPUS"],
+];
+
+const VERTEX_REGION_CASES: readonly EffectCase[] = VERTEX_REGION_MODELS.map(
+  ([model, variable]): EffectCase => ({
+    covers: [variable],
+    flags: `--model ${model}`,
+    env: `${VERTEX_ENV}\n${variable}=europe-west1`,
+    shows: (view) =>
+      vertexPath(view).includes("/locations/europe-west1/")
+        ? "the Vertex request went to the region the model's variable names"
+        : undefined,
+  }),
+);
+
+/** The Anthropic-on-Google-Cloud route pointed at the mock with its auth skipped. */
+const GOOGLE_CLOUD_ENV =
+  "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=1\nANTHROPIC_GOOGLE_CLOUD_BASE_URL={mock}\nANTHROPIC_GOOGLE_CLOUD_PROJECT=probe-project\nANTHROPIC_GOOGLE_CLOUD_LOCATION=us-east5\nANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID=probe-workspace\nCLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0";
+
 /** Cases that turn off compaction, shown against the compaction a small context window makes the CLI start. */
 export const BATCH_8_CASES: readonly EffectCase[] = [
   {
@@ -368,6 +416,57 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
       raw.includes('"type":"result"') &&
       !raw.includes("Must provide one of the")
         ? "the Foundry client took the resource name as its endpoint, so it left for an Azure host and not the mock"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_VERTEX_BASE_URL"],
+    // The Vertex client sends to the address this names; without it the client builds a Google API host and nothing reaches the mock.
+    env: VERTEX_ENV,
+    shows: (view) =>
+      view.requests.length > 0
+        ? "the Vertex request reached the address the variable names"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_VERTEX_PROJECT_ID"],
+    env: VERTEX_ENV,
+    shows: (view) =>
+      vertexPath(view).startsWith("/projects/probe-project/")
+        ? "the Vertex request path carried the project the variable names"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_SKIP_VERTEX_AUTH"],
+    env: VERTEX_ENV,
+    shows: ({ requests, status }) =>
+      status === "exit 0" && requests.length > 0
+        ? "the Vertex request went out without a Google sign-in"
+        : undefined,
+  },
+  ...VERTEX_REGION_CASES,
+  {
+    covers: ["CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD"],
+    // The Google Cloud route sends no API key header, where the page's own route does.
+    env: GOOGLE_CLOUD_ENV,
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 1 && requests[0]?.headers["x-api-key"] === undefined
+        ? "the request went by the Google Cloud route, without the page's API key header"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_GOOGLE_CLOUD_BASE_URL"],
+    env: GOOGLE_CLOUD_ENV,
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.length === 1 && requests[0]?.headers["x-api-key"] === undefined
+        ? "the Google Cloud request reached the address the variable names"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH"],
+    env: GOOGLE_CLOUD_ENV,
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status === "exit 0" && requests.length === 1
+        ? "the Google Cloud request went out without a Google sign-in"
         : undefined,
   },
 ];

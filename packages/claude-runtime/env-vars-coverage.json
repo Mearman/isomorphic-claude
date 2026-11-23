@@ -183,19 +183,20 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL": {
-      "reason": "the runner cannot honour it, found on trying: read only on the Vertex path, which fails in the Google auth library before any request; without USE_VERTEX the variable is ignored",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_GOOGLE_CLOUD_LOCATION": {
-      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
+      "reason": "the runner cannot honour it, found on trying: on the Anthropic-on-Google-Cloud route with the base URL at the mock the request carried no project, location or workspace in its path or headers (the headers hold only the CLI's own fields), so the variable does not change what the mock receives, and without the base URL the request leaves for a Google host the mock cannot receive",
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_PROJECT": {
-      "reason": "the runner cannot honour it, found on trying: with the Google Cloud provider switched on and the base URL pointed at the mock, with and without the skip-auth variable, the run exits 1 with zero requests and \"Cannot read properties of undefined (reading 'GOOGLE_SDK_NODE_LOGGING')\" because the bundled Google SDK crashes before any request",
+      "reason": "the runner cannot honour it, found on trying: on the Anthropic-on-Google-Cloud route with the base URL at the mock the request carried no project, location or workspace in its path or headers (the headers hold only the CLI's own fields), so the variable does not change what the mock receives, and without the base URL the request leaves for a Google host the mock cannot receive",
       "status": "unsupported"
     },
     "ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID": {
-      "reason": "the runner cannot honour it, found on trying: CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
+      "reason": "the runner cannot honour it, found on trying: on the Anthropic-on-Google-Cloud route with the base URL at the mock the request carried no project, location or workspace in its path or headers (the headers hold only the CLI's own fields), so the variable does not change what the mock receives, and without the base URL the request leaves for a Google host the mock cannot receive",
       "status": "unsupported"
     },
     "ANTHROPIC_MODEL": {
@@ -219,12 +220,14 @@
       "status": "unsupported"
     },
     "ANTHROPIC_VERTEX_BASE_URL": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_VERTEX_PROJECT_ID": {
-      "reason": "the runner cannot honour it, found on trying: CLAUDE_CODE_USE_VERTEX=1 with a mock base URL ended in 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sent no request: the Google auth library does not run in the worker",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_WORKSPACE_ID": {
       "reason": "Federation applies only when no API key or OAuth token is set; with the organisation, federation rule and workspace variables and an identity token set, the run's one request still carried x-api-key and no federation exchange happened, because buildScenario always sets an API key or token (and ANTHROPIC_BASE_URL) and a caller cannot omit them",
@@ -1196,8 +1199,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH": {
-      "reason": "the runner cannot honour it, found on trying: the Anthropic-on-Google-Cloud route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL and the skip variable set, so the variable cannot change a request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_AWS_CRED_CACHE": {
       "reason": "the runner cannot honour it, found on trying: on the Bedrock route with AWS keys in the environment all three requests were signed with the same key id with and without the variable, because the cached chain and the uncached chain resolve the same keys; the two differ only for a credential source that changes between requests, and the page has no AWS config files, credential process or container credentials endpoint it controls",
@@ -1237,8 +1241,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_SKIP_VERTEX_AUTH": {
-      "reason": "the runner cannot honour it, found on trying: Vertex client sent no request to the mock with a base URL, project, region and skipped auth (run exits 1): the Vertex auth library path fails in this runtime",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": {
       "reason": "the runner cannot honour it, found on trying: three startup refusals tried (invalid permission mode, invalid session id, missing MCP config file) wrote the same stderr-only text and no result message with or without the variable",
@@ -1342,8 +1347,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD": {
-      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_USE_BEDROCK": {
       "evidence": "observed",
@@ -1767,88 +1773,109 @@
       "status": "unsupported"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_3_5_SONNET": {
-      "reason": "the Vertex client path crashes in the worker before any request: with CLAUDE_CODE_USE_VERTEX, ANTHROPIC_VERTEX_BASE_URL at the mock and the model pinned the run ended 'API Error: Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' with no request sent, so a region can never be seen",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_3_7_SONNET": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_0_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_0_SONNET": {
-      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_1_OPUS": {
-      "reason": "needs the Vertex client: with CLAUDE_CODE_USE_VERTEX=1, a mock base URL, project, skipped auth and the region variable set the run exits 1 with 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' and sends no request, so no region reaches a URL",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_5_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_5_SONNET": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_6_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_6_SONNET": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route with CLAUDE_CODE_SKIP_VERTEX_AUTH, a base URL and a project id on the mock still exits 1 with no request reaching the mock (the bundled Google auth library fails first), so no request URL exists to show the region",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_7_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_4_8_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_5_5_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_5_5_SONNET": {
-      "reason": "same Vertex client crash as VERTEX_REGION_CLAUDE_3_5_SONNET: 'Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)', no request reaches the mock",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_5_OPUS": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route fails before any request (Google auth library does not run in the worker)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_5_SONNET": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex path fails in the Google auth library (GOOGLE_SDK_NODE_LOGGING) before any request or URL is built",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5": {
-      "reason": "the runner cannot honour it, found on trying: with the provider pointed at the mock and its auth skipped the run still exits 1 before any request: the bundled Google SDK crashes (GOOGLE_SDK_NODE_LOGGING of undefined) in this runtime",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_1": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_FABLE_5_2": {
-      "reason": "needs the Vertex client: same run as the 4.1 Opus variable, exit 1 in the Google auth library before any request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_HAIKU_4_5": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "VERTEX_REGION_CLAUDE_HAIKU_5_5": {
-      "reason": "the runner cannot honour it, found on trying: the Vertex route in the worker exits 1 with no request reaching the mock ('Cannot read properties of undefined (reading GOOGLE_SDK_NODE_LOGGING)' in the bundled Google SDK), with a base URL, project, region and skipped auth set, so the variable cannot change a request",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     }
   },
   "flags": {
