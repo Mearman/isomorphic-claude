@@ -269,6 +269,60 @@ describe("startMockMessages", () => {
     expect((await reply.arrayBuffer()).byteLength).toBeGreaterThan(0);
   });
 
+  it("reports the length of each offered tool's description", async () => {
+    const { port, requests } = await mock({ script: "text" });
+    await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: JSON.stringify({
+        model: "m",
+        messages: [{ role: "user", content: "hi" }],
+        tools: [{ name: "Probe", description: "twelve chars", input_schema: { type: "object" } }],
+      }),
+    });
+
+    expect(requests.at(-1)?.toolDescriptionLengths).toEqual({ Probe: 12 });
+  });
+
+  it("serves an MCP server over HTTP when given tools", async () => {
+    const { port } = await mock({
+      script: "text",
+      mcp: { tools: [{ name: "echo", description: "Echoes.", output: "echoed" }] },
+    });
+    const rpc = async (payload: object): Promise<Record<string, unknown>> => {
+      const reply = await fetch(`http://127.0.0.1:${String(port)}/mcp`, {
+        method: "POST",
+        body: JSON.stringify({ jsonrpc: "2.0", ...payload }),
+      });
+      const text = await reply.text();
+
+      return text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+    };
+    const init = await rpc({
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26" },
+    });
+    const listed = await rpc({ id: 2, method: "tools/list" });
+    const called = await rpc({ id: 3, method: "tools/call", params: { name: "echo" } });
+
+    expect(JSON.stringify(init)).toContain("2025-03-26");
+    expect(JSON.stringify(listed)).toContain('"name":"echo"');
+    expect(JSON.stringify(called)).toContain("echoed");
+    expect(await rpc({ method: "notifications/initialized" })).toEqual({});
+  });
+
+  it("leaves /mcp unanswered as an MCP server unless given tools", async () => {
+    const { port } = await mock({ script: "text" });
+    const reply = await fetch(`http://127.0.0.1:${String(port)}/mcp`, {
+      method: "POST",
+      body: "{}",
+    });
+
+    expect(await reply.json()).toEqual({});
+  });
+
   it("leaves a Bedrock streaming request unanswered as a stream unless asked", async () => {
     const { port } = await mock({ script: "text" });
     const reply = await fetch(

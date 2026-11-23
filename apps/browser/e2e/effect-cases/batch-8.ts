@@ -1,4 +1,20 @@
+import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 import type { EffectCase, RunView } from "./types.ts";
+
+/** Loads the MCP server's echo tool through ToolSearch when it is deferred, then calls it once. */
+const MCP_ECHO_PLAN = ({
+  toolNames,
+  deferredToolNames,
+  results,
+}: Readonly<StepContext>): Step | undefined => {
+  if (toolNames.includes("mcp__probe__echo")) {
+    return results.length < 2 ? { tool: "mcp__probe__echo", input: {} } : undefined;
+  }
+
+  return deferredToolNames.includes("mcp__probe__echo") && results.length === 0
+    ? { tool: "ToolSearch", input: { query: "select:mcp__probe__echo" } }
+    : undefined;
+};
 
 /** Cases that turn off compaction, shown against the compaction a small context window makes the CLI start. */
 export const BATCH_8_CASES: readonly EffectCase[] = [
@@ -234,5 +250,84 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
       !request.messageText.includes("- init: ")
         ? "the skills listing carried names without descriptions"
         : undefined,
+  },
+  {
+    covers: ["--mcp-config"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    mcp: { tools: [{ name: "echo", description: "Echoes a fixed text.", output: "mcp-echoed" }] },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ raw, toolResults }: Readonly<RunView>): string | undefined =>
+      raw.includes('"name":"probe","status":"connected"') &&
+      toolResults.some((r) => r.text.includes("mcp-echoed"))
+        ? "the MCP server connected and its tool returned the mock's text"
+        : undefined,
+  },
+  {
+    covers: ["MCP_TOOL_TIMEOUT"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    env: "MCP_TOOL_TIMEOUT=3000",
+    mcp: {
+      tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed", delayMs: 20000 }],
+    },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ toolResults }: Readonly<RunView>): string | undefined =>
+      toolResults.some((r) => r.text.includes('tool "echo" timed out after 3s'))
+        ? "the MCP call ended at the timeout the variable names"
+        : undefined,
+  },
+  {
+    covers: ["MCP_TIMEOUT"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    env: "MCP_TIMEOUT=2000",
+    mcp: {
+      initializeDelayMs: 20000,
+      tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed" }],
+    },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ raw }: Readonly<RunView>): string | undefined =>
+      raw.includes('"name":"probe","status":"failed"')
+        ? "the MCP server that answered slowly was given up on at the timeout the variable names"
+        : undefined,
+  },
+  {
+    covers: ["MAX_MCP_OUTPUT_TOKENS"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    env: "MAX_MCP_OUTPUT_TOKENS=50",
+    mcp: { tools: [{ name: "echo", description: "Echoes.", output: "word ".repeat(6000) }] },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ toolResults }: Readonly<RunView>): string | undefined =>
+      toolResults.some((r) => r.text.includes("exceeds maximum allowed tokens"))
+        ? "the oversized MCP result was refused at the cap the variable names"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    env: "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH=100",
+    mcp: { tools: [{ name: "echo", description: "d".repeat(5000), output: "mcp-echoed" }] },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ requests }: Readonly<RunView>): string | undefined => {
+      const lengths = requests
+        .map((r) => r.toolDescriptionLengths["mcp__probe__echo"])
+        .filter((n) => n !== undefined);
+
+      return lengths.length > 0 && lengths.every((n) => n < 1000)
+        ? "the MCP tool's long description was cut at the length the variable names"
+        : undefined;
+    },
+  },
+  {
+    covers: ["MCP_SDK_GENERATION"],
+    flags: `--allowedTools mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    env: "MCP_SDK_GENERATION=v1",
+    mcp: { tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed" }] },
+    plan: MCP_ECHO_PLAN,
+    shows: ({ requests }: Readonly<RunView>): string | undefined => {
+      const methods = requests.flatMap((r) => (r.rpc === undefined ? [] : [r.rpc.method]));
+
+      return methods.includes("initialize") && !methods.includes("server/discover")
+        ? "the MCP client skipped the discovery request and went straight to the handshake"
+        : undefined;
+    },
   },
 ];

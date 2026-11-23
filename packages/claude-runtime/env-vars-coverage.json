@@ -891,8 +891,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH": {
-      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called; the description cap is read only when the tools of a working server are sent",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": {
       "evidence": "observed",
@@ -937,7 +938,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
-      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called",
+      "reason": "the runner cannot honour it, found on trying: an MCP tool call held 20 seconds by the mock returned its text with the variable at 3000 and without it, so the variable did not end a call that was waiting on a reply",
       "status": "unsupported"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
@@ -1611,8 +1612,9 @@
       "status": "unsupported"
     },
     "MAX_MCP_OUTPUT_TOKENS": {
-      "reason": "Prior-pass evidence, not re-run: no MCP server can start in the worker, so no MCP tool response exists to cap.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "MAX_STRUCTURED_OUTPUT_RETRIES": {
       "evidence": "observed",
@@ -1634,23 +1636,23 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "MCP_CONNECT_TIMEOUT_MS": {
-      "reason": "with a remote server held 9 seconds, MCP_CONNECT_TIMEOUT_MS=1000 and unset both gave the same two connection attempts about 5 seconds apart and the same failed status: the variable bounds the connection of a working server batch, which the page cannot provide",
+      "reason": "the runner cannot honour it, found on trying: with the mock's MCP server answering initialize after 20 seconds the server connected with the variable at 2000 and without it, so the variable does not bound the connection of an HTTP server in this client",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE": {
-      "reason": "Prior-pass evidence, not re-run: needs a remote HTTP or SSE MCP server used before; none connects from the worker.",
+      "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_MAX_STALE_S": {
-      "reason": "needs a discovery-cache entry written by an earlier successful MCP connection: the mock answers {} to MCP http requests and stdio servers cannot start in the worker, so every server ends status failed and no cache entry is ever written",
+      "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_STRIKES": {
-      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called; it also needs an aged discovery cache across starts",
+      "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
       "status": "unsupported"
     },
     "MCP_DISCOVERY_CACHE_TTL_S": {
-      "reason": "Prior-pass evidence, not re-run: needs a started MCP server and a stored discovery entry; stdio servers cannot run in the worker.",
+      "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
       "status": "unsupported"
     },
     "MCP_OAUTH_CALLBACK_PORT": {
@@ -1668,20 +1670,23 @@
       "test": "apps/browser/e2e/effect-cases/batch-5.ts"
     },
     "MCP_SDK_GENERATION": {
-      "reason": "Prior-pass evidence, not re-run: needs a working MCP server to connect to; nothing in init or the model request names the client runtime.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "MCP_SERVER_CONNECTION_BATCH_SIZE": {
       "reason": "stdio MCP servers cannot run in the in-browser machine: three node stdio servers from a setup-written --mcp-config all reported status failed in init with the variable at 1 and unset",
       "status": "unsupported"
     },
     "MCP_TIMEOUT": {
-      "reason": "the runner cannot honour it, found on trying: a stdio MCP server whose command cannot run reported status failed at once with and without the variable, so no startup timeout is reached",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "MCP_TOOL_TIMEOUT": {
-      "reason": "needs an MCP server the worker can run: a stdio server reports status failed in the init line (ran a node stdio server through --mcp-config in a setup-written file: mcp_servers status failed), and the mock answers no MCP protocol on HTTP (three http servers pointed at it also report failed); no tool of a working server is ever listed or called",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "NO_PROXY": {
       "reason": "works only on the remote machine provider, which the page cannot select: packages/node-shims/src/shims/netstubs.ts:364 tls.connect unavailable (CLI's own requests are fetch); providers-contract/src/operations.ts:199,211 env reaches m",
@@ -2069,8 +2074,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--mcp-config": {
-      "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:291-300 passes --mcp-config and a stdio server runs on the machine provider; not in RESERVED_FLAGS (scenario.ts:85-94) so options",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--metadata": {
       "reason": "it only applies with --environment, which the runner does not support: It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",

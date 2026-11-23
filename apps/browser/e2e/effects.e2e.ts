@@ -220,7 +220,8 @@ async function runCase(
     effect.plan === undefined &&
     effect.fault === undefined &&
     effect.inputTokens === undefined &&
-    effect.bedrockStream === undefined
+    effect.bedrockStream === undefined &&
+    effect.mcp === undefined
       ? undefined
       : await startMockMessages({
           script: effect.plan === undefined ? "text" : "tools",
@@ -228,6 +229,7 @@ async function runCase(
           ...(effect.fault === undefined ? {} : { fault: effect.fault }),
           ...(effect.inputTokens === undefined ? {} : { inputTokens: effect.inputTokens }),
           ...(effect.bedrockStream === undefined ? {} : { bedrockStream: effect.bedrockStream }),
+          ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
         });
   try {
     const mock = own ?? text;

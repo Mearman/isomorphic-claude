@@ -1,8 +1,8 @@
 import http from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
-import { crc32 } from "node:zlib";
 import { z } from "zod";
+import { eventStreamFrame } from "./event-stream.ts";
 
 /** Which scripted conversation the mock plays: a single text reply, or a walk through tool calls. */
 export type MockScript = "text" | "tools";
@@ -31,6 +31,25 @@ export interface MockOptions {
   inputTokens?: number;
   /** Answers a Bedrock streaming request (`/model/<id>/invoke-with-response-stream`) with the reply in AWS event-stream framing, the body a Bedrock client expects: `"eventstream"` names that framing in the `content-type` header and `"untyped"` leaves the header out. Unset: that path gets an empty JSON reply, which a Bedrock client rejects on its content type. */
   bedrockStream?: "eventstream" | "untyped";
+  /** Serves an MCP server over HTTP at `/mcp` (JSON-RPC in the Streamable HTTP transport, one JSON reply per request), offering these tools, so a run that declares it with `--mcp-config` connects and can call them. Unset: `/mcp` gets the same empty JSON reply as any other path. */
+  mcp?: Readonly<McpServer>;
+}
+
+/** One tool the mock's MCP server offers. */
+export interface McpTool {
+  readonly name: string;
+  readonly description: string;
+  /** The text a call returns. */
+  readonly output: string;
+  /** How long a call is held before it is answered, in milliseconds. Defaults to none. */
+  readonly delayMs?: number;
+}
+
+/** The MCP server the mock serves at `/mcp`. */
+export interface McpServer {
+  readonly tools: readonly McpTool[];
+  /** How long `initialize` is held before it is answered, in milliseconds, so a connection that gives up sooner fails. Defaults to none. */
+  readonly initializeDelayMs?: number;
 }
 
 /** What a faulted request gets instead of an answer. */
@@ -74,6 +93,10 @@ export interface RequestSummary {
   toolNames: readonly string[];
   /** The input properties each offered tool declares, by tool name. */
   toolInputs: Readonly<Record<string, readonly string[]>>;
+  /** For a request to the mock's MCP server: the JSON-RPC method and, on `initialize`, the protocol version the client offered. */
+  rpc?: { readonly method: string; readonly protocolVersion?: string };
+  /** The length of each offered tool's description, by tool name. */
+  toolDescriptionLengths: Readonly<Record<string, number>>;
   /** The names of the tools the conversation lists as available through `ToolSearch` without offering them yet. */
   deferredToolNames: readonly string[];
   messageCount: number;
@@ -131,14 +154,6 @@ const OK = 200;
 const NO_CONTENT = 204;
 const INPUT_TOKENS = 10;
 const OUTPUT_TOKENS = 5;
-/** The AWS event-stream string header value type, and the fixed parts of a message: the prelude (two lengths) and the two CRCs. */
-const STRING_HEADER_TYPE = 7;
-const PRELUDE_LENGTH = 8;
-const CRC_LENGTH = 4;
-/** A header's fixed bytes: the name length, the value type and the two-byte value length. */
-const HEADER_FIXED = 4;
-const VALUE_LENGTH_AT = 2;
-const EVENT_STREAM_OVERHEAD = PRELUDE_LENGTH + 2 * CRC_LENGTH;
 const BEDROCK_STREAM_PATH = /^\/model\/([^/]+)\/invoke-with-response-stream/u;
 const SHAPE_MESSAGES = 4;
 const SHAPE_TEXT = 60;
@@ -154,6 +169,14 @@ const blockSchema = z.looseObject({
 });
 
 /** The parts of a Messages request the mock reads. */
+const rpcSchema = z.looseObject({
+  method: z.string(),
+  id: z.union([z.string(), z.number()]).optional(),
+  params: z
+    .looseObject({ name: z.string().optional(), protocolVersion: z.string().optional() })
+    .optional(),
+});
+
 const requestSchema = z.looseObject({
   model: z.string().optional(),
   stream: z.boolean().optional(),
@@ -167,6 +190,7 @@ const requestSchema = z.looseObject({
     .array(
       z.looseObject({
         name: z.string().optional(),
+        description: z.string().optional(),
         input_schema: z
           .looseObject({ properties: z.record(z.string(), z.unknown()).optional() })
           .optional(),
@@ -270,6 +294,15 @@ function toolInputsOf(request: MessagesRequest): Readonly<Record<string, readonl
       tool.name === undefined
         ? []
         : [[tool.name, Object.keys(tool.input_schema?.properties ?? {})]],
+    ),
+  );
+}
+
+/** The length of each offered tool's description, by tool name: where a test reads what a variable cuts from a description. */
+function toolDescriptionLengthsOf(request: MessagesRequest): Readonly<Record<string, number>> {
+  return Object.fromEntries(
+    (request.tools ?? []).flatMap((tool) =>
+      tool.name === undefined ? [] : [[tool.name, tool.description?.length ?? 0]],
     ),
   );
 }
@@ -385,6 +418,7 @@ function summarise(
     toolCount: request.tools?.length ?? 0,
     toolNames: toolNamesOf(request),
     toolInputs: toolInputsOf(request),
+    toolDescriptionLengths: toolDescriptionLengthsOf(request),
     deferredToolNames: deferredToolNamesOf(request),
     messageCount: messages.length,
     shape,
@@ -502,42 +536,6 @@ interface Stall {
   readonly eventStream?: "eventstream" | "untyped";
 }
 
-/** One header of an AWS event-stream message, a string value. */
-function eventStreamHeader(name: string, value: string): Buffer {
-  const key = Buffer.from(name);
-  const content = Buffer.from(value);
-  const out = Buffer.alloc(HEADER_FIXED + key.length + content.length);
-  out.writeUInt8(key.length, 0);
-  key.copy(out, 1);
-  out.writeUInt8(STRING_HEADER_TYPE, 1 + key.length);
-  out.writeUInt16BE(content.length, VALUE_LENGTH_AT + key.length);
-  content.copy(out, HEADER_FIXED + key.length);
-
-  return out;
-}
-
-/** One AWS event-stream message carrying `event` the way Bedrock does: the event as JSON, base64 in a `bytes` field of a `chunk`. */
-function eventStreamFrame(event: object): Buffer {
-  const headers = Buffer.concat([
-    eventStreamHeader(":event-type", "chunk"),
-    eventStreamHeader(":content-type", "application/json"),
-    eventStreamHeader(":message-type", "event"),
-  ]);
-  const payload = Buffer.from(
-    JSON.stringify({ bytes: Buffer.from(JSON.stringify(event)).toString("base64") }),
-  );
-  const total = EVENT_STREAM_OVERHEAD + headers.length + payload.length;
-  const out = Buffer.alloc(total);
-  out.writeUInt32BE(total, 0);
-  out.writeUInt32BE(headers.length, CRC_LENGTH);
-  out.writeUInt32BE(crc32(out.subarray(0, PRELUDE_LENGTH)), PRELUDE_LENGTH);
-  headers.copy(out, PRELUDE_LENGTH + CRC_LENGTH);
-  payload.copy(out, PRELUDE_LENGTH + CRC_LENGTH + headers.length);
-  out.writeUInt32BE(crc32(out.subarray(0, total - CRC_LENGTH)), total - CRC_LENGTH);
-
-  return out;
-}
-
 function sendMessage(
   response: ServerResponse,
   request: MessagesRequest,
@@ -604,6 +602,94 @@ function sendMessage(
 function sendJson(response: ServerResponse, body: object): void {
   response.writeHead(OK, { "content-type": "application/json", ...CORS });
   response.end(JSON.stringify(body));
+}
+
+const MCP_PATH = "/mcp";
+const ACCEPTED = 202;
+const METHOD_NOT_ALLOWED = 405;
+const MCP_PROTOCOL_VERSION = "2025-06-18";
+
+/** The JSON in `raw`, or undefined when it does not parse. */
+function safeJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** One request to the mock's MCP server, with the server it is for and the timers the mock clears on close. */
+interface McpRequest {
+  readonly method: string;
+  readonly raw: string;
+  readonly server: Readonly<McpServer>;
+  readonly timers: Set<NodeJS.Timeout>;
+}
+
+/** Answers one request to the mock's MCP server: JSON-RPC over POST, each reply one JSON object, notifications accepted with no body. */
+function serveMcp(
+  response: ServerResponse,
+  { method, raw, server, timers }: Readonly<McpRequest>,
+): void {
+  if (method !== "POST") {
+    response.writeHead(METHOD_NOT_ALLOWED, { allow: "POST", ...CORS });
+    response.end();
+
+    return;
+  }
+  const parsed = rpcSchema.safeParse(safeJson(raw));
+  if (!parsed.success || parsed.data.id === undefined) {
+    response.writeHead(ACCEPTED, CORS);
+    response.end();
+
+    return;
+  }
+  const { id, method: rpc, params } = parsed.data;
+  const reply = (result: object, delayMs = 0): void => {
+    const send = (): void => {
+      sendJson(response, { jsonrpc: "2.0", id, result });
+    };
+    if (delayMs <= 0) {
+      send();
+
+      return;
+    }
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      send();
+    }, delayMs);
+    timers.add(timer);
+  };
+  if (rpc === "initialize") {
+    reply(
+      {
+        protocolVersion: params?.protocolVersion ?? MCP_PROTOCOL_VERSION,
+        capabilities: { tools: {} },
+        serverInfo: { name: "mock-mcp", version: "1.0.0" },
+      },
+      server.initializeDelayMs,
+    );
+
+    return;
+  }
+  if (rpc === "tools/list") {
+    reply({
+      tools: server.tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: { type: "object", properties: {} },
+      })),
+    });
+
+    return;
+  }
+  if (rpc === "tools/call") {
+    const tool = server.tools.find((candidate) => candidate.name === params?.name);
+    reply({ content: [{ type: "text", text: tool?.output ?? "unknown tool" }] }, tool?.delayMs);
+
+    return;
+  }
+  reply({});
 }
 
 /**
@@ -715,8 +801,31 @@ export async function startMockMessages(
 
       return;
     }
-    const sent = parseRequest(await text(request));
-    requests.push(summarise(method, url, sent, request.headers));
+    const raw = await text(request);
+    const sent = parseRequest(raw);
+    const summary = summarise(method, url, sent, request.headers);
+    const rpc =
+      options.mcp !== undefined && url.split("?")[0] === MCP_PATH
+        ? rpcSchema.safeParse(safeJson(raw))
+        : undefined;
+    requests.push(
+      rpc?.success === true
+        ? {
+            ...summary,
+            rpc: {
+              method: rpc.data.method,
+              ...(rpc.data.params?.protocolVersion === undefined
+                ? {}
+                : { protocolVersion: rpc.data.params.protocolVersion }),
+            },
+          }
+        : summary,
+    );
+    if (options.mcp !== undefined && url.split("?")[0] === MCP_PATH) {
+      serveMcp(response, { method, raw, server: options.mcp, timers });
+
+      return;
+    }
     const bedrockModel =
       options.bedrockStream !== undefined ? BEDROCK_STREAM_PATH.exec(url)?.[1] : undefined;
     // A Bedrock client names the model in the path and streams by the path, not by body fields.
