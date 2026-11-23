@@ -45,8 +45,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_BEDROCK_REGION_PREFIX": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Read by the CLI only with CLAUDE_CODE_USE_BEDROCK.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_BEDROCK_SERVICE_TIER": {
       "evidence": "observed",
@@ -1573,8 +1574,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ENABLE_PROMPT_CACHING_1H_BEDROCK": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Deprecated, still read by the CLI.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ENABLE_TOOL_SEARCH": {
       "evidence": "observed",

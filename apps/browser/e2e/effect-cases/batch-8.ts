@@ -182,4 +182,23 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the request went by the Mantle route, without the page's API key header"
         : undefined,
   },
+  {
+    covers: ["ANTHROPIC_BEDROCK_REGION_PREFIX"],
+    // The Bedrock model id for a model alias carries the inference-profile prefix this names; without it the prefix comes from the region, "us" here.
+    flags: "--model sonnet",
+    env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0\nANTHROPIC_BEDROCK_REGION_PREFIX=eu",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests[0]?.url.startsWith("/model/eu.anthropic.") === true
+        ? "the Bedrock request went to the eu-prefixed model id"
+        : undefined,
+  },
+  {
+    covers: ["ENABLE_PROMPT_CACHING_1H_BEDROCK"],
+    // The Bedrock request's cache markers ask for the one-hour lifetime; without the variable they carry none.
+    env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0\nENABLE_PROMPT_CACHING_1H_BEDROCK=1",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests[0]?.body.cacheControlTtls.includes("1h") === true
+        ? "the Bedrock request carried one-hour cache markers"
+        : undefined,
+  },
 ];
