@@ -38,6 +38,8 @@ export interface EffectCase {
   readonly fault?: (attempt: number) => Fault | undefined;
   /** The input token count every reply of the mock reports, so a case can make the CLI see a full context window. */
   readonly inputTokens?: number;
+  /** Makes the mock answer a Bedrock streaming request in AWS event-stream framing, so a Bedrock client gets a reply it accepts; `"untyped"` leaves the content type header out of that reply. */
+  readonly bedrockStream?: "eventstream" | "untyped";
   /** A run made first on the same page with the same prompt, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
   readonly setup?: {
     readonly plan: (context: Readonly<StepContext>) => Step | undefined;
