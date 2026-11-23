@@ -135,6 +135,9 @@ const OUTPUT_TOKENS = 5;
 const STRING_HEADER_TYPE = 7;
 const PRELUDE_LENGTH = 8;
 const CRC_LENGTH = 4;
+/** A header's fixed bytes: the name length, the value type and the two-byte value length. */
+const HEADER_FIXED = 4;
+const VALUE_LENGTH_AT = 2;
 const EVENT_STREAM_OVERHEAD = PRELUDE_LENGTH + 2 * CRC_LENGTH;
 const BEDROCK_STREAM_PATH = /^\/model\/([^/]+)\/invoke-with-response-stream/u;
 const SHAPE_MESSAGES = 4;
@@ -502,13 +505,13 @@ interface Stall {
 /** One header of an AWS event-stream message, a string value. */
 function eventStreamHeader(name: string, value: string): Buffer {
   const key = Buffer.from(name);
-  const text = Buffer.from(value);
-  const out = Buffer.alloc(4 + key.length + text.length);
+  const content = Buffer.from(value);
+  const out = Buffer.alloc(HEADER_FIXED + key.length + content.length);
   out.writeUInt8(key.length, 0);
   key.copy(out, 1);
   out.writeUInt8(STRING_HEADER_TYPE, 1 + key.length);
-  out.writeUInt16BE(text.length, 2 + key.length);
-  text.copy(out, 4 + key.length);
+  out.writeUInt16BE(content.length, VALUE_LENGTH_AT + key.length);
+  content.copy(out, HEADER_FIXED + key.length);
 
   return out;
 }
@@ -526,7 +529,7 @@ function eventStreamFrame(event: object): Buffer {
   const total = EVENT_STREAM_OVERHEAD + headers.length + payload.length;
   const out = Buffer.alloc(total);
   out.writeUInt32BE(total, 0);
-  out.writeUInt32BE(headers.length, 4);
+  out.writeUInt32BE(headers.length, CRC_LENGTH);
   out.writeUInt32BE(crc32(out.subarray(0, PRELUDE_LENGTH)), PRELUDE_LENGTH);
   headers.copy(out, PRELUDE_LENGTH + CRC_LENGTH);
   payload.copy(out, PRELUDE_LENGTH + CRC_LENGTH + headers.length);
@@ -625,10 +628,16 @@ export async function startMockMessages(
   const answer = (
     response: ServerResponse,
     request: MessagesRequest,
-    midStreamStallMs = 0,
-    eventStream: Stall["eventStream"] = undefined,
+    {
+      midStreamStallMs = 0,
+      eventStream,
+    }: { midStreamStallMs?: number; eventStream?: Stall["eventStream"] } = {},
   ): void => {
-    const stall: Stall = { afterStartMs: midStreamStallMs, timers, eventStream };
+    const stall: Stall = {
+      afterStartMs: midStreamStallMs,
+      timers,
+      ...(eventStream === undefined ? {} : { eventStream }),
+    };
     messageCount += 1;
     const id = `msg_mock${String(messageCount)}`;
     const hasTools = (request.tools?.length ?? 0) > 0;
@@ -752,14 +761,14 @@ export async function startMockMessages(
       return;
     }
     if (fault !== undefined && "stallMidStreamMs" in fault) {
-      answer(response, body, fault.stallMidStreamMs, framing);
+      answer(response, body, { midStreamStallMs: fault.stallMidStreamMs, eventStream: framing });
 
       return;
     }
     if (fault !== undefined && "stallMs" in fault) {
       const timer = setTimeout(() => {
         timers.delete(timer);
-        answer(response, body, 0, framing);
+        answer(response, body, { eventStream: framing });
       }, fault.stallMs);
       timers.add(timer);
 
@@ -777,13 +786,13 @@ export async function startMockMessages(
       delayPending = false;
       const timer = setTimeout(() => {
         timers.delete(timer);
-        answer(response, body, 0, framing);
+        answer(response, body, { eventStream: framing });
       }, options.delayFirstReplyMs);
       timers.add(timer);
 
       return;
     }
-    answer(response, body, 0, framing);
+    answer(response, body, { eventStream: framing });
   };
 
   const server = http.createServer((request, response) => {

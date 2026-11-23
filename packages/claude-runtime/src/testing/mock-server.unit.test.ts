@@ -242,7 +242,7 @@ describe("startMockMessages", () => {
       const payload: unknown = JSON.parse(
         bytes.subarray(at + 12 + headers, at + total - 4).toString(),
       );
-      const encoded =
+      const encoded: unknown =
         typeof payload === "object" && payload !== null ? Reflect.get(payload, "bytes") : undefined;
       const event: unknown = JSON.parse(Buffer.from(String(encoded), "base64").toString());
       types.push(
