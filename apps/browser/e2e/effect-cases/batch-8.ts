@@ -225,4 +225,14 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the Bedrock client rejected a stream reply with no content type"
         : undefined,
   },
+  {
+    covers: ["SLASH_COMMAND_TOOL_CHAR_BUDGET"],
+    // The skills listing in the conversation drops each skill's description once the budget is too small to hold them; without the variable the listing carries them.
+    env: "SLASH_COMMAND_TOOL_CHAR_BUDGET=100",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.messageText.includes("\n- init\n") === true &&
+      !request.messageText.includes("- init: ")
+        ? "the skills listing carried names without descriptions"
+        : undefined,
+  },
 ];

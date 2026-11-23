@@ -225,7 +225,7 @@
       "status": "unsupported"
     },
     "ANTHROPIC_WORKSPACE_ID": {
-      "reason": "Federation applies only when no API key or OAuth token is set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (and ANTHROPIC_BASE_URL) and a caller cannot omit them, so the exchange never runs (precedence taken from the documentation, not verified in code).",
+      "reason": "Federation applies only when no API key or OAuth token is set; with the organisation, federation rule and workspace variables and an identity token set, the run's one request still carried x-api-key and no federation exchange happened, because buildScenario always sets an API key or token (and ANTHROPIC_BASE_URL) and a caller cannot omit them",
       "status": "unsupported"
     },
     "API_FORCE_IDLE_TIMEOUT": {
@@ -1436,7 +1436,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_JOB_DIR": {
-      "reason": "the runner cannot honour it, found on trying: the value reached Bash, but a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk, so the permission effect does not show",
+      "reason": "the runner cannot honour it, found on trying: the value reaches Bash, and a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk; the bundle reads it only to write an exit-cause file when a background session ends for a named cause, which a -p run on the page never does, so no file appears under it",
       "status": "unsupported"
     },
     "CLAUDE_PID": {
@@ -1745,8 +1745,9 @@
       "status": "unsupported"
     },
     "SLASH_COMMAND_TOOL_CHAR_BUDGET": {
-      "reason": "the runner cannot honour it, found on trying: /context's skills figure moved from 2.1k to 2k tokens with the budget at 100, but /context's estimate comes from count_tokens calls and is a rounded approximation, not a stable assertion",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "TASK_MAX_OUTPUT_LENGTH": {
       "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
