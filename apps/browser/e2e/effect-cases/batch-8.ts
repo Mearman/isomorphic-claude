@@ -516,4 +516,22 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the model was offered the PowerShell tool"
         : undefined,
   },
+  {
+    covers: ["--plugin-url"],
+    // The CLI fetches the archive the mock serves and loads the plugin in it: its skill is listed in the conversation, which a run without the flag never sees.
+    flags: "--plugin-url {mock}/plugin.zip",
+    pluginZip: {
+      ".claude-plugin/plugin.json": JSON.stringify({
+        name: "zip-probe",
+        version: "1.0.0",
+        description: "Fetched by URL.",
+      }),
+      "skills/zip-probe-skill/SKILL.md":
+        "---\nname: zip-probe-skill\ndescription: A skill that came from the plugin archive.\n---\nBody.\n",
+    },
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.messageText.includes("zip-probe-skill") === true
+        ? "the skill of the plugin fetched by URL was listed"
+        : undefined,
+  },
 ];

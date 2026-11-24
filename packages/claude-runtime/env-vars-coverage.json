@@ -2159,8 +2159,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--plugin-url": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:365-366 appends options.flags (checkFlags at :137 refuses only RESERVED_FLAGS, which does not include --plugin-url)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--print": {
       "reason": "the page sets it itself, so it is refused as an extra flag",
