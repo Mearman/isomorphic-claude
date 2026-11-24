@@ -216,6 +216,23 @@ export class Readable extends Stream {
     return readable;
   };
 
+  /** A readable of the chunks a web stream yields, then an end. A web stream that errors destroys it. */
+  static fromWeb = (web: Readonly<AsyncIterable<unknown>>): Readable => {
+    const readable = new Readable();
+    void (async () => {
+      try {
+        for await (const value of web) {
+          readable.push(value instanceof Uint8Array ? toBuffer(value) : value);
+        }
+        readable.push(null);
+      } catch (error) {
+        readable.destroy(error instanceof Error ? error : new Error(String(error)));
+      }
+    })();
+
+    return readable;
+  };
+
   readable = true;
 
   destroyed = false;

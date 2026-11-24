@@ -46,6 +46,23 @@ describe("Readable", () => {
     });
   });
 
+  it("turns a web stream into a readable of its chunks, as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const web = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("a"));
+          controller.enqueue(new TextEncoder().encode("b"));
+          controller.close();
+        },
+      });
+      const readable = stream.Readable.fromWeb(web as never);
+      readable.on("data", (chunk: unknown) => log.push(["data", String(chunk)]));
+      readable.on("end", () => log.push("end"));
+      await settle();
+      await settle();
+    });
+  });
+
   it("decodes chunks with setEncoding and keeps objects in object mode", async () => {
     await expectSameAsNode(async (stream, log) => {
       const text = new stream.Readable({ read: () => undefined });
