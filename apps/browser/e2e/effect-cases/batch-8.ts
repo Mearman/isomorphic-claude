@@ -534,4 +534,21 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the skill of the plugin fetched by URL was listed"
         : undefined,
   },
+  {
+    covers: ["HTTPS_PROXY"],
+    // The CLI sends its requests through the proxy these name: with one nothing listens on, the request does not reach the mock, where without it the request does.
+    env: "HTTPS_PROXY=http://127.0.0.1:9",
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status.startsWith("exit 1") && requests.length === 0
+        ? "the CLI tried to go through the proxy and sent nothing to the mock"
+        : undefined,
+  },
+  {
+    covers: ["HTTP_PROXY"],
+    env: "HTTP_PROXY=http://127.0.0.1:9",
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status.startsWith("exit 1") && requests.length === 0
+        ? "the CLI tried to go through the proxy and sent nothing to the mock"
+        : undefined,
+  },
 ];

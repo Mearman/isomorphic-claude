@@ -1612,12 +1612,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "HTTPS_PROXY": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/node-shims/src/shims/netstubs.ts:364 tls.connect unavailable, so the CLI's own API traffic is fetch and not proxied; but providers-contract/src/operati",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "HTTP_PROXY": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); pa",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "IS_DEMO": {
       "reason": "It hides the email and organisation in the interactive header and /status and skips onboarding, none of which a -p run shows.",
@@ -1701,7 +1703,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "NO_PROXY": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/node-shims/src/shims/netstubs.ts:364 tls.connect unavailable (CLI's own requests are fetch); providers-contract/src/operations.ts:199,211 env reaches m",
+      "reason": "the runner cannot honour it, found on trying: with HTTPS_PROXY and HTTP_PROXY pointing at a port nothing listens on, the run exits 1 with 'unreachable' and sends nothing to the mock, and it does so with NO_PROXY set to * as well, so the list of hosts to reach directly does not let the request past the proxy",
       "status": "unsupported"
     },
     "OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT": {
