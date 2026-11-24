@@ -9,7 +9,7 @@ import {
   type RequestSummary,
 } from "claude-runtime/testing/mock-server.ts";
 import { textOf, waitForPage, type Outcome } from "./driver.ts";
-import { EFFECT_CASES } from "./effect-cases/all-cases.ts";
+import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { IGNORED_CASES } from "./effect-cases/core.ts";
 import type { EffectCase, RunView } from "./effect-cases/types.ts";
 
@@ -388,7 +388,7 @@ export async function runEffects(): Promise<Outcome[]> {
       ),
     );
     const covered = new Set(
-      EFFECT_CASES.flatMap((effect) => effect.covers).concat(["--continue", "--fork-session"]),
+      EFFECT_CASES.flatMap((effect) => effect.covers).concat(SCRIPTED_COVERS),
     );
     const mismatch = [
       ...[...observed].filter((name) => !covered.has(name)),

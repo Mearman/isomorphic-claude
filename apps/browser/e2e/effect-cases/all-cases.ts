@@ -23,3 +23,6 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...BATCH_6_CASES,
   ...BATCH_5_CASES,
 ];
+
+/** The names the end-to-end script shows taking effect with checks of its own, which need two runs in one session and so are not cases. */
+export const SCRIPTED_COVERS: readonly string[] = ["--continue", "--fork-session"];
