@@ -1233,7 +1233,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
-      "reason": "the memory is of models a real Bedrock or Vertex account cannot invoke; the Bedrock route sent a request to the mock and failed on its binary event-stream check, the Vertex route exits 1 with no request (Google auth library), so no account access check runs",
+      "reason": "the runner cannot honour it, found on trying: on the Bedrock route with a model alias pinned, the mock received exactly one request, the turn's own, and no startup model check before it, so a -p run neither writes nor reads the memory of models the account cannot invoke that this variable turns off",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY": {
