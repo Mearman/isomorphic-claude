@@ -469,4 +469,21 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the Google Cloud request went out without a Google sign-in"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_SHELL_PREFIX"],
+    // The prefix is put in front of the command the Bash tool runs: with `echo` the command is printed, not run, so what it would have written is missing.
+    env: "CLAUDE_CODE_SHELL_PREFIX=echo",
+    plan: ({ results }) =>
+      results.length === 0
+        ? {
+            tool: "Bash",
+            input: { command: "echo ran-for-real > /work/prefix-probe.txt; echo done" },
+          }
+        : undefined,
+    shows: ({ toolResults, files }: Readonly<RunView>): string | undefined =>
+      toolResults.some((r) => r.text.includes("prefix-probe.txt")) &&
+      !files.includes("prefix-probe.txt")
+        ? "the Bash command was handed to the prefix instead of being run"
+        : undefined,
+  },
 ];

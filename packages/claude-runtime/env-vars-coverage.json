@@ -705,7 +705,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL": {
-      "reason": "the runner cannot honour it, found on trying: a setup run whose PreToolUse hook deferred a call to an MCP tool, resumed with --continue where that MCP server was not served, sent the prompt to the model and exited 0 with the variable and without it, so no pending deferred call for a missing tool was left to drop",
+      "reason": "the runner cannot honour it, found on trying: a setup run whose PreToolUse hook script deferred a call to an MCP tool, resumed with --continue where that MCP server was not served, sent the prompt to the model and exited 0 with the variable and without it, so no pending deferred call for a missing tool was left to drop",
       "status": "unsupported"
     },
     "CLAUDE_CODE_EFFORT_LEVEL": {
@@ -1180,8 +1180,9 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SHELL_PREFIX": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:147 (checkEnv accepts any NAME=value not in RESERVED_ENV) and :368-378 (options.env is spread into the CLI env); bu",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SIMPLE": {
       "evidence": "observed",
@@ -2268,7 +2269,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--worktree": {
-      "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:46-48,257-263,410-415 EnterWorktree makes a real git worktree under .claude/worktrees on the machine provider; flag not in RESERV",
+      "reason": "the runner cannot honour it, found on trying: the page has no git, so the flag fails with 'Can only use --worktree in a git repository'; with a WorktreeCreate hook script that makes the directory the CLI logs 'Created hook-based worktree at /work/wt-probe' and then fails with 'A12.dirname is not a function' in the worktree set-up, so no run starts inside a worktree",
       "status": "unsupported"
     }
   }
