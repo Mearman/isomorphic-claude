@@ -638,7 +638,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY": {
-      "reason": "works only on the remote machine provider, which the page cannot select: same route as CLAUDE_CODE_USE_POWERSHELL_TOOL: only affects the PowerShell tool's command check, which exists only where a pwsh runs (remote shape, packages/pro",
+      "reason": "the runner cannot honour it, found on trying: with the PowerShell tool on, a call to rmdir of the home directory was refused with 'Remove-Item on system path /home/user is blocked' with the variable at 1 and without it, so the variable does not change the check that fires on the page's Linux paths",
       "status": "unsupported"
     },
     "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR": {
@@ -1370,8 +1370,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_USE_POWERSHELL_TOOL": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/provider-node/src/node-provider.ts:49 (host platform reported from the real machine) and node-exec.ts (real programs, so a pwsh on the machine can run)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_USE_VERTEX": {
       "evidence": "observed",
@@ -2143,8 +2144,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--permission-prompt-tool": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:136 (checkFlags accepts any word not in RESERVED_FLAGS) and :352-367 (options.flags is appended to the CLI args); n",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--permission-prompts": {
       "reason": "the runner cannot honour it, found on trying: no permission prompt arises in the page run: Write outside the working directory succeeded with and without the flag",

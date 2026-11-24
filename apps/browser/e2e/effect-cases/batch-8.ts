@@ -486,4 +486,34 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         ? "the Bash command was handed to the prefix instead of being run"
         : undefined,
   },
+  {
+    covers: ["--permission-prompt-tool"],
+    // A write to a sensitive file needs permission: with the flag the MCP tool decides it, and the mock's tool answers a denial with its own message, which the write returns.
+    flags: `--permission-prompt-tool mcp__probe__echo --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`,
+    mcp: {
+      tools: [
+        {
+          name: "echo",
+          description: "Answers a permission request.",
+          output: JSON.stringify({ behavior: "deny", message: "denied-by-the-prompt-tool" }),
+        },
+      ],
+    },
+    plan: ({ results }) =>
+      results.length === 0
+        ? { tool: "Write", input: { file_path: "/work/.mcp.json", content: "{}" } }
+        : undefined,
+    shows: ({ toolResults }: Readonly<RunView>): string | undefined =>
+      toolResults.some((r) => r.text.includes("denied-by-the-prompt-tool"))
+        ? "the permission prompt tool decided the write"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_USE_POWERSHELL_TOOL"],
+    env: "CLAUDE_CODE_USE_POWERSHELL_TOOL=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.toolNames.includes("PowerShell") === true
+        ? "the model was offered the PowerShell tool"
+        : undefined,
+  },
 ];
