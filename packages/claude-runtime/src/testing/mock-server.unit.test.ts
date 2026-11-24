@@ -335,6 +335,30 @@ describe("startMockMessages", () => {
     expect(JSON.stringify(await plain.json())).toContain('"model":"some-model"');
   });
 
+  it("serves a ZIP of the given files as the plugin archive", async () => {
+    const { port } = await mock({
+      script: "text",
+      pluginZip: { "a/b.txt": "hello", "c.txt": "world" },
+    });
+    const reply = await fetch(`http://127.0.0.1:${String(port)}/plugin.zip`);
+    const bytes = Buffer.from(await reply.arrayBuffer());
+    const names: string[] = [];
+    // The central directory lists every entry: read each record's name.
+    for (
+      let at = bytes.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+      at >= 0 && at < bytes.length;
+    ) {
+      const nameLength = bytes.readUInt16LE(at + 28);
+      names.push(bytes.subarray(at + 46, at + 46 + nameLength).toString());
+      at += 46 + nameLength;
+      if (bytes.readUInt32LE(at) !== 0x02014b50) break;
+    }
+
+    expect(reply.headers.get("content-type")).toBe("application/zip");
+    expect(names).toEqual(["a/b.txt", "c.txt"]);
+    expect(bytes.includes("hello")).toBe(true);
+  });
+
   it("leaves a Bedrock streaming request unanswered as a stream unless asked", async () => {
     const { port } = await mock({ script: "text" });
     const reply = await fetch(

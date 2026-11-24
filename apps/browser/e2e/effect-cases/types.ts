@@ -43,6 +43,8 @@ export interface EffectCase {
   readonly bedrockStream?: "eventstream" | "untyped";
   /** Makes the mock serve an MCP server over HTTP at `{mock}/mcp` with these tools, so `--mcp-config` can declare a server that connects. */
   readonly mcp?: McpServer;
+  /** Makes the mock serve a plugin archive at `{mock}/plugin.zip` holding these files, by path, so `--plugin-url` has something to fetch. */
+  readonly pluginZip?: Readonly<Record<string, string>>;
   /** A run made first on the same page with the same prompt, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
   readonly setup?: {
     readonly plan: (context: Readonly<StepContext>) => Step | undefined;

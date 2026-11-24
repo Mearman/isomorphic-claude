@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:
 import { text } from "node:stream/consumers";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
+import { zipOf } from "./zip.ts";
 
 /** Which scripted conversation the mock plays: a single text reply, or a walk through tool calls. */
 export type MockScript = "text" | "tools";
@@ -33,6 +34,8 @@ export interface MockOptions {
   bedrockStream?: "eventstream" | "untyped";
   /** Serves an MCP server over HTTP at `/mcp` (JSON-RPC in the Streamable HTTP transport, one JSON reply per request), offering these tools, so a run that declares it with `--mcp-config` connects and can call them. Unset: `/mcp` gets the same empty JSON reply as any other path. */
   mcp?: Readonly<McpServer>;
+  /** Serves a plugin archive at `/plugin.zip`: a ZIP of these files, by path. Unset: that path gets the same empty JSON reply as any other. */
+  pluginZip?: Readonly<Record<string, string>>;
 }
 
 /** One tool the mock's MCP server offers. */
@@ -824,6 +827,12 @@ export async function startMockMessages(
           }
         : summary,
     );
+    if (options.pluginZip !== undefined && url.split("?")[0] === "/plugin.zip") {
+      response.writeHead(OK, { "content-type": "application/zip", ...CORS });
+      response.end(zipOf(options.pluginZip));
+
+      return;
+    }
     if (options.mcp !== undefined && url.split("?")[0] === MCP_PATH) {
       serveMcp(response, { method, raw, server: options.mcp, timers });
 
