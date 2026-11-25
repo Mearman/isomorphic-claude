@@ -302,7 +302,13 @@ export class Readable extends Stream {
 
   /** Delivers the buffered chunks while flowing, then `end` and `close` once the source has ended, or asks `_read` for more. */
   _flow(): void {
-    if (this.destroyed || !this.flowing()) return;
+    if (this.destroyed) return;
+    if (!this.flowing()) {
+      // A stream read through `readable` and `read()` is told when bytes arrive, as Node does, not only once when the listener is added.
+      if (this._buf.length > 0 && this.listenerCount("readable") > 0) this.emit("readable");
+
+      return;
+    }
     while (this._buf.length > 0 && this.flowing()) {
       const chunk = this._buf.shift();
       this.emit(
@@ -383,7 +389,9 @@ export class Readable extends Stream {
       });
     }
 
-    return chunk;
+    return this._enc && typeof chunk !== "string" && !this._objectMode
+      ? toBuffer(chunk).toString(this._enc)
+      : chunk;
   }
 
   setEncoding(encoding: BufferEncoding): this {
