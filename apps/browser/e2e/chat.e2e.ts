@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { call } from "claude-runtime/testing/http-client.ts";
-import { startHarness } from "../src/testing/browser-harness.ts";
+import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
 import type { MockMessages } from "claude-runtime/testing/mock-server.ts";
 import {
   finished,
@@ -193,6 +193,7 @@ export async function runChat(): Promise<Outcome[]> {
     check("Stop is hidden while idle", await page.locator("#stop").isHidden(), "#stop");
 
     const plain = await run(page, text.port, "say hi");
+    await assertPrebuiltBundleUsed(page);
     check(
       "a plain reply comes back through the page: status exit 0 and the scripted text",
       plain.status === "exit 0" && plain.output.includes("scripted-reply-ok"),

@@ -2,8 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defaultCacheRoots, resolveChromium, startHarness } from "./browser-harness.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  assertPrebuiltBundleUsed,
+  defaultCacheRoots,
+  resolveChromium,
+  startHarness,
+} from "./browser-harness.ts";
 import type { Harness } from "./browser-harness.ts";
 import { call } from "claude-runtime/testing/http-client.ts";
 
@@ -40,6 +45,39 @@ beforeEach(() => {
 afterEach(async () => {
   await Promise.all(started.splice(0).map(async (running) => running.close()));
   rmSync(directory, { recursive: true, force: true });
+});
+
+describe("assertPrebuiltBundleUsed", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** A page whose body shows `text`. */
+  const showing = (text: string) => ({ innerText: async () => Promise.resolve(text) });
+
+  it("fails when a bundle was seeded and the page built Claude Code itself", async () => {
+    vi.stubEnv("E2E_PREBUILT_BUNDLE", "1");
+
+    await expect(assertPrebuiltBundleUsed(showing("running Claude Code 4.5.6"))).rejects.toThrow(
+      "the page did not take the prebuilt bundle from its cache",
+    );
+  });
+
+  it("passes when the page took the seeded bundle from its cache", async () => {
+    vi.stubEnv("E2E_PREBUILT_BUNDLE", "1");
+
+    await expect(
+      assertPrebuiltBundleUsed(showing("running Claude Code 4.5.6 (from cache)")),
+    ).resolves.toBeUndefined();
+  });
+
+  it("does nothing when no bundle was seeded", async () => {
+    vi.stubEnv("E2E_PREBUILT_BUNDLE", "");
+
+    await expect(
+      assertPrebuiltBundleUsed(showing("running Claude Code 4.5.6")),
+    ).resolves.toBeUndefined();
+  });
 });
 
 describe("startHarness", () => {

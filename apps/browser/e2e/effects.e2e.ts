@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { startHarness, type Harness } from "../src/testing/browser-harness.ts";
+import {
+  assertPrebuiltBundleUsed,
+  startHarness,
+  type Harness,
+} from "../src/testing/browser-harness.ts";
 import {
   startMockMessages,
   type MockMessages,
@@ -152,13 +156,7 @@ async function runWith(
         { cause: error },
       );
     });
-  // With the bundle prebuilt in Node the page must have taken it from its cache: a page that built Claude Code itself again holds several gigabytes of the renderer for nothing, which is what the prebuilt bundle is there to avoid.
-  if (!loaded && process.env["E2E_PREBUILT_BUNDLE"] === "1") {
-    const shown = await page.evaluate(() => document.body.innerText);
-    if (!shown.includes("(from cache)")) {
-      throw new Error("the page did not take the prebuilt bundle from its cache");
-    }
-  }
+  if (!loaded) await assertPrebuiltBundleUsed(page);
   // A run that never ends is cut off by the page's own time limit, set short here, so one hung case costs minutes, not the job.
   await waitForPage(
     page,

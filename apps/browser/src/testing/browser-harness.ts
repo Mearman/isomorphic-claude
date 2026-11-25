@@ -132,6 +132,19 @@ export function withClaudeCode(search: string, source: ClaudeCodeSource): string
 
   return `?${params.toString()}`;
 }
+/**
+ * Fails when the harness seeded a bundle built in Node and the page built Claude Code itself anyway: that build holds several gigabytes of the renderer, which is what seeding avoids. Call it once the page's first run has started; it does nothing when no bundle was seeded.
+ */
+export async function assertPrebuiltBundleUsed(
+  page: Readonly<Pick<Page, "innerText">>,
+): Promise<void> {
+  if (process.env["E2E_PREBUILT_BUNDLE"] !== "1") return;
+  const shown = await page.innerText("body");
+  if (!shown.includes("(from cache)")) {
+    throw new Error("the page did not take the prebuilt bundle from its cache");
+  }
+}
+
 /** How long the page may take to load: a host running many agent sessions can take far longer than Playwright's 30 seconds to start a browser and serve the page. */
 const LOAD_TIMEOUT_MS = 180_000;
 const LOOPBACK = "127.0.0.1";

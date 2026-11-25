@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import { startHarness } from "../src/testing/browser-harness.ts";
+import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
 import { finished, type Outcome } from "./driver.ts";
 
 /** A made-up secret of the shape a key has; a run's persisted state and the page's storage must not hold it or its tail. */
@@ -109,6 +109,7 @@ export async function runCredentials(): Promise<Outcome[]> {
     await chooseKind(page, "apiKey");
     await page.fill("#credential", CANARY);
     const { status: keyStatus, output: keyOutput } = await runOnce(page, "say hi");
+    await assertPrebuiltBundleUsed(page);
     const keyed = messages().filter((request) => request.auth.apiKey === CANARY);
     check(
       ASSERTIONS[0] ?? "",

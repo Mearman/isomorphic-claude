@@ -78,12 +78,12 @@ jobs:
     strategy:
       # Every script runs to its end so one failure does not hide another.
       fail-fast: false
-      # Each browser script builds Claude Code in the page, which takes a lot of memory, so the runners are not asked to hold every script at once.
+      # A browser script takes a lot of memory, most where it builds Claude Code in the page, so the runners are not asked to hold every script at once.
       max-parallel: 4
       matrix:
         include:
-          - { script: e2e, browser: true }
-          - { script: "e2e:credentials", browser: true }
+          - { script: e2e, browser: true, bundle: true }
+          - { script: "e2e:credentials", browser: true, bundle: true }
           - {
               script: "e2e:effects",
               browser: true,
@@ -150,8 +150,8 @@ jobs:
     env:
       # Bumped by hand with the same care as a dependency: the page must still load it and every script still pass. The browser scripts open the page on this version; the two that run a bundle without a browser build it from the install below.
       CLAUDE_CODE_VERSION: ${{ matrix.version || '2.1.309' }}
-      # The effects script opens its pages on the bundle built in Node by the step below: the page's own build of it holds several gigabytes of the renderer, more than the job's memory limit leaves, and builds nothing the cases check.
-      E2E_PREBUILT_BUNDLE: ${{ matrix.script == 'e2e:effects' && '1' || '' }}
+      # A browser script that does not check the page's own build (storage and versions do) opens its pages on the bundle built in Node by the step below: the page's build holds several gigabytes of the renderer.
+      E2E_PREBUILT_BUNDLE: ${{ matrix.browser && matrix.bundle && '1' || '' }}
       # The effects script drives flags and variables that newer releases added, so it opens the page on a newer pinned release than the other scripts. It runs in parts, each a range of its cases.
       EFFECT_SLICE: ${{ matrix.slice }}
     steps:
