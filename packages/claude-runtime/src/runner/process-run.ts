@@ -1,5 +1,5 @@
 import { exitOf, consoleLine, describeError } from "./dump.ts";
-import type { FrameMessage, Output, Scenario } from "../host/protocol.ts";
+import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
 
 declare global {
   /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require`. */
@@ -30,17 +30,46 @@ export interface ProcessRun {
   readonly post: (message: FrameMessage) => void;
   /** The files to report with the progress and the end, or none when the process runs on a session and the page reads them from it. */
   readonly files: (() => Record<string, string>) | undefined;
+  /** Subscribes to what is typed at the process's terminal; read only when the scenario has one. */
+  readonly input: (deliver: (message: TerminalInput) => void) => void;
+}
+
+/**
+ * Joins the process's terminal to the page: what it writes is posted, and what is typed reaches its standard input. Keys typed before the shims have made that input wait for it. Returns a function that hands over any that are waiting.
+ */
+function connectTerminal(post: ProcessRun["post"], input: ProcessRun["input"]): () => void {
+  const waiting: TerminalInput[] = [];
+  const flush = (): void => {
+    const push = globalThis.__STDIN_PUSH;
+    const resize = globalThis.__TTY_RESIZE;
+    if (push === undefined || resize === undefined) return;
+    for (const message of waiting.splice(0)) {
+      if (message.type === "input") push(message.data);
+      else resize(message.cols, message.rows);
+    }
+  };
+  globalThis.__TTY_WRITE = (bytes) => {
+    post({ type: "tty", data: new Uint8Array(bytes) });
+  };
+  input((message) => {
+    waiting.push(message);
+    flush();
+  });
+
+  return flush;
 }
 
 /**
  * Runs the CLI bundle in the realm that calls this (a frame or a worker): sets what the shims read from the global object, captures the console, loads the bundle, and posts progress until the process exits, throws or runs out of time, then the outcome. Whatever file system the shims run on must be in place before the call.
  */
-export async function runProcess({ scenario, post, files }: ProcessRun): Promise<void> {
+export async function runProcess({ scenario, post, files, input }: ProcessRun): Promise<void> {
   globalThis.__PROCESS_INIT = {
     argv: ["node", "/$bunfs/root/cli", ...scenario.args],
     env: scenario.env,
     cwd: scenario.cwd,
+    ...(scenario.tty === undefined ? {} : { tty: scenario.tty }),
   };
+  const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
   globalThis.__ASSETS = scenario.assets;
   const errors: string[] = [];
   const out: Output = { stdout: "", stderr: "" };
@@ -85,6 +114,7 @@ export async function runProcess({ scenario, post, files }: ProcessRun): Promise
   const started = performance.now();
   await new Promise<void>((resolve) => {
     const poll = setInterval(() => {
+      terminal?.();
       if (!loaded || globalThis.__EXIT !== undefined || performance.now() - started >= limit) {
         clearInterval(poll);
         resolve();

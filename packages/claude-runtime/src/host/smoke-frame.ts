@@ -37,7 +37,8 @@ export function createSmokeRun(candidate: Loaded): SmokeRun {
       const onMessage = (event: MessageEvent<unknown>): void => {
         if (event.source !== frame.contentWindow) return;
         const message = frameMessageSchema.safeParse(event.data);
-        if (!message.success) return;
+        // A smoke run has no terminal, so a terminal message is none of its business.
+        if (!message.success || message.data.type === "tty") return;
         if (message.data.type === "progress") {
           // The real CLI prints its version and returns from `main` without calling `process.exit`, and a browser has no empty event loop to end the process, so the version on standard output is the end of the run: a process that has printed it and not failed has exited cleanly.
           const { stdout } = message.data.out;

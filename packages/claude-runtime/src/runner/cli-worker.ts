@@ -7,9 +7,20 @@ import { createMemoryExec } from "provider-memory/exec/memory-exec.ts";
 import { createSyncRemote } from "provider-remote/bridge.ts";
 import { describeError, isKeptPath } from "./dump.ts";
 import { runProcess } from "./process-run.ts";
+import { terminalInputSchema, type TerminalInput } from "../host/protocol.ts";
 import { runSchema } from "./session-protocol.ts";
 
 const FAILURE_LIMIT = 900;
+
+/** What is typed at the process's terminal, delivered once the process listens for it; what arrives before then waits. */
+const typed: TerminalInput[] = [];
+let deliverTyped: ((message: TerminalInput) => void) | undefined;
+self.addEventListener("message", (event) => {
+  const message = terminalInputSchema.safeParse(event.data);
+  if (!message.success) return;
+  if (deliverTyped === undefined) typed.push(message.data);
+  else deliverTyped(message.data);
+});
 
 self.addEventListener(
   "message",
@@ -51,6 +62,10 @@ self.addEventListener(
         self.postMessage(message);
       },
       files: undefined,
+      input: (deliver) => {
+        deliverTyped = deliver;
+        for (const message of typed.splice(0)) deliver(message);
+      },
     }).catch((error: unknown) => {
       self.postMessage({
         type: "done",

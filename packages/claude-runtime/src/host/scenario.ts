@@ -6,7 +6,7 @@ import {
 } from "../latest/registry.ts";
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
-import type { Files, Scenario } from "./protocol.ts";
+import type { Files, Scenario, TerminalSize } from "./protocol.ts";
 
 /** The settings a person edits next to the prompt, kept as typed text until a message is sent. */
 export interface Options {
@@ -272,6 +272,8 @@ export interface ScenarioInput {
   readonly files: Files;
   /** The conversation to resume, or none for a new one. */
   readonly sessionId: string | null;
+  /** The terminal to run in. With one the CLI starts interactive, `prompt` is its first message (none when empty); without one it prints the answer to `prompt` and ends. */
+  readonly terminal?: TerminalSize;
   /** The page's own origin, which proxies the gateway at `/gw/<port>` and the Anthropic API at `/anthropic`. */
   readonly origin: string;
 }
@@ -347,15 +349,19 @@ export function buildScenario({
   files,
   sessionId,
   origin,
+  terminal,
 }: ScenarioInput): RunScenario {
+  // The first message goes before the options: `--allowedTools` takes every word that follows it.
+  const asked =
+    terminal === undefined
+      ? ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+      : prompt === ""
+        ? []
+        : [prompt];
+
   return {
     args: [
-      "-p",
-      prompt,
-      "--output-format",
-      "stream-json",
-      "--verbose",
-      "--include-partial-messages",
+      ...asked,
       "--model",
       options.model,
       "--allowedTools",
@@ -367,6 +373,7 @@ export function buildScenario({
     ],
     env: {
       ...BASE_ENV,
+      ...(terminal === undefined ? {} : { TERM: "xterm-256color" }),
       ANTHROPIC_MODEL: options.model,
       ANTHROPIC_SMALL_FAST_MODEL: options.model,
       CLAUDE_CODE_EFFORT_LEVEL: options.effort,
@@ -379,5 +386,6 @@ export function buildScenario({
     files: seedFiles(files),
     cwd: "/work",
     timeoutMs: options.minutes * MS_PER_MINUTE,
+    ...(terminal === undefined ? {} : { tty: { ...terminal } }),
   };
 }

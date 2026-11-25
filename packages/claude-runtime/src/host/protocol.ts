@@ -6,6 +6,24 @@ export const filesSchema = z.record(z.string(), z.string());
 /** Files of the virtual file system, path to text. */
 export type Files = z.infer<typeof filesSchema>;
 
+/** The size of a terminal, in character cells. */
+export const terminalSizeSchema = z.object({
+  cols: z.number().int().positive(),
+  rows: z.number().int().positive(),
+});
+
+/** The size of a terminal, in character cells. */
+export type TerminalSize = z.infer<typeof terminalSizeSchema>;
+
+/** What a person does at the terminal of an interactive run: bytes typed or answered by the terminal emulator, or a change of the terminal's size. */
+export const terminalInputSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("input"), data: z.instanceof(Uint8Array) }),
+  terminalSizeSchema.extend({ type: z.literal("resize") }),
+]);
+
+/** A message from the page to a process that runs in a terminal. */
+export type TerminalInput = z.infer<typeof terminalInputSchema>;
+
 /** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the time it may take, and optionally the bundle to run. */
 export const scenarioSchema = z.object({
   args: z.array(z.string()),
@@ -19,6 +37,8 @@ export const scenarioSchema = z.object({
   assets: z.record(z.string(), z.string()),
   /** The `provider-idb` session whose file system the process runs on, shared live with every tab that has the session open; absent means a file system in memory, seeded from `files`. */
   session: z.string().optional(),
+  /** The terminal the process runs in, which makes it interactive: its output arrives as `tty` messages and it reads `TerminalInput`. Absent means no terminal: the output is collected as text. */
+  tty: terminalSizeSchema.optional(),
 });
 
 /** The scenario the page hands to a runner frame. */
@@ -30,8 +50,9 @@ export const outputSchema = z.object({ stdout: z.string(), stderr: z.string() })
 /** The CLI's output so far. */
 export type Output = z.infer<typeof outputSchema>;
 
-/** The messages a runner frame posts to the page: progress while the process runs, then one final outcome. `files` is the process's files by path when it runs on a file system of its own in memory, and absent when it runs on a session, whose files the page reads from the session. */
+/** The messages a runner frame posts to the page: the bytes a process with a terminal writes to it, progress while the process runs, then one final outcome. `files` is the process's files by path when it runs on a file system of its own in memory, and absent when it runs on a session, whose files the page reads from the session. */
 export const frameMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("tty"), data: z.instanceof(Uint8Array) }),
   z.object({ type: z.literal("progress"), out: outputSchema, files: filesSchema.optional() }),
   z.object({
     type: z.literal("done"),

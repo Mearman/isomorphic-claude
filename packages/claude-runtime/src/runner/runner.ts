@@ -1,8 +1,10 @@
 import {
   frameMessageSchema,
   scenarioSchema,
+  terminalInputSchema,
   type FrameMessage,
   type Scenario,
+  type TerminalInput,
 } from "../host/protocol.ts";
 import { describeError, keptFiles, keptText } from "./dump.ts";
 import { runProcess } from "./process-run.ts";
@@ -25,12 +27,22 @@ function post(message: FrameMessage): void {
   window.parent.postMessage(frameMessageSchema.parse(message), "*");
 }
 
+/** Subscribes to what the embedding page sends from the process's terminal. */
+function input(deliver: (message: TerminalInput) => void): void {
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const message = terminalInputSchema.safeParse(event.data);
+    if (message.success) deliver(message.data);
+  });
+}
+
 /** Runs the CLI of `scenario` on a file system in this frame's memory, seeded from the scenario's files. */
 async function runInMemory(scenario: Readonly<Scenario>): Promise<void> {
   window.__VFS = scenario.files;
   await runProcess({
     scenario,
     post,
+    input,
     files: () => keptFiles(window.__VFS_DUMP === undefined ? {} : window.__VFS_DUMP()),
   });
 }
@@ -38,7 +50,9 @@ async function runInMemory(scenario: Readonly<Scenario>): Promise<void> {
 /** Runs one CLI process for this frame: each run is a new frame, so each is a new process. The page that embeds the frame sets `window.__SCENARIO` before it loads. A scenario that names a session runs on that session's file system in workers, so what the process writes is the session's at once; any other runs in this frame on a file system in memory. */
 async function main(): Promise<void> {
   const scenario = scenarioSchema.parse(window.parent.__SCENARIO);
-  await (scenario.session === undefined ? runInMemory(scenario) : startSessionRun(scenario, post));
+  await (scenario.session === undefined
+    ? runInMemory(scenario)
+    : startSessionRun(scenario, post, input));
 }
 
 try {

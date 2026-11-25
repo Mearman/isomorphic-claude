@@ -1,4 +1,9 @@
-import { frameMessageSchema, type FrameMessage, type Scenario } from "../host/protocol.ts";
+import {
+  frameMessageSchema,
+  type FrameMessage,
+  type Scenario,
+  type TerminalInput,
+} from "../host/protocol.ts";
 import { serveFailedSchema } from "./session-protocol.ts";
 
 /** The processor count the process sees when the browser does not say. */
@@ -10,6 +15,7 @@ const FALLBACK_CORES = 2;
 export async function startSessionRun(
   scenario: Readonly<Scenario>,
   post: (message: FrameMessage) => void,
+  input: (deliver: (message: TerminalInput) => void) => void,
 ): Promise<void> {
   const { session } = scenario;
   if (session === undefined) throw new TypeError("the scenario names no session");
@@ -30,6 +36,9 @@ export async function startSessionRun(
     [channel.port2],
   );
   cli.postMessage({ type: "run", scenario, port: channel.port1 }, [channel.port1]);
+  input((message) => {
+    cli.postMessage(message);
+  });
 
   return new Promise<void>((resolve) => {
     const end = (): void => {
