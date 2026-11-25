@@ -152,6 +152,13 @@ async function runWith(
         { cause: error },
       );
     });
+  // With the bundle prebuilt in Node the page must have taken it from its cache: a page that built Claude Code itself again holds several gigabytes of the renderer for nothing, which is what the prebuilt bundle is there to avoid.
+  if (!loaded && process.env["E2E_PREBUILT_BUNDLE"] === "1") {
+    const shown = await page.evaluate(() => document.body.innerText);
+    if (!shown.includes("(from cache)")) {
+      throw new Error("the page did not take the prebuilt bundle from its cache");
+    }
+  }
   // A run that never ends is cut off by the page's own time limit, set short here, so one hung case costs minutes, not the job.
   await waitForPage(
     page,

@@ -1,12 +1,13 @@
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import { ISOLATION_HEADERS } from "../server/isolation.ts";
 import { createServer } from "../server/server.ts";
+import { CACHE_DIRECTORY } from "claude-runtime/latest/cache.ts";
 import { closeServer, listenOnFreePort } from "claude-runtime/testing/http-client.ts";
 import { startMockMessages } from "claude-runtime/testing/mock-server.ts";
 import { startRegistryMirror } from "claude-runtime/testing/registry-mirror.ts";
@@ -28,6 +29,8 @@ export interface HarnessOptions {
   claudeCode?: ClaudeCodeSource;
   /** The index in `mock` of the mock the page server's `/anthropic` relay reaches in place of the Anthropic API, so a test can see the credential headers that arrive. Without it the relay would reach the real API. */
   anthropicUpstreamMock?: number;
+  /** Seeds the page's bundle cache with a bundle built in Node (`pnpm run build:bundle`) before the page opens, so it neither downloads nor builds Claude Code in the browser: that build holds several gigabytes of the renderer for a run of cases that only need the CLI. Defaults to the bundle under `dist` when `E2E_PREBUILT_BUNDLE` is `1`. */
+  prebuilt?: PrebuiltBundle;
   /** Extra routes answered ahead of the server's own, keyed by exact request path (query string excluded). They carry the isolation headers. */
   extraRoutes?: Readonly<Record<string, RouteHandler>>;
 }
@@ -68,6 +71,39 @@ export interface Harness {
 }
 
 const REPOSITORY = path.resolve(import.meta.dirname, "..", "..");
+
+/** A Claude Code bundle built in Node, as `pnpm run build:bundle` leaves it. */
+export interface PrebuiltBundle {
+  /** The version the bundle is, which the page's cache names it by. */
+  readonly version: string;
+  /** The bundle and its text assets. */
+  readonly bundlePath: string;
+  readonly assetsPath: string;
+}
+
+/** The path the harness serves a prebuilt bundle at, for the page's origin to fetch and store. */
+const PREBUILT_ROUTE = "/__prebuilt-bundle.json";
+/** A small page of the same origin the seeding runs from, so the bundle is never opened as a document. */
+const SEED_ORIGIN_ROUTE = "/__seed-origin";
+
+/** The bundle under `dist` when `E2E_PREBUILT_BUNDLE=1`, else none. */
+function prebuiltFromEnvironment(): PrebuiltBundle | undefined {
+  if (process.env["E2E_PREBUILT_BUNDLE"] !== "1") return undefined;
+  const dist = path.join(REPOSITORY, "dist");
+  const bundlePath = path.join(dist, "cli.browser.mjs");
+  const assetsPath = path.join(dist, "assets.json");
+  const versionPath = path.join(dist, "version.json");
+  if (![bundlePath, assetsPath, versionPath].every((file) => existsSync(file))) {
+    throw new Error("E2E_PREBUILT_BUNDLE=1 needs the bundle: run `pnpm run build:bundle` first");
+  }
+  const parsed: unknown = JSON.parse(readFileSync(versionPath, "utf8"));
+  const version: unknown =
+    typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "version") : undefined;
+  if (typeof version !== "string") throw new Error("dist/version.json names no version");
+
+  return { version, bundlePath, assetsPath };
+}
+
 /** The public npm registry, which the mirror reads Claude Code from unless `E2E_REGISTRY` names another. */
 const PUBLIC_REGISTRY = "https://registry.npmjs.org";
 
@@ -198,6 +234,50 @@ function specList(mock: HarnessOptions["mock"]): readonly MockSpec[] {
   return typeof mock === "string" || !(Symbol.iterator in mock) ? [mock] : mock;
 }
 
+/** The key the built page names its cache entries by: the page's own build records it beside the pack of shims, and a key computed anywhere else would differ. */
+function pageShimKey(pageDir: string): string {
+  const assets = path.join(pageDir, "assets");
+  const file = readdirSync(assets).find((name) => /^_virtual_shim-pack-.*\.js$/.test(name));
+  if (file === undefined)
+    throw new Error(`${assets} holds no shim pack to read the cache key from`);
+  const key = /`([0-9a-f]{16})`;export\{/.exec(readFileSync(path.join(assets, file), "utf8"))?.[1];
+  if (key === undefined) throw new Error(`${file} records no cache key`);
+
+  return key;
+}
+
+/** Writes the prebuilt bundle into the origin's private file system under the name the page's cache looks for, from a page of that origin. */
+async function seedBundleCache(
+  context: BrowserContext,
+  pageUrl: string,
+  entry: { readonly version: string; readonly shimKey: string },
+): Promise<void> {
+  const { version, shimKey } = entry;
+  const seeder = await context.newPage();
+  try {
+    await seeder.goto(`${pageUrl}${SEED_ORIGIN_ROUTE.slice(1)}`, { timeout: LOAD_TIMEOUT_MS });
+    await seeder.evaluate(
+      async ({ url, directory, name }) => {
+        const response = await fetch(url);
+        if (response.body === null) throw new Error("the prebuilt bundle has no body");
+        const root = await navigator.storage.getDirectory();
+        const handle = await (
+          await root.getDirectoryHandle(directory, { create: true })
+        ).getFileHandle(name, { create: true });
+        // Streamed into the file: reading it as text would hold the whole bundle as a string several times over in the renderer.
+        await response.body.pipeTo(await handle.createWritable());
+      },
+      {
+        url: `${pageUrl}${PREBUILT_ROUTE.slice(1)}`,
+        directory: CACHE_DIRECTORY,
+        name: `${version}-${shimKey}.json`,
+      },
+    );
+  } finally {
+    await seeder.close();
+  }
+}
+
 /**
  * Starts the page server (the repository's own `createServer`) and the mocks, each on a port the system picks, and returns what a browser test needs. Nothing is started in a browser until `launchBrowser` is called. Call `close` when done, even after a failure: it is safe to call twice.
  */
@@ -218,8 +298,27 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
           },
         }),
   });
-  const server =
-    options.extraRoutes === undefined ? pageServer : withRoutes(pageServer, options.extraRoutes);
+  const prebuilt = options.prebuilt ?? prebuiltFromEnvironment();
+  const prebuiltBody =
+    prebuilt === undefined
+      ? undefined
+      : `{"bundle":${JSON.stringify(readFileSync(prebuilt.bundlePath, "utf8"))},"assets":${readFileSync(prebuilt.assetsPath, "utf8")}}`;
+  const routes: Record<string, RouteHandler> = {
+    ...options.extraRoutes,
+    ...(prebuiltBody === undefined
+      ? {}
+      : {
+          [SEED_ORIGIN_ROUTE]: (_request, response) => {
+            response.setHeader("content-type", "text/plain");
+            response.end("seed");
+          },
+          [PREBUILT_ROUTE]: (_request, response) => {
+            response.setHeader("content-type", "application/json");
+            response.end(prebuiltBody);
+          },
+        }),
+  };
+  const server = Object.keys(routes).length === 0 ? pageServer : withRoutes(pageServer, routes);
   let closed = false;
   let mirror: Awaited<ReturnType<typeof startRegistryMirror>> | undefined;
 
@@ -263,6 +362,12 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
         const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
         browsers.push(browser);
         const context = await browser.newContext();
+        if (prebuilt !== undefined) {
+          await seedBundleCache(context, pageUrl, {
+            version: prebuilt.version,
+            shimKey: pageShimKey(options.pageDir ?? path.join(REPOSITORY, "dist", "page")),
+          });
+        }
         const openTab = async (tabSearch = "") => {
           const page = await context.newPage();
           const errors: string[] = [];
