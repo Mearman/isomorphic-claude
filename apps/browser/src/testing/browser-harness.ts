@@ -377,6 +377,14 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
           page.on("console", (message) => {
             if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
           });
+          // A renderer that ran out of memory, or a browser that went away, leaves a page that never answers: say so in the run's output, so a stall that follows it is read as that and not as a hang.
+          page.on("crash", () => {
+            errors.push("pageerror: the page crashed");
+            console.log(`[harness] the page crashed: ${page.url()}`);
+          });
+          browser.on("disconnected", () => {
+            console.log("[harness] the browser disconnected");
+          });
           await page.goto(`${pageUrl}${withClaudeCode(tabSearch, claudeCode)}`, {
             timeout: LOAD_TIMEOUT_MS,
           });
