@@ -1650,7 +1650,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "MCP_CLIENT_SECRET": {
-      "reason": "MCP OAuth needs a local callback server and a browser redirect; http/net listen is a FakeServer that never accepts connections in both shapes, so the flow cannot complete (a stdio MCP server, which needs no OAuth, does work: apps/browser/e2e/remote.e2e.ts:284).",
+      "reason": "the runner cannot honour it, read in the 2.1.331 bundle: the only place the CLI reads this variable is the prompt that asks for an OAuth client secret when a server is added with `claude mcp add --client-secret` and no value (the bundle throws 'No TTY available to prompt for client secret. Set MCP_CLIENT_SECRET env var instead.' when it is unset and there is no terminal), and the docs describe it the same way: it avoids the interactive prompt when adding a server. That is a separate subcommand from the print run the runner starts, which never adds a server, so no run of the runner reaches the read. The browser redirect and callback server an OAuth sign-in needs are also unavailable in the page, whose listening sockets never accept connections.",
       "status": "unsupported"
     },
     "MCP_CONNECTION_NONBLOCKING": {
