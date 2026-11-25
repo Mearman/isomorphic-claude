@@ -1,4 +1,5 @@
 import { REMOTE_EFFECT_COVERS } from "../remote-effect-covers.ts";
+import { TERMINAL_COVERS } from "../terminal-covers.ts";
 import { BATCH_0_CASES } from "./batch-0.ts";
 import { BATCH_1_CASES } from "./batch-1.ts";
 import { BATCH_2_CASES } from "./batch-2.ts";
@@ -25,9 +26,10 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...BATCH_5_CASES,
 ];
 
-/** The names the end-to-end script shows taking effect with checks of its own, which need two runs in one session and so are not cases. */
+/** The names the end-to-end scripts show taking effect with checks of their own, which are not cases: two runs in one session, a run on the remote machine provider, or an interactive run at the page's terminal. */
 export const SCRIPTED_COVERS: readonly string[] = [
   "--continue",
   "--fork-session",
   ...Object.values(REMOTE_EFFECT_COVERS),
+  ...Object.keys(TERMINAL_COVERS),
 ];

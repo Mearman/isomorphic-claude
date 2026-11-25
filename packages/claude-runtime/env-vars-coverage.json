@@ -195,16 +195,19 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_GOOGLE_CLOUD_LOCATION": {
-      "reason": "the runner cannot honour it, found on trying: on the Anthropic-on-Google-Cloud route with the base URL at the mock the request carried no project, location or workspace in its path or headers (the headers hold only the CLI's own fields), so the variable does not change what the mock receives, and without the base URL the request leaves for a Google host the mock cannot receive The only other place the CLI prints them is the /status panel (rows for the GCP project, location and workspace id), and a /status prompt in a print run, with all three set on the 2.1.331 CLI, wrote none of the three values to its output.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "ANTHROPIC_GOOGLE_CLOUD_PROJECT": {
-      "reason": "the runner cannot honour it, found on trying: on the Anthropic-on-Google-Cloud route with the base URL at the mock the request carried no project, location or workspace in its path or headers (the headers hold only the CLI's own fields), so the variable does not change what the mock receives, and without the base URL the request leaves for a Google host the mock cannot receive The only other place the CLI prints them is the /status panel (rows for the GCP project, location and workspace id), and a /status prompt in a print run, with all three set on the 2.1.331 CLI, wrote none of the three values to its output.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID": {
-      "reason": "the runner cannot honour it, found on trying: on the Anthropic-on-Google-Cloud route with the base URL at the mock the request carried no project, location or workspace in its path or headers (the headers hold only the CLI's own fields), so the variable does not change what the mock receives, and without the base URL the request leaves for a Google host the mock cannot receive The only other place the CLI prints them is the /status panel (rows for the GCP project, location and workspace id), and a /status prompt in a print run, with all three set on the 2.1.331 CLI, wrote none of the three values to its output.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "ANTHROPIC_MODEL": {
       "reason": "the runner cannot honour it, found on trying: the page always passes --model, which wins; --model default ignored the variable",
