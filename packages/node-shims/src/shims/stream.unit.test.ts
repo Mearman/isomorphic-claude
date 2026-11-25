@@ -116,6 +116,38 @@ describe("Readable", () => {
     expect(seen).toEqual(["a"]);
   });
 
+  it("tells a readable listener of each push, so a loop that calls read() sees later bytes", async () => {
+    const readable = new shim.Readable({ read: () => undefined });
+    const seen: string[] = [];
+    readable.setEncoding("utf8");
+    readable.on("readable", () => {
+      let chunk = readable.read();
+      while (chunk !== null) {
+        seen.push(typeof chunk === "string" ? chunk : "<bytes>");
+        chunk = readable.read();
+      }
+    });
+    await Promise.resolve();
+    readable.push(Buffer.from("a"));
+    await Promise.resolve();
+    await Promise.resolve();
+    readable.push(Buffer.from("b"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(seen).toEqual(["a", "b"]);
+  });
+
+  it("returns strings from read() once an encoding is set, and the bytes before that", () => {
+    const readable = new shim.Readable({ read: () => undefined });
+    readable.push(Buffer.from("x"));
+    readable.push(Buffer.from("y"));
+
+    expect(readable.read()).toEqual(Buffer.from("x"));
+    readable.setEncoding("utf8");
+    expect(readable.read()).toBe("y");
+  });
+
   it("returns buffered chunks from read() and null when empty", () => {
     const readable = new shim.Readable({ read: () => undefined });
     readable.push("a");
