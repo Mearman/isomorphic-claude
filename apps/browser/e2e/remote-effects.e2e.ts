@@ -6,7 +6,14 @@ import { REMOTE_EFFECT_COVERS } from "./remote-effect-covers.ts";
 const PROBE_HELD = "probe=held";
 const PROBE_UNSET = "probe=unset";
 
-const MCP_ASSERTION = `[effect:${REMOTE_EFFECT_COVERS.join(",")}] with the variable set the CLI starts a stdio MCP server without the environment it holds, and without it the server receives that environment`;
+/** More servers than the CLI's default batch of three, each slow to answer `initialize`, so the number spawned before the first answers is the batch size the CLI used. */
+const SERVERS = 4;
+const INIT_DELAY_MS = 1500;
+const DEFAULT_BATCH = 3;
+const SINGLE_BATCH = 1;
+
+const ALLOWLIST_ASSERTION = `[effect:${REMOTE_EFFECT_COVERS.allowlist}] with the variable set the CLI starts a stdio MCP server without the environment it holds, and without it the server receives that environment`;
+const BATCH_ASSERTION = `[effect:${REMOTE_EFFECT_COVERS.batchSize}] with the variable set to 1 the CLI spawns one stdio MCP server before the first answers, and without it the default batch of three`;
 
 /** One run of the remote flow, with the extra environment given, and the text the stdio MCP server returned. */
 async function mcpResult(env: Readonly<Record<string, string>>): Promise<string> {
@@ -21,18 +28,43 @@ async function mcpResult(env: Readonly<Record<string, string>>): Promise<string>
   return text;
 }
 
-export const ASSERTIONS: readonly string[] = [MCP_ASSERTION];
+/** One run with several slow stdio MCP servers, and how many of them the CLI spawned before the first one answered `initialize`. */
+async function spawnedBeforeFirstReady(env: Readonly<Record<string, string>>): Promise<number> {
+  let events: readonly string[] = [];
+  await runRemote({
+    env,
+    mcpServers: SERVERS,
+    mcpInitDelayMs: INIT_DELAY_MS,
+    onMcpTrace: (trace) => {
+      events = trace;
+    },
+  });
+  const firstReady = events.indexOf("ready");
 
-/** Runs the remote flow once without and once with `CLAUDE_CODE_MCP_ALLOWLIST_ENV` and compares what the stdio MCP server received. */
+  return (firstReady === -1 ? events : events.slice(0, firstReady)).filter(
+    (event) => event === "start",
+  ).length;
+}
+
+export const ASSERTIONS: readonly string[] = [ALLOWLIST_ASSERTION, BATCH_ASSERTION];
+
+/** Runs the remote flow without and with each setting and compares what the stdio MCP servers saw. */
 export async function runRemoteEffects(): Promise<Outcome[]> {
   const without = await mcpResult({});
   const withVariable = await mcpResult({ CLAUDE_CODE_MCP_ALLOWLIST_ENV: "1" });
+  const defaultBatch = await spawnedBeforeFirstReady({});
+  const singleBatch = await spawnedBeforeFirstReady({ MCP_SERVER_CONNECTION_BATCH_SIZE: "1" });
 
   return [
     {
-      name: MCP_ASSERTION,
+      name: ALLOWLIST_ASSERTION,
       ok: without.includes(PROBE_HELD) && withVariable.includes(PROBE_UNSET),
       detail: `without: ${JSON.stringify(without)}; with: ${JSON.stringify(withVariable)}`,
+    },
+    {
+      name: BATCH_ASSERTION,
+      ok: defaultBatch === DEFAULT_BATCH && singleBatch === SINGLE_BATCH,
+      detail: `spawned before the first answered: ${String(defaultBatch)} without, ${String(singleBatch)} with the variable at 1`,
     },
   ];
 }

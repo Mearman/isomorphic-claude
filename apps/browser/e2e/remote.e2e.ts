@@ -71,6 +71,11 @@ export interface RemoteOptions {
   env?: Readonly<Record<string, string>>;
   /** Called with the text the stdio MCP server returned for the flow's tool call, which carries the `E2E_PROBE` value the server's own environment held. */
   onMcpResult?: (text: string) => void;
+  /** How many stdio MCP servers the CLI is configured with, each of which waits `mcpInitDelayMs` before answering `initialize`; defaults to one that answers at once. */
+  mcpServers?: number;
+  mcpInitDelayMs?: number;
+  /** Called with the trace the servers wrote, one `start` per server the CLI spawned and one `ready` per server that answered `initialize`, in the order they happened. */
+  onMcpTrace?: (events: readonly string[]) => void;
 }
 
 /** The assertions of the remote flow, in the order they run. `--list` prints these; a run that does not reach one reports it failed. */
@@ -103,6 +108,7 @@ const AGENT_MAIN = path.join(
 );
 const MCP_SERVER = path.join(import.meta.dirname, "mcp-echo-server.ts");
 const NOTHING = 0;
+const SINGLE_SERVER = 1;
 const POLLS = 200;
 const POLL_MS = 50;
 const SNIPPET = 160;
@@ -230,7 +236,11 @@ function requireRipgrep(): void {
 }
 
 /** Creates the working directory's files, the skill, the git repository the worktree tools need and the MCP configuration; returns the path of the configuration. */
-function prepare(root: string, work: string): string {
+function prepare(
+  root: string,
+  work: string,
+  servers: Readonly<{ count: number; trace: string; initDelayMs: number }>,
+): string {
   mkdirSync(work, { recursive: true });
   mkdirSync(path.join(root, "home"));
   writeFileSync(path.join(work, "a.txt"), STARTING_FILES["/work/a.txt"] ?? "");
@@ -285,7 +295,16 @@ function prepare(root: string, work: string): string {
   writeFileSync(
     config,
     JSON.stringify({
-      mcpServers: { e2e: { command: process.execPath, args: [MCP_SERVER] } },
+      mcpServers: Object.fromEntries(
+        Array.from({ length: servers.count }, (_, index) => [
+          index === NOTHING ? "e2e" : `e2e${String(index)}`,
+          {
+            command: process.execPath,
+            args: [MCP_SERVER],
+            env: { E2E_TRACE: servers.trace, E2E_INIT_DELAY_MS: String(servers.initDelayMs) },
+          },
+        ]),
+      ),
     }),
   );
 
@@ -318,7 +337,12 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
   const parent = realpathSync(mkdtempSync(path.join(tmpdir(), "remote-e2e-")));
   const root = path.join(parent, "sandbox");
   const work = path.join(root, "work");
-  const config = prepare(root, work);
+  const trace = path.join(root, "mcp-trace.log");
+  const config = prepare(root, work, {
+    count: options.mcpServers ?? SINGLE_SERVER,
+    trace,
+    initDelayMs: options.mcpInitDelayMs ?? NOTHING,
+  });
   const stages = flow(work);
   const mock = await startMockMessages({
     script: "tools",
@@ -393,6 +417,11 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
     const showing = (stage: string): string => JSON.stringify(result(stage).text.slice(0, SNIPPET));
     const ok = (stage: string): boolean => !result(stage).isError;
     options.onMcpResult?.(result("mcp").text);
+    options.onMcpTrace?.(
+      readOrMissing(trace)
+        .split("\n")
+        .filter((line) => line !== ""),
+    );
 
     const offered = new Set(
       mock.requests.flatMap((request) => [...request.toolNames, ...request.deferredToolNames]),

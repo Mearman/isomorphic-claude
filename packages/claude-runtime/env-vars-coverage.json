@@ -1694,8 +1694,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "MCP_SERVER_CONNECTION_BATCH_SIZE": {
-      "reason": "stdio MCP servers cannot run in the in-browser machine: three node stdio servers from a setup-written --mcp-config all reported status failed in init with the variable at 1 and unset",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/remote-effects.e2e.ts"
     },
     "MCP_TIMEOUT": {
       "evidence": "observed",

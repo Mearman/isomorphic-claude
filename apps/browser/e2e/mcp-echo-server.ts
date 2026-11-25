@@ -1,6 +1,7 @@
 /**
  * A stdio MCP server small enough to read at a glance: it answers `initialize`, `tools/list` and `tools/call` for one tool, `echo`, which returns `pong:` and its text. The CLI starts it as a long-lived program and talks to it over its standard input and output, which is what a provider must support for any MCP server to work.
  */
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const PROTOCOL_VERSION = "2024-11-05";
@@ -77,10 +78,25 @@ function resultOf(method: string, params: unknown): unknown {
   return {};
 }
 
+const TRACE = process.env["E2E_TRACE"];
+const INIT_DELAY_MS = Number(process.env["E2E_INIT_DELAY_MS"] ?? "0");
+
+/** Appends one line to the trace file a run asked for, so the run can read the order in which the CLI started its servers and they became ready. */
+function trace(event: string): void {
+  if (TRACE !== undefined) appendFileSync(TRACE, `${event}\n`);
+}
+
+trace("start");
+
 lines.on("line", (line) => {
   const { id, method, params } = parse(line);
   if (id === undefined || method === undefined) return;
-  process.stdout.write(
-    `${JSON.stringify({ jsonrpc: "2.0", id, result: resultOf(method, params) })}\n`,
-  );
+  const reply = (): void => {
+    process.stdout.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id, result: resultOf(method, params) })}\n`,
+    );
+    if (method === "initialize") trace("ready");
+  };
+  if (method === "initialize" && INIT_DELAY_MS > 0) setTimeout(reply, INIT_DELAY_MS);
+  else reply();
 });

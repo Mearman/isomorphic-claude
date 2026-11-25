@@ -29,5 +29,5 @@ export const EFFECT_CASES: readonly EffectCase[] = [
 export const SCRIPTED_COVERS: readonly string[] = [
   "--continue",
   "--fork-session",
-  ...REMOTE_EFFECT_COVERS,
+  ...Object.values(REMOTE_EFFECT_COVERS),
 ];
