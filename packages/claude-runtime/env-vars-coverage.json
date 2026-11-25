@@ -934,8 +934,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_MCP_ALLOWLIST_ENV": {
-      "reason": "works only on the remote machine provider, which the page cannot select: apps/browser/e2e/remote.e2e.ts:100,280-284,300 a stdio MCP server (mcp-echo-server.ts) started by the CLI on the machine provider and called as mcp__e2e__echo (",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/remote-effects.e2e.ts"
     },
     "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": {
       "evidence": "observed",

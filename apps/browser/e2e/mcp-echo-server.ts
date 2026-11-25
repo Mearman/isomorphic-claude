@@ -65,7 +65,14 @@ function resultOf(method: string, params: unknown): unknown {
     };
   }
   if (method === "tools/call")
-    return { content: [{ type: "text", text: `pong:${textOf(params)}` }] };
+    return {
+      content: [
+        {
+          type: "text",
+          text: `pong:${textOf(params)}|probe=${process.env["E2E_PROBE"] ?? "unset"}`,
+        },
+      ],
+    };
 
   return {};
 }

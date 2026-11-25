@@ -96,6 +96,7 @@ jobs:
           - { script: "e2e:versions", browser: true }
           - { script: "e2e:calls", bundle: true }
           - { script: "e2e:remote", bundle: true }
+          - { script: "e2e:remote-effects", bundle: true, version: "2.1.328" }
     permissions:
       contents: read
     env:

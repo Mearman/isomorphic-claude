@@ -107,6 +107,7 @@ export default defineConfig([
       "apps/browser/src/cli/**/*.ts",
       "apps/sandbox-agent/src/main.ts",
       "apps/browser/e2e/remote.e2e.ts",
+      "apps/browser/e2e/mcp-echo-server.ts",
       "apps/browser/e2e/effects.e2e.ts",
       "apps/browser/src/testing/browser-harness.ts",
     ],

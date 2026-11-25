@@ -67,6 +67,10 @@ const STOP_ASSERTION = "[bash-stop] stopping a background task ended its real pr
 export interface RemoteOptions {
   /** Called with the calls the CLI made on the shimmed fs, child_process, os and process modules (`module.member`, with `!` after a member the shims lack and `~` after one that does nothing yet), when the run ends. Recording is on only when this is given. */
   onCalls?: (calls: readonly string[]) => void;
+  /** Extra environment variables for the CLI, on top of the scenario's. */
+  env?: Readonly<Record<string, string>>;
+  /** Called with the text the stdio MCP server returned for the flow's tool call, which carries the `E2E_PROBE` value the server's own environment held. */
+  onMcpResult?: (text: string) => void;
 }
 
 /** The assertions of the remote flow, in the order they run. `--list` prints these; a run that does not reach one reports it failed. */
@@ -361,6 +365,8 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
         HOME: path.join(root, "home"),
         TMPDIR: path.join(root, ".tmp"),
         CLAUDE_CODE_TMPDIR: path.join(root, ".tmp"),
+        E2E_PROBE: "held",
+        ...options.env,
       },
       cwd: work,
       timeoutMs: TIMEOUT_MS,
@@ -386,6 +392,7 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
     };
     const showing = (stage: string): string => JSON.stringify(result(stage).text.slice(0, SNIPPET));
     const ok = (stage: string): boolean => !result(stage).isError;
+    options.onMcpResult?.(result("mcp").text);
 
     const offered = new Set(
       mock.requests.flatMap((request) => [...request.toolNames, ...request.deferredToolNames]),
