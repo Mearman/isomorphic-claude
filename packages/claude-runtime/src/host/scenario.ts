@@ -368,7 +368,10 @@ export function buildScenario({
       "Read Edit Write Grep Glob Bash",
       "--permission-mode",
       "acceptEdits",
-      ...(sessionId === null || options.flags.some(CONTINUES) ? [] : ["--resume", sessionId]),
+      // An interactive run is a conversation of its own: the printed messages' session is not resumed into it.
+      ...(terminal !== undefined || sessionId === null || options.flags.some(CONTINUES)
+        ? []
+        : ["--resume", sessionId]),
       ...options.flags,
     ],
     env: {

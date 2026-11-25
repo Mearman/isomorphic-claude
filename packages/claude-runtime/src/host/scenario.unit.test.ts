@@ -130,6 +130,23 @@ describe("buildScenario", () => {
     expect(scenario.cwd).toBe("/work");
   });
 
+  it("starts the CLI interactive in a terminal, without -p and without resuming", () => {
+    const terminal = { cols: 90, rows: 20 };
+    const scenario = buildScenario({ ...input, sessionId: "abc", terminal });
+
+    expect(scenario.args.slice(0, 2)).toEqual(["hi", "--model"]);
+    expect(scenario.args).not.toContain("-p");
+    expect(scenario.args).not.toContain("--resume");
+    expect(scenario.tty).toEqual(terminal);
+    expect(scenario.env["TERM"]).toBe("xterm-256color");
+  });
+
+  it("gives an interactive run with no first message none", () => {
+    const scenario = buildScenario({ ...input, prompt: "", terminal: { cols: 80, rows: 24 } });
+
+    expect(scenario.args[0]).toBe("--model");
+  });
+
   it("resumes the conversation by its session id", () => {
     expect(buildScenario({ ...input, sessionId: "abc" }).args.slice(-2)).toEqual([
       "--resume",
