@@ -1,5 +1,5 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
-import type { EffectCase, RunView } from "./types.ts";
+import { initMessage, type EffectCase, type RunView } from "./types.ts";
 
 /** Loads the MCP server's echo tool through ToolSearch when it is deferred, then calls it once. */
 const MCP_ECHO_PLAN = ({
@@ -549,6 +549,22 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
       status.startsWith("exit 1") && requests.length === 0
         ? "the CLI tried to go through the proxy and sent nothing to the mock"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"],
+    env: "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.some(({ method, url }) => method === "GET" && url.startsWith("/v1/models"))
+        ? "the CLI asked the gateway for its models"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_ENABLE_FEEDBACK_SURVEY_FOR_OTEL"],
+    env: "CLAUDE_CODE_ENABLE_FEEDBACK_SURVEY_FOR_OTEL=1",
+    shows: ({ raw }: Readonly<RunView>): string | undefined =>
+      initMessage(raw)?.["product_feedback_disabled"] === false
+        ? "the init line reports product feedback enabled"
         : undefined,
   },
 ];

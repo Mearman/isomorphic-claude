@@ -743,16 +743,18 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_FEEDBACK_SURVEY_FOR_OTEL": {
-      "reason": "The 'How is Claude doing?' survey is a terminal prompt shown in interactive sessions, and a -p run never shows it, so there is nothing to route to OTEL.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": {
       "reason": "With the mock recording every tool's declared input properties as well as the headers and body fields, a run with the variable set and one without sent the same anthropic-beta header and tool schemas, with no fine-grained or eager streaming property in either, so no effect could be shown.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": {
-      "reason": "Only fills the interactive /model picker, which a -p run never shows.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_ENABLE_OPUS_4_7_FAST_MODE": {
       "reason": "the runner cannot honour it, found on trying: removed in v2.1.142: the name only remains in the bundle list of known variables and changes no behaviour",
