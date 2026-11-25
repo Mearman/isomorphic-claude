@@ -1304,7 +1304,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS": {
-      "reason": "works only on the remote machine provider, which the page cannot select: packages/claude-runtime/src/host/scenario.ts:368-378 passes it; bundle: mX()/FBn() read it to start the skills sync. It needs claude.ai login credentials (a pro",
+      "reason": "the runner cannot honour it, found on trying: in the 2.1.331 bundle the account skills sync that this variable switches on starts only when the CLI launches interactively (its launch options report an interactive session), and the runner always runs the CLI headless with -p. A run with the variable set on that CLI exited 0 after the one ordinary model request, the same as a run without it, so there is nothing the variable changes. The sync also downloads from claude.ai, which the runner does not reach.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS": {
@@ -1312,7 +1312,7 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Only a timeout; the skill sync it waits on (CLAUDE_CODE_SYNC_SKILLS) downloads from claude.ai and needs egress and a credential it accepts, so it is untested.",
+      "reason": "the runner cannot honour it, found on trying: it bounds how long the first skills listing of an interactive launch waits for the account skills sync (default 5000 ms), and the runner always runs the CLI headless with -p, where that listing does not wait on the sync. A run with CLAUDE_CODE_SYNC_SKILLS set on the 2.1.331 CLI, the setting this timeout belongs to, exited 0 after the one ordinary model request with no wait to bound.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
