@@ -81,6 +81,11 @@ export default defineConfig([
     rules: { "max-params": "off", "max-lines": "off" },
   },
   {
+    // CellSegmenter mirrors the native object Claude Code's renderer calls: setCell takes six positional arguments and paint nine, in the order the renderer passes them, so an options object would not be callable by it.
+    files: ["packages/node-shims/src/bun/cell-segmenter.ts"],
+    rules: { "max-params": "off", "exadev/prefer-options-object-param": "off" },
+  },
+  {
     // The shell interpreter is built from radixes, ASCII codes, exit statuses (126, 127, 255) and token lengths that are the language's own constants: naming each would hide what the parser or formatter is doing.
     files: [
       "packages/provider-memory/src/exec/shell/**/*.ts",

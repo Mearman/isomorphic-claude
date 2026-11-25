@@ -22,9 +22,17 @@ const NO_INDEX = 0;
 /** A code point range, inclusive, that is not painted. */
 export type SubstituteRange = readonly [first: number, last: number];
 
-/** The parts of the renderer's screen description the segmenter reads. */
+/** The renderer's description of its screen buffer: the width classes a cell's packed word carries in its low bits, the character indices of an empty cell and of the second half of a wide character, and the tab width. */
 export interface ScreenDescription {
-  readonly tabWidth?: number;
+  readonly widthMask: number;
+  readonly narrow: number;
+  readonly wide: number;
+  readonly spacerTail: number;
+  readonly spacerHead: number;
+  readonly emptyCharIndex: number;
+  readonly spacerCharIndex: number;
+  readonly emptyWord: number;
+  readonly tabWidth: number;
 }
 
 /** What the renderer passes to the constructor. */
@@ -171,6 +179,14 @@ function nextPiece(text: string): { piece: Piece; length: number } {
   return { piece: { kind: "other" }, length: ESC.length };
 }
 
+const COLUMN_SHIFT = 1_048_576;
+const END_SHIFT = 68_719_476_736;
+
+/** The value `paint` and `setCell` return: the end column, and the range of columns written as multiples of 2^20 and 2^36. */
+function pack(first: number, last: number, end: number): number {
+  return end + first * COLUMN_SHIFT + last * END_SHIFT;
+}
+
 /** The grapheme clusters of a string. */
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -192,11 +208,11 @@ export class CellSegmenter {
 
   readonly #substitute: readonly SubstituteRange[];
 
-  readonly #tabWidth: number | undefined;
+  readonly #screen: ScreenDescription | undefined;
 
   constructor(options: CellSegmenterOptions) {
     this.#substitute = options.substitute;
-    this.#tabWidth = options.screen?.tabWidth;
+    this.#screen = options.screen;
   }
 
   /** The table index of a grapheme, adding it on first sight. */
@@ -295,18 +311,113 @@ export class CellSegmenter {
     return found.length;
   }
 
-  /** Not provided: the screen buffer layout is not implemented. */
-  setCell(): never {
-    throw new Error("Bun.ant.CellSegmenter.setCell is not available in the browser shim");
+  /**
+   * Writes one cell of the screen buffer, and the trailing half of a wide character.
+   * @param cells - The screen's integers, two per cell: the character index and the packed word.
+   * @param width - The screen's width in cells.
+   * @param x - The column.
+   * @param y - The row.
+   * @param charIndex - The renderer's index of the character.
+   * @param word - The packed word: style, hyperlink and the width class in its low bits.
+   * @returns The packed damage and end column, as `paint` returns them.
+   */
+  setCell(
+    cells: Int32Array,
+    width: number,
+    x: number,
+    y: number,
+    charIndex: number,
+    word: number,
+  ): number {
+    const screen = this.#requireScreen();
+    const wide = (word & screen.widthMask) === screen.wide;
+    const end = this.#writeAt({ cells, width }, { x, y }, [[charIndex, word]]);
+    if (!wide) return pack(x, end, end);
+    const tail = this.#writeAt({ cells, width }, { x: x + 1, y }, [
+      [screen.spacerCharIndex, (word & ~screen.widthMask) | screen.spacerTail],
+    ]);
+
+    return pack(x, tail, tail);
   }
 
-  /** Not provided: the screen buffer layout is not implemented. */
-  paint(): never {
-    throw new Error("Bun.ant.CellSegmenter.paint is not available in the browser shim");
+  /**
+   * Writes the segmented line of the last `segment` call into the screen buffer.
+   * @param cells - The screen's integers, two per cell.
+   * @param width - The screen's width in cells.
+   * @param x - The column to start in.
+   * @param y - The row.
+   * @param line - The segmented line's cells, as `segment` wrote them.
+   * @param count - How many of `line`'s cells to write.
+   * @param _unused - A slot the renderer leaves undefined.
+   * @param charIndices - The renderer's index of each grapheme, by grapheme index.
+   * @param words - The packed word of each run, by run index, without width class.
+   * @returns The end column in the low 20 bits, the first column written times 2^20, and the column after the last written times 2^36.
+   */
+  paint(
+    cells: Int32Array,
+    width: number,
+    x: number,
+    y: number,
+    line: Int32Array,
+    count: number,
+    _unused: undefined,
+    charIndices: Int32Array,
+    words: Int32Array,
+  ): number {
+    const screen = this.#requireScreen();
+    const written: [number, number][] = [];
+    let column = x;
+    for (let at = 0; at < count; at += 1) {
+      const second = line[2 * at + 1] ?? 0;
+      const cellWidth = second & WIDTH_MASK;
+      const word = words[second >>> RUN_SHIFT] ?? screen.emptyWord;
+      const charIndex = charIndices[line[2 * at] ?? 0] ?? screen.emptyCharIndex;
+      if ((second & TAB_FLAG) !== 0) {
+        const fill = screen.tabWidth - (column % screen.tabWidth);
+        for (let step = 0; step < fill; step += 1) {
+          written.push([screen.emptyCharIndex, word | screen.narrow]);
+        }
+        column += fill;
+      } else if (cellWidth === 1) {
+        written.push([charIndex, word | screen.narrow]);
+        column += 1;
+      } else if (cellWidth > 1) {
+        written.push(
+          [charIndex, word | screen.wide],
+          [screen.spacerCharIndex, word | screen.spacerTail],
+        );
+        column += cellWidth;
+      }
+    }
+    const end = this.#writeAt({ cells, width }, { x, y }, written);
+
+    return pack(x, end, end);
   }
 
-  /** The tab width the renderer described, when it described a screen. */
-  get tabWidth(): number | undefined {
-    return this.#tabWidth;
+  /** Writes `values` into the row from column `x`, clipped to the screen, and returns the column after the last one written. */
+  #writeAt(
+    target: { readonly cells: Int32Array; readonly width: number },
+    at: { readonly x: number; readonly y: number },
+    values: readonly (readonly [number, number])[],
+  ): number {
+    const { cells, width } = target;
+    const { x, y } = at;
+    const rows = Math.floor(cells.length / (2 * width));
+    if (y < 0 || y >= rows) return x;
+    let column = x;
+    for (const [charIndex, word] of values) {
+      if (column >= 0 && column < width) cells.set([charIndex, word], 2 * (y * width + column));
+      column += 1;
+    }
+
+    return Math.min(column, width);
+  }
+
+  #requireScreen(): ScreenDescription {
+    if (this.#screen === undefined) {
+      throw new Error("Bun.ant.CellSegmenter was built without a screen description");
+    }
+
+    return this.#screen;
   }
 }

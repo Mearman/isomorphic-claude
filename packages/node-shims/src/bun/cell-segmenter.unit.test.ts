@@ -6,6 +6,17 @@ const WIDTH_MASK = 255;
 const TAB_FLAG = 256;
 const WIDE = 2;
 const BIDI_CONTROL: [number, number] = [8234, 8238];
+const SCREEN = {
+  widthMask: 3,
+  narrow: 0,
+  wide: 1,
+  spacerTail: 2,
+  spacerHead: 3,
+  emptyCharIndex: 0,
+  spacerCharIndex: 1,
+  emptyWord: 0,
+  tabWidth: 8,
+};
 
 /** Segments `text` into big enough arrays and returns the cells as `[grapheme, width, run, tab]`. */
 function cellsOf(
@@ -51,10 +62,7 @@ describe("CellSegmenter.segment", () => {
   });
 
   it("marks a tab and leaves its width to the renderer", () => {
-    const { cells } = cellsOf(
-      new CellSegmenter({ substitute: [], screen: { tabWidth: 8 } }),
-      "a\tb",
-    );
+    const { cells } = cellsOf(new CellSegmenter({ substitute: [], screen: SCREEN }), "a\tb");
 
     expect(cells.map(([, , , tab]) => tab)).toEqual([false, true, false]);
   });
@@ -125,11 +133,96 @@ describe("CellSegmenter.segment", () => {
     expect(second.map(([grapheme]) => grapheme)).toEqual(["b", "a"]);
     expect(segmenter.graphemes.filter((grapheme) => grapheme === "a")).toHaveLength(1);
   });
+});
 
-  it("says plainly which members it does not provide", () => {
+describe("CellSegmenter.paint and setCell", () => {
+  const COLUMNS = 6;
+  const ROWS = 2;
+
+  /** Segments `text`, paints it at (x, y) and returns the screen's cells as `[charIndex, word]` pairs, and the value `paint` returned. */
+  function painted(
+    text: string,
+    x: number,
+  ): { screen: [number, number][]; returned: number; graphemes: readonly string[] } {
+    const segmenter = new CellSegmenter({ substitute: [], screen: SCREEN });
+    const line = new Int32Array(64);
+    const runs = new Int32Array(64);
+    const count = segmenter.segment(text, line, runs);
+    const charIndices = Int32Array.from(segmenter.graphemes, (_, at) => 100 + at);
+    const words = Int32Array.from([0, 4 << 17, 8 << 17]);
+    const cells = new Int32Array(2 * COLUMNS * ROWS);
+    const returned = segmenter.paint(
+      cells,
+      COLUMNS,
+      x,
+      1,
+      line,
+      count,
+      undefined,
+      charIndices,
+      words,
+    );
+
+    return {
+      screen: Array.from({ length: COLUMNS * ROWS }, (_, at) => [
+        cells[2 * at] ?? 0,
+        cells[2 * at + 1] ?? 0,
+      ]),
+      returned,
+      graphemes: segmenter.graphemes,
+    };
+  }
+
+  it("writes each narrow grapheme into the row at its column, with the run's word", () => {
+    const { screen, graphemes } = painted("a\u001B[31mb", 1);
+    const row = screen.slice(COLUMNS);
+
+    expect(row[1]).toEqual([100 + graphemes.indexOf("a"), 0]);
+    expect(row[2]).toEqual([100 + graphemes.indexOf("b"), 4 << 17]);
+    expect(screen.slice(0, COLUMNS).every(([char, word]) => char === 0 && word === 0)).toBe(true);
+  });
+
+  it("writes a wide grapheme and then the spacer for its second half", () => {
+    const { screen, graphemes } = painted("漢", 0);
+
+    expect(screen[COLUMNS]).toEqual([100 + graphemes.indexOf("漢"), SCREEN.wide]);
+    expect(screen[COLUMNS + 1]).toEqual([SCREEN.spacerCharIndex, SCREEN.spacerTail]);
+  });
+
+  it("fills a tab to the next tab stop with empty cells", () => {
+    const { screen } = painted("a\tb", 0);
+
+    expect(
+      screen.slice(COLUMNS + 1, COLUMNS + 6).every(([char]) => char === SCREEN.emptyCharIndex),
+    ).toBe(true);
+  });
+
+  it("returns the end column and the written range, and clips at the right edge", () => {
+    const { returned } = painted("abcdefgh", 2);
+
+    expect(returned % 1_048_576).toBe(COLUMNS);
+    expect(Math.floor(returned / 1_048_576) % 65_536).toBe(2);
+    expect(Math.floor(returned / 68_719_476_736)).toBe(COLUMNS);
+  });
+
+  it("writes one cell and the spacer after a wide character with setCell", () => {
+    const segmenter = new CellSegmenter({ substitute: [], screen: SCREEN });
+    const cells = new Int32Array(2 * COLUMNS * ROWS);
+    segmenter.setCell(cells, COLUMNS, 3, 0, 77, (5 << 17) | SCREEN.wide);
+
+    expect(Array.from(cells.subarray(6, 10))).toEqual([
+      77,
+      (5 << 17) | SCREEN.wide,
+      1,
+      (5 << 17) | SCREEN.spacerTail,
+    ]);
+  });
+
+  it("refuses to write without a screen description, and says why", () => {
     const segmenter = new CellSegmenter({ substitute: [] });
 
-    expect(() => segmenter.paint()).toThrow("paint is not available");
-    expect(() => segmenter.setCell()).toThrow("setCell is not available");
+    expect(() => segmenter.setCell(new Int32Array(4), 2, 0, 0, 1, 0)).toThrow(
+      "without a screen description",
+    );
   });
 });
