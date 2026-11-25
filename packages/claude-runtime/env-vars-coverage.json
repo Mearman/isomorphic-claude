@@ -71,11 +71,13 @@
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": {
       "reason": "It only describes a row of the interactive /model picker, which the -p stream-json run never shows.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME": {
       "reason": "It only labels a row of the interactive /model picker, which the -p stream-json run never shows.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES": {
       "reason": "ran custom model/pinned Opus alias with the capability list set to effort,thinking, effort, thinking, adaptive_thinking,interleaved_thinking and bogus, against the same runs without it, for claude-opus-4-1, claude-sonnet-4-5 and unknown model ids, with the effort level variable set: model, thinking, output_config, max_tokens and anthropic-beta were identical in every pair, so the list changes no field the CLI sends in a non-interactive run (it feeds the interactive /model and /effort pickers)",
@@ -92,7 +94,8 @@
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": {
       "reason": "It labels a row of the interactive /model picker, which needs a terminal UI the -p stream-json run never draws.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES": {
       "evidence": "observed",
@@ -106,11 +109,13 @@
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION": {
       "reason": "It sets the description shown in the interactive /model picker, which a -p run never draws.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME": {
       "reason": "Only labels a row in the interactive /model picker, which a -p run never shows.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
       "reason": "It declares which capabilities the custom Haiku model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
@@ -132,7 +137,8 @@
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME": {
       "reason": "It only labels a row of the interactive /model picker, which a -p stream-json run never renders.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
       "reason": "It declares which capabilities the custom Opus model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
@@ -149,7 +155,8 @@
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": {
       "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES": {
       "evidence": "observed",
@@ -294,15 +301,18 @@
     },
     "CLAUDE_AX_PREPARK_MS": {
       "reason": "It paces line writes in screen reader mode of the terminal UI, which a -p run does not have.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_AX_SCREEN_READER": {
       "reason": "Only changes terminal screen-reader rendering, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_AX_STARTUP_QUIET_MS": {
       "reason": "It holds the first render in screen-reader mode, a terminal interface the run never starts.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": {
       "evidence": "observed",
@@ -316,11 +326,13 @@
     },
     "CLAUDE_CLIENT_PRESENCE_FILE": {
       "reason": "Only gates Remote Control mobile pushes, which exist in a Remote Control session and not in a -p stream-json run.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ACCESSIBILITY": {
       "reason": "It controls the terminal cursor of the interactive UI, and the run has no pty.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": {
       "evidence": "observed",
@@ -329,7 +341,8 @@
     },
     "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT": {
       "reason": "It changes how the fullscreen terminal renderer repaints, which never runs here.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
       "reason": "The CLI forces effort support on for models not on its unsupported list, but with --effort high on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku, claude-opus-4-1, claude-opus-4, claude-3-opus and an unknown gateway model id, output_config and thinking were identical with and without the variable in every pair.",
@@ -402,7 +415,8 @@
     },
     "CLAUDE_CODE_BS_AS_CTRL_BACKSPACE": {
       "reason": "It decodes terminal key bytes, and a -p run reads no keyboard input.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_CERT_STORE": {
       "reason": "Requests are fetch in the CLI's own realm in both shapes (the bundle's tls/https are the netstubs.ts stubs), so there is no TLS stack or trust store to configure.",
@@ -465,7 +479,8 @@
     },
     "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": {
       "reason": "It switches the fullscreen terminal renderer off, and a -p run with no TTY never starts that renderer.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_ARTIFACT": {
       "reason": "the runner cannot honour it: the artifact tool it removes is not offered in a -p run on this build: it is absent from the init message with and without the variable",
@@ -602,11 +617,13 @@
     },
     "CLAUDE_CODE_DISABLE_MOUSE": {
       "reason": "It disables mouse tracking in the fullscreen terminal renderer, which never starts without a TTY.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUSE_CLICKS": {
       "reason": "Only changes mouse handling in the fullscreen TUI, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION": {
       "reason": "It only affects mTLS client certificates on the CLI's own TLS connections, which cannot exist when tls.connect is unavailable and API traffic is fetch.",
@@ -696,7 +713,8 @@
     },
     "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL": {
       "reason": "It affects fullscreen terminal rendering, which a run with no pty never starts.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_WEB_FETCH": {
       "evidence": "observed",
@@ -732,7 +750,8 @@
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
       "reason": "A session recap shown after idle time in an interactive session, never in a one-shot -p run.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin installs in the background, so there is no completed install to refresh after",
@@ -814,15 +833,18 @@
     },
     "CLAUDE_CODE_FORCE_STRIKETHROUGH": {
       "reason": "It forces terminal strikethrough rendering, and a run with no pty renders nothing to a terminal.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_FORCE_SYNC_OUTPUT": {
       "reason": "It switches DEC 2026 synchronised output for a terminal renderer, and the -p stream-json run writes JSON to a non-TTY with no renderer.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": {
       "reason": "Draws mod Image elements in a terminal UI, and the run is a -p stream-json run with no pty.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_FORK_SUBAGENT": {
       "evidence": "observed",
@@ -873,7 +895,8 @@
     },
     "CLAUDE_CODE_HIDE_CWD": {
       "reason": "It hides the working directory in the interactive startup logo, which a -p run never prints.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_IDE_HOST_OVERRIDE": {
       "reason": "The IDE link is a WebSocket to a local extension found by lockfile, and neither shape can open a local socket to one (net/tls are stubs, the remote machine has no IDE).",
@@ -968,7 +991,8 @@
     },
     "CLAUDE_CODE_NATIVE_CURSOR": {
       "reason": "Only changes the terminal's own cursor at the input caret, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_NEW_INIT": {
       "evidence": "observed",
@@ -985,7 +1009,8 @@
     },
     "CLAUDE_CODE_NO_FLICKER": {
       "reason": "Only changes fullscreen TUI rendering, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN": {
       "reason": "It is only read by the `claude auth login` subcommand, which cannot run because every run's arguments start with -p and the prompt (scenario.ts buildScenario), and a -p run never exchanges it.",
@@ -1125,7 +1150,8 @@
     },
     "CLAUDE_CODE_RESUME_HINT_COMMAND": {
       "reason": "It rewrites the resume hint printed when an interactive local session exits, and a -p run prints no such hint (documented behaviour, no runner code involved).",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN": {
       "evidence": "observed",
@@ -1172,7 +1198,8 @@
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
       "reason": "It scales mouse-wheel scrolling in the fullscreen terminal renderer, which never runs here.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
       "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools or request",
@@ -1319,7 +1346,8 @@
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
       "reason": "It only colours diff output in the terminal UI. Run with it set to 0 and unset, a plain -p run sent the same request, with the same header names, auth and init line, so the colouring is not observable in print mode.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_TASK_LIST_ID": {
       "evidence": "observed",
@@ -1334,7 +1362,8 @@
     },
     "CLAUDE_CODE_TMUX_TRUECOLOR": {
       "reason": "It governs 24-bit colour output of the terminal renderer inside tmux, and the run writes plain stream-json with no terminal output.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE": {
       "reason": "The CLI sets up the tool memory cgroup through fs reads and writes of /proc and /sys, which the node provider's root confinement refuses and the in-memory provider lacks, so the cap never activates and the exclusion list has nothing to act on.",
@@ -1427,7 +1456,8 @@
     },
     "CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG": {
       "reason": "It prints a line above the interactive prompt, and a -p run has no prompt UI.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CONFIG_DIR": {
       "evidence": "observed",
@@ -1513,7 +1543,8 @@
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
       "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_FEEDBACK_COMMAND": {
       "reason": "the runner cannot honour it, found on trying: /feedback answered 'isn't available in this environment' with and without the variable",
@@ -1529,7 +1560,8 @@
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
       "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_INTERLEAVED_THINKING": {
       "evidence": "observed",
@@ -1538,7 +1570,8 @@
     },
     "DISABLE_LOGIN_COMMAND": {
       "reason": "the runner cannot honour it: the /login command it removes is absent from the slash list of a -p run, with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_LOGOUT_COMMAND": {
       "reason": "/logout answers \"/logout isn't available in this environment.\" with and without the variable and the init slash_commands list holds no logout either way: it is a terminal-interface command",
@@ -1580,7 +1613,8 @@
     },
     "DISABLE_UPGRADE_COMMAND": {
       "reason": "It hides an interactive slash command and the run has no slash-command UI.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DO_NOT_TRACK": {
       "reason": "the runner cannot honour it, found on trying: telemetry is already disabled by the page; no observable difference in init or request",
@@ -1615,7 +1649,8 @@
     },
     "FORCE_HYPERLINK": {
       "reason": "It only toggles OSC 8 links in the terminal UI (footer PR badge, sign-in URL), and the run has no terminal output.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "FORCE_PROMPT_CACHING_5M": {
       "evidence": "observed",
@@ -1634,7 +1669,8 @@
     },
     "IS_DEMO": {
       "reason": "It hides the email and organisation in the interactive header and /status and skips onboarding, none of which a -p run shows.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MAX_MCP_OUTPUT_TOKENS": {
       "evidence": "observed",

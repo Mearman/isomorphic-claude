@@ -57,6 +57,13 @@ describe("flags the manifest says are supported", () => {
   );
 });
 
+describe("the run the runner starts", () => {
+  // The recorded limits of names that act only on the interactive interface rest on this: a runner that starts the CLI without -p has to examine them again.
+  it("is a print run, with no interactive interface", () => {
+    expect(scenarioWith("", "").args).toContain("-p");
+  });
+});
+
 describe("names the page owns", () => {
   it.each([...RESERVED_FLAGS].filter((name) => name.startsWith("--")))(
     "%s is refused as an extra flag and the manifest records it unsupported",
