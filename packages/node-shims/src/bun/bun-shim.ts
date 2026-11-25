@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import semver from "semver";
 import sliceAnsi from "slice-ansi";
 import stringWidth from "string-width";
+import { CellSegmenter } from "./cell-segmenter.ts";
 import stripAnsi from "strip-ansi";
 import wrapAnsi from "wrap-ansi";
 import YAML from "yaml";
@@ -79,6 +80,8 @@ export interface BunApi {
   spawn: (command: readonly string[] | SpawnOptions, options?: SpawnOptions) => Subprocess;
   file: (filePath: string) => BunFile;
   readonly unsafe: Record<string, never>;
+  /** The members of Anthropic's own Bun build that the terminal renderer takes: the segmenter, written in JavaScript. */
+  readonly ant: { readonly CellSegmenter: typeof CellSegmenter };
   readonly YAML: {
     parse: (text: string) => unknown;
     stringify: (value: unknown, replacer: unknown, indent?: number) => string;
@@ -241,6 +244,7 @@ function createImplementation(): BunApi {
     spawn,
     file,
     unsafe: {},
+    ant: { CellSegmenter },
     YAML: {
       parse: (text) => parseYaml(text),
       stringify: (value, _replacer, indent) =>
