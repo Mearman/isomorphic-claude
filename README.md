@@ -73,7 +73,7 @@ Programs run in the background: a started program returns at once, its output is
 
 ## Limits
 
-- One prompt per run, not the interactive terminal screen: that needs a native renderer built into Anthropic's own Bun, which no browser or Node provides.
+- One prompt per run in the page, not the interactive terminal screen. The renderer's native segmenter (`Bun.ant.CellSegmenter`) is written in JavaScript in `packages/node-shims/src/bun/cell-segmenter.ts`, and the CLI draws its screen under the shims' terminal session; the page does not host a terminal session.
 - No real shell, git, node or network inside the page: the CLI sees only the in-memory files under `/work`.
 - No slash commands or permission prompts; edits are accepted automatically.
 - A Claude Code release can import something the shims do not provide. The smoke test exists for that: such a release does not load, and the status says why.
