@@ -1,0 +1,38 @@
+import { useEffect, useRef, type ReactElement } from "react";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { TERMINAL_SIZE, type TerminalLink } from "../terminal-link.ts";
+import * as styles from "./terminal.css.ts";
+
+/** The properties of a {@link TerminalView}. */
+export interface TerminalViewProps {
+  /** The run's output and the way to its keys. */
+  readonly link: TerminalLink;
+}
+
+/** The terminal of an interactive run: it draws what the process writes and sends it what is typed, including the terminal's own answers to the process's queries. */
+export function TerminalView({ link }: TerminalViewProps): ReactElement {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = host.current;
+    if (element === null) return undefined;
+    const terminal = new Terminal({ cols: TERMINAL_SIZE.cols, rows: TERMINAL_SIZE.rows });
+    terminal.open(element);
+    const encoder = new TextEncoder();
+    const typed = terminal.onData((data) => {
+      link.input.send({ type: "input", data: encoder.encode(data) });
+    });
+    const stop = link.output.listen((data) => {
+      terminal.write(data);
+    });
+    terminal.focus();
+
+    return () => {
+      stop();
+      typed.dispose();
+      terminal.dispose();
+    };
+  }, [link]);
+
+  return <div id="terminal" ref={host} className={styles.terminal} />;
+}

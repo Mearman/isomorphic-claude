@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "dependencies": {
     "@vanilla-extract/css": "1.21.3",
+    "@xterm/xterm": "6.0.0",
     "claude-runtime": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "node-shims": "workspace:*",
@@ -46,6 +47,7 @@
     "e2e:remote": "node e2e/remote.ts",
     "e2e:remote-effects": "node e2e/remote-effects.ts",
     "e2e:storage": "node e2e/storage.ts",
+    "e2e:terminal": "node e2e/terminal.ts",
     "e2e:versions": "node e2e/versions.ts",
     "preview": "vite preview",
     "start": "node src/cli/start-ui.ts",

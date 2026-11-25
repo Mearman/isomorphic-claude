@@ -25,6 +25,7 @@ import {
 } from "claude-runtime/host/scenario.ts";
 import { sessionIdOf } from "./output.ts";
 import type { Snapshot } from "./persistence.ts";
+import { TERMINAL_SIZE } from "./terminal-link.ts";
 
 /** One message sent and what the CLI wrote in answer. */
 export interface Turn {
@@ -65,6 +66,10 @@ export interface State {
   /** Why the chosen version could not be loaded, until another is chosen. */
   readonly failed: LoadFailed | null;
   readonly run: Run | null;
+  /** Whether the next message starts Claude Code interactive, in a terminal, in place of printing one answer. */
+  readonly interactive: boolean;
+  /** The newest run that had a terminal, whose screen the page keeps until a new conversation; null when there is none. */
+  readonly terminalRun: number | null;
   /** How many runs have started; each run's frame is a new process. */
   readonly runs: number;
 }
@@ -83,6 +88,7 @@ export type Action =
   | { readonly type: "frame"; readonly message: FrameMessage }
   | { readonly type: "files"; readonly files: Files }
   | { readonly type: "stop" }
+  | { readonly type: "interactive"; readonly value: boolean }
   | { readonly type: "reset" }
   | { readonly type: "restore"; readonly snapshot: Snapshot };
 
@@ -107,6 +113,8 @@ export function initialState(code: CodeChoice = defaultCode): State {
     chosen: null,
     failed: null,
     run: null,
+    interactive: false,
+    terminalRun: null,
     runs: 0,
   };
 }
@@ -131,7 +139,9 @@ function finalStatus(exit: number | null, errors: readonly string[]): string {
 /** Starts a run for the draft, or says why it cannot start: nothing is sent for an empty draft or a run in flight, and a bad option leaves the draft where it is. */
 function send(state: State, origin: string, session: string | undefined): State {
   const prompt = state.draft.trim();
-  if (state.run !== null || state.loading !== null || prompt === "") return state;
+  if (state.run !== null || state.loading !== null) return state;
+  // An interactive run needs no first message: the person types at its terminal.
+  if (prompt === "" && !state.interactive) return state;
   const checked = validateOptions(state.options, state.credential);
   if (!checked.ok) return { ...state, status: checked.message };
   const bundle = state.chosen;
@@ -140,7 +150,10 @@ function send(state: State, origin: string, session: string | undefined): State 
 
   return {
     ...state,
-    turns: [...state.turns, { prompt, stdout: "", stderr: "", stopped: false }],
+    turns: state.interactive
+      ? state.turns
+      : [...state.turns, { prompt, stdout: "", stderr: "", stopped: false }],
+    terminalRun: state.interactive ? runs : null,
     draft: "",
     status: "running",
     runs,
@@ -154,6 +167,7 @@ function send(state: State, origin: string, session: string | undefined): State 
           files: state.files,
           sessionId: state.sessionId,
           origin,
+          ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),
         }),
         ...(session === undefined ? {} : { session }),
       },
@@ -163,7 +177,15 @@ function send(state: State, origin: string, session: string | undefined): State 
 
 /** Takes what a frame posted: the output and files so far, and at the end the status. */
 function receive(state: State, message: FrameMessage): State {
-  if (state.run === null) return state;
+  // What a process writes to its terminal goes to the terminal, not into the page's state.
+  if (state.run === null || message.type === "tty") return state;
+  if (state.run.scenario.tty !== undefined) {
+    const files = message.files ?? state.files;
+
+    return message.type === "progress"
+      ? { ...state, files }
+      : { ...state, files, status: finalStatus(message.exit, message.errors), run: null };
+  }
   const updated = {
     ...state,
     sessionId: state.sessionId ?? sessionIdOf(message.out.stdout),
@@ -180,6 +202,8 @@ function receive(state: State, message: FrameMessage): State {
 function stop(state: State): State {
   if (state.loading !== null) return { ...state, loading: null, status: "stopped" };
   if (state.run === null) return state;
+  // Stopping an interactive run leaves the conversation of the printed messages as it was.
+  if (state.run.scenario.tty !== undefined) return { ...state, status: "stopped", run: null };
   const resumed = state.run.scenario.args.includes("--resume");
 
   return {
@@ -197,7 +221,14 @@ function stop(state: State): State {
 function reset(state: State): State {
   if (state.run !== null || state.loading !== null) return state;
 
-  return { ...state, files: STARTING_FILES, sessionId: null, turns: [], status: "idle" };
+  return {
+    ...state,
+    files: STARTING_FILES,
+    sessionId: null,
+    turns: [],
+    terminalRun: null,
+    status: "idle",
+  };
 }
 
 /** Whether a message must wait for the loader: nothing has loaded the chosen version yet. */
@@ -283,6 +314,10 @@ export function reduce(state: State, action: Action): State {
       return { ...state, files: action.files };
     case "stop":
       return stop(state);
+    case "interactive":
+      return state.run !== null || state.loading !== null
+        ? state
+        : { ...state, interactive: action.value };
     case "reset":
       return reset(state);
     case "restore":

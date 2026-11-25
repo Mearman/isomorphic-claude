@@ -11,7 +11,7 @@ export interface ComposerProps {
   readonly onDraft: (value: string) => void;
   readonly onSend: () => void;
   readonly onReset: () => void;
-  /** Shown beside Send while a process runs: the control that stops it. */
+  /** Shown beside Send: the controls of the run, such as the one that stops it. */
   readonly children?: ReactElement | null;
 }
 

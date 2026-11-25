@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
 import type { CodeLoader, ReleaseLister } from "./latest/loader.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
 import type { PageSession } from "./persistence.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
+import { Toggle } from "./controls/Toggle.tsx";
+import { TerminalView } from "./shell/TerminalView.tsx";
+import { createTerminalLink } from "./terminal-link.ts";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
 import { Header } from "./shell/Header.tsx";
@@ -131,6 +142,12 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
   }, [session, running, signature, state.turns, state.sessionId, reload]);
   // The read of the session's files that follows the end of a run: a message sent before it lands would start its process on files that lack what the run last wrote, such as the transcript the conversation resumes from.
   const filesRefresh = useRef<Promise<void>>(Promise.resolve());
+  // One link for each run with a terminal, so a new run starts on an empty screen.
+  const terminal = useMemo(
+    () =>
+      state.terminalRun === null ? undefined : { run: state.terminalRun, ...createTerminalLink() },
+    [state.terminalRun],
+  );
   const onMessage = useCallback(
     (message: FrameMessage) => {
       if (session !== undefined && message.type === "done") {
@@ -139,9 +156,10 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
           dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
         });
       }
-      dispatch({ type: "frame", message });
+      if (message.type === "tty") terminal?.output.send(message.data);
+      else dispatch({ type: "frame", message });
     },
-    [session],
+    [session, terminal],
   );
   const onStop = useCallback(() => {
     loadNumber.current += 1;
@@ -200,7 +218,13 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
   return (
     <PageFrame
       header={<Header status={state.status} running={running} source={state.source} />}
-      transcript={<Transcript turns={state.turns} running={running} />}
+      transcript={
+        terminal === undefined ? (
+          <Transcript turns={state.turns} running={running} />
+        ) : (
+          <TerminalView key={terminal.run} link={terminal} />
+        )
+      }
       files={<FileTree files={state.files} />}
       composer={
         <>
@@ -217,7 +241,19 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
               dispatch({ type: "reset" });
             }}
           >
-            <Stop running={running} onStop={onStop} />
+            <>
+              <Toggle
+                id="interactive"
+                isDisabled={running}
+                isSelected={state.interactive}
+                onChange={(value) => {
+                  dispatch({ type: "interactive", value });
+                }}
+              >
+                Terminal
+              </Toggle>
+              <Stop running={running} onStop={onStop} escape={terminal === undefined} />
+            </>
           </Composer>
           <Options
             options={state.options}
@@ -243,7 +279,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
         </>
       }
     >
-      <RunnerFrame run={state.run} onMessage={onMessage} />
+      <RunnerFrame run={state.run} onMessage={onMessage} terminal={terminal} />
     </PageFrame>
   );
 }

@@ -5,12 +5,14 @@ import { Button } from "../controls/Button.tsx";
 export interface StopProps {
   readonly running: boolean;
   readonly onStop: () => void;
+  /** Whether Escape stops the run as well; not in a terminal, where Escape is a key of the program. Default true. */
+  readonly escape?: boolean;
 }
 
-/** The control that stops a run, shown only while one is going. Escape stops it as well, anywhere on the page. */
-export function Stop({ running, onStop }: StopProps): ReactElement | null {
+/** The control that stops a run, shown only while one is going. Unless told not to, Escape stops it as well, anywhere on the page. */
+export function Stop({ running, onStop, escape = true }: StopProps): ReactElement | null {
   useEffect(() => {
-    if (!running) return undefined;
+    if (!running || !escape) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -21,7 +23,7 @@ export function Stop({ running, onStop }: StopProps): ReactElement | null {
     return () => {
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [running, onStop]);
+  }, [running, onStop, escape]);
 
   return running ? (
     <Button id="stop" onPress={onStop}>
