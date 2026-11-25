@@ -221,6 +221,13 @@ jobs:
           CLAUDE_BINARY="$binary" pnpm run build:bundle
       - name: pnpm run ${{ matrix.script }}
         run: pnpm run ${{ matrix.script }}
+      # The cgroup's own account of the job: the most memory it held and whether the kernel killed anything for it, which is what a renderer that stalls at the bundle stage would show.
+      - name: Print the memory the job used
+        if: always() && matrix.browser
+        run: |
+          for file in memory.peak memory.events; do
+            if [ -r "/sys/fs/cgroup/$file" ]; then echo "$file:"; cat "/sys/fs/cgroup/$file"; fi
+          done
 
   # One stable job for the scripts above, so the required checks wait on one name however the scripts are split.
   e2e:
