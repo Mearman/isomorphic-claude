@@ -1,4 +1,4 @@
-# browser-claude-code
+# isomorphic-claude
 
 A private compatibility experiment: Claude Code's JavaScript running in a browser page, on a Node compatibility shim, with a chat page in front of it. The code that runs is the published Claude Code release a person picks on the page: the page downloads it from the npm registry and turns it into a browser bundle in their own browser. Nothing of Claude Code's is stored in this repository.
 
