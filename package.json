@@ -1,5 +1,5 @@
 {
-  "name": "browser-claude-code",
+  "name": "isomorphic-claude",
   "description": "A private compatibility experiment: Claude Code's JavaScript running in the browser on a Node shim, built locally from an installed copy.",
   "version": "0.0.0",
   "devDependencies": {
