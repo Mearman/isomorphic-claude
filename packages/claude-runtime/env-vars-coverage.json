@@ -651,6 +651,10 @@
       "reason": "needs a safety classifier flagging a request; the mock model has no classifier and the mock cannot return one (documented as the behaviour switchModelsOnFlag controls)",
       "status": "unsupported"
     },
+    "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION": {
+      "reason": "the runner cannot honour it, found on trying: it asks the API for uncompressed responses by changing the request's accept-encoding header, and the page sends its requests through the browser's fetch, which sets that header itself and forbids a page to override it. A run on the 2.1.331 CLI that introduced the variable sent accept-encoding 'gzip, deflate, br, zstd' to the mock with the variable set and without it, so there is no difference to observe.",
+      "status": "unsupported"
+    },
     "CLAUDE_CODE_DISABLE_SHELL_HEAD_START": {
       "reason": "It turns off a head start: the CLI runs the shell's start-up files while the model is still writing the session's first Bash command, so the command starts sooner once approved. In the CLI bundle the variable only makes the head-start check return \"switched_off\", and a run without it is the same except for timing: the command, its result and everything the model receives are unchanged. The runner's shell is a shim with no start-up files to run ahead.",
       "status": "unsupported"
