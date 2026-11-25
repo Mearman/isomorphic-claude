@@ -189,6 +189,14 @@ jobs:
         with:
           path: .cache/npm-tarballs
           key: claude-code-tarball-${{ env.CLAUDE_CODE_VERSION }}
+      # The effects scripts build the bundle in a headless Chromium renderer that needs several gigabytes, so a job that stalls there is read against the memory the pod really has.
+      - name: Print the memory the job can use
+        if: matrix.browser
+        run: |
+          for file in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+            if [ -r "$file" ]; then echo "$file: $(cat "$file")"; fi
+          done
+          grep -E 'MemTotal|MemAvailable|SwapTotal' /proc/meminfo
       - name: Cache Chromium
         if: matrix.browser
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
