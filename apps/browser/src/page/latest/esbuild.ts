@@ -17,8 +17,17 @@ async function start(): Promise<EsbuildBuild> {
     import("virtual:shim-pack").then((module) => shimPackSchema.parse(module.default)),
   ]);
   await esbuild.initialize({ wasmURL: wasmUrl });
+  const build = withShimPack(esbuild.build, pack);
 
-  return withShimPack(esbuild.build, pack);
+  // esbuild-wasm keeps the heap of the largest build it ran for as long as its worker lives, which for the whole Claude Code bundle is gigabytes of the renderer: stopping the worker once a build is done gives that memory back, and the next build starts it again.
+  return async (options) => {
+    try {
+      return await build(options);
+    } finally {
+      ready = undefined;
+      await esbuild.stop();
+    }
+  };
 }
 
 /**
