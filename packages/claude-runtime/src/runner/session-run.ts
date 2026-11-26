@@ -70,12 +70,14 @@ export async function startWorkerRun(
       post(message);
       if (message.type === "done") end();
     });
-    cli.addEventListener("error", (event) => {
+    cli.addEventListener("error", (event: Event) => {
+      // An error the thread threw carries its text; a thread whose script could not be loaded gets a plain event with none.
+      const reason = event instanceof ErrorEvent ? event.message : "its script could not be loaded";
       post({
         type: "done",
         out: { stdout: "", stderr: "" },
         exit: null,
-        errors: [`runner: the process thread failed: ${event.message}`],
+        errors: [`runner: the process thread failed: ${reason}`],
       });
       end();
     });

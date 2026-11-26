@@ -385,6 +385,13 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
         const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
         browsers.push(browser);
         const context = await browser.newContext();
+        // A script or a worker the page cannot load leaves only an event with no text, so the run's output names the request that failed. Requests the page itself gave up are left out.
+        context.on("requestfailed", (request) => {
+          const reason = request.failure()?.errorText;
+          if (reason !== "net::ERR_ABORTED") {
+            console.log(`[harness] a request failed: ${request.url()}: ${String(reason)}`);
+          }
+        });
         if (prebuilt !== undefined) {
           await seedBundleCache(context, pageUrl, {
             version: prebuilt.version,
