@@ -3,13 +3,15 @@ import type { TerminalStep, TerminalView } from "../terminal-run.ts";
 
 /** The settings and conditions of one terminal run, as a case gives them. */
 export interface TerminalConditions {
-  /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it. */
+  /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it, `{mockUrl}` for the mock's own origin. */
   readonly env?: string;
-  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report. A case with these gets a mock of its own. */
-  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream" | "inputTokens">>;
+  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report, an MCP server. A case with these gets a mock of its own. */
+  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream" | "inputTokens" | "mcp">>;
   /** The tool calls of a printed message sent before the interactive run, on the same page and after the conversation is reset, which prepare what the run needs at its start (settings under `/home/user`), because the page's files outlive one run. */
   readonly setup?: (context: Readonly<StepContext>) => Step | undefined;
-  /** Extra flags, as typed. */
+  /** Print runs in exact mode made first on the same page, each with its words as its whole argument list, so what they leave (a server `claude mcp add` added) is there when the interactive run starts. `{mockUrl}` stands for the mock's own origin. */
+  readonly commands?: readonly string[];
+  /** Extra flags, as typed; `{mockUrl}` stands for the mock's own origin. */
   readonly flags?: string;
   /** Tool calls the mock model makes, one per turn, before it answers; without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
@@ -36,6 +38,8 @@ export interface TerminalEffectCase extends TerminalConditions {
   readonly given?: string;
   /** Flags the case needs besides the ones under test, as typed, given with or without them. */
   readonly givenFlags?: string;
+  /** The commands run without the setting under test, for the run without it (`TERMINAL_WITHOUT=1`): a case whose setting is a flag of a setup command gives them. Defaults to `commands`. */
+  readonly commandsWithout?: readonly string[];
   /** What the run showed of the effect, or undefined when it did not show it: it must be undefined for the same run without the setting. */
   readonly shows: (view: Readonly<TerminalView>) => string | undefined;
 }

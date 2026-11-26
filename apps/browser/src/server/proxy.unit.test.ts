@@ -3,9 +3,12 @@ import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { connect as netConnect } from "node:net";
+import { EventEmitter } from "node:events";
 import { text } from "node:stream/consumers";
 import { afterEach, describe, expect, it } from "vitest";
 import { call, closeServer, listenOnFreePort } from "claude-runtime/testing/http-client.ts";
+import { bridgePort } from "claude-runtime/runner/process-run.ts";
 import { isProviderError } from "providers-contract/errors.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
@@ -645,5 +648,92 @@ describe("handleUpgrade", () => {
 
     expect(answer.status).toBe(502);
     expect(answer.body).toContain("unreachable");
+  });
+});
+
+/** How often a test looks again for a port to be bound or let go. */
+const POLL_MS = 20;
+
+describe("the loopback bridge", () => {
+  /** A free port on 127.0.0.1, found by listening once and letting go. */
+  async function freePort(): Promise<number> {
+    const { server, port } = await listen(() => undefined);
+    await closeServer(server);
+
+    return port;
+  }
+
+  /** Whether something accepts a TCP connection on `port` now. */
+  async function accepts(port: number): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      const probe = netConnect({ host: "127.0.0.1", port });
+      probe.once("connect", () => {
+        probe.destroy();
+        resolve(true);
+      });
+      probe.once("error", () => {
+        resolve(false);
+      });
+    });
+  }
+
+  /** Waits until `accepts` gives `wanted` for `port`: the bridge has bound it, or let it go. */
+  async function until(port: number, wanted: boolean): Promise<void> {
+    if ((await accepts(port)) === wanted) return;
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, POLL_MS);
+    });
+    await until(port, wanted);
+  }
+
+  it("listens on the port while the process's bridge is open and carries a connection to the process's listener, both ways", async () => {
+    const bridgeFront = await agentFront();
+    const port = await freePort();
+    const inside = new EventEmitter();
+    const received: string[] = [];
+    const close = bridgePort(
+      `ws://127.0.0.1:${String(bridgeFront)}/loopback/${String(port)}`,
+      () => ({
+        on: (event: "data" | "end", listener: (chunk: Uint8Array) => void) =>
+          inside.on(event, listener),
+        write: (chunk: Uint8Array) => {
+          received.push(new TextDecoder().decode(chunk));
+          inside.emit(
+            "data",
+            new TextEncoder().encode("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok"),
+          );
+          inside.emit("end", new Uint8Array());
+        },
+        end: () => undefined,
+      }),
+    );
+    stops.push(close);
+    await until(port, true);
+    const reply = await call({ port, path: "/callback?code=abc" });
+
+    expect(received.join("")).toContain("GET /callback?code=abc HTTP/1.1");
+    expect(reply).toMatchObject({ status: 200, body: "ok" });
+  });
+
+  it("refuses a bridge from a page of another origin and one to a privileged port", async () => {
+    const bridgeFront = await agentFront();
+
+    expect(
+      (await upgradeAnswer(bridgeFront, "/loopback/45999", { origin: "https://evil.example" }))
+        .status,
+    ).toBe(403);
+    expect((await upgradeAnswer(bridgeFront, "/loopback/80")).status).toBe(403);
+  });
+
+  it("stops listening once the bridge closes", async () => {
+    const bridgeFront = await agentFront();
+    const port = await freePort();
+    const close = bridgePort(
+      `ws://127.0.0.1:${String(bridgeFront)}/loopback/${String(port)}`,
+      () => undefined,
+    );
+    await until(port, true);
+    close();
+    await until(port, false);
   });
 });
