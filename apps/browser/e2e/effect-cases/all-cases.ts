@@ -16,6 +16,7 @@ import { FIRST_PARTY_CASES } from "./first-party.ts";
 import { MOCK_REPLY_CASES } from "./mock-replies.ts";
 import { SIGN_IN_CASES } from "./sign-in.ts";
 import { SDK_HOST_CASES } from "./sdk-host.ts";
+import { STANDALONE_CASES } from "./standalone.ts";
 import { TRIGGER_CASES } from "./triggers.ts";
 import { TERMINAL_CASES } from "../terminal-cases/cases.ts";
 import type { EffectCase } from "./types.ts";
@@ -38,6 +39,7 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...SIGN_IN_CASES,
   ...SDK_HOST_CASES,
   ...TRIGGER_CASES,
+  ...STANDALONE_CASES,
 ];
 
 /** The names the end-to-end scripts show taking effect with checks of their own, which are not cases: two runs in one session, a run on the remote machine provider, or an interactive run at the page's terminal. */
