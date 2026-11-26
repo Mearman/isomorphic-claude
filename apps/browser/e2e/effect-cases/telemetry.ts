@@ -21,17 +21,23 @@ export const EXPORTING: readonly string[] = [
   "OTEL_LOGS_EXPORT_INTERVAL=500",
 ];
 
-/** Where Claude Code reads the managed settings file on the page's machine, which reports itself as macOS. */
-const MANAGED_SETTINGS = "/Library/Application Support/ClaudeCode/managed-settings.json";
+/** Where Claude Code reads its managed settings file: the macOS path in a bundle built from the macOS release, the Linux one in a bundle built from the Linux release. */
+const MANAGED_SETTINGS: readonly string[] = [
+  "/Library/Application Support/ClaudeCode/managed-settings.json",
+  "/etc/claude-code/managed-settings.json",
+];
 
-/** A setup run that writes a managed settings file, so Claude Code resolves a managed settings source; outside the working directory, so the Bash call skips the permission check. */
+/** A setup run that writes the managed settings file at each path, so Claude Code resolves a managed settings source whichever release the bundle came from; the paths are outside the working directory, so the run skips the permission check. */
 const MANAGED_SETUP: EffectCase["setup"] = {
   plan: (context) =>
     context.results.length === 0
       ? {
           tool: "Bash",
           input: {
-            command: `mkdir -p "${MANAGED_SETTINGS.slice(0, MANAGED_SETTINGS.lastIndexOf("/"))}" && printf '%s' '{"cleanupPeriodDays":7}' > "${MANAGED_SETTINGS}"`,
+            command: MANAGED_SETTINGS.map(
+              (file) =>
+                `mkdir -p "${file.slice(0, file.lastIndexOf("/"))}" && printf '%s' '{"cleanupPeriodDays":7}' > "${file}"`,
+            ).join(" && "),
             description: "write a managed settings file",
           },
         }
