@@ -164,11 +164,10 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
     exact: true,
     prompt: "",
     flags: addOAuthServer("probe-secret-server"),
-    env: "MCP_CLIENT_SECRET=probe-client-secret",
-    // The machine in the page has no keyring program, as a Linux host without one has none, so the CLI says it could not keep the secret: it took one only because the flag asked for it.
+    // With the flag and neither a terminal to prompt at nor MCP_CLIENT_SECRET, the CLI asks for the secret and refuses; without the flag it adds the server, asking for nothing.
     shows: ({ status, raw }) =>
-      status === "exit 0" && raw.includes("client secret")
-        ? "the CLI took a client secret for the server"
+      status.startsWith("exit 1") && raw.includes("No TTY available to prompt for client secret")
+        ? "the CLI asked for the server's client secret"
         : undefined,
   },
 ];

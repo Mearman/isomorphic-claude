@@ -2245,7 +2245,7 @@
     },
     "--client-secret": {
       "evidence": "observed",
-      "note": "claude mcp add in exact mode with --client-secret takes a client secret for the OAuth server (from MCP_CLIENT_SECRET with no terminal) and says it could not keep it, as a Linux host without a keyring program says; without the flag no secret is taken",
+      "note": "claude mcp add --client-secret in exact mode, with no terminal and no MCP_CLIENT_SECRET, asks for the OAuth server's client secret and refuses ('No TTY available to prompt for client secret'); without the flag it adds the server and asks for nothing",
       "status": "settable",
       "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
