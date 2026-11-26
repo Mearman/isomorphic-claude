@@ -128,7 +128,7 @@ describe("net helpers", () => {
 });
 
 describe("servers", () => {
-  it("reports listening on the next task without opening anything", async () => {
+  it("reports listening on the next task, and close once it has stopped", async () => {
     const server = http.createServer();
     const events: string[] = [];
     server.on("listening", () => events.push("listening"));
