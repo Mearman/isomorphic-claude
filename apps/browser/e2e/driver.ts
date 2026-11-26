@@ -42,6 +42,22 @@ async function describePage(page: Page): Promise<string> {
   return `status "${await read("status")}", source "${await read("source")}", output "${(await read("output")).slice(0, MAX_OUTPUT_CHARS)}"`;
 }
 
+/** Rejects with the error of `waiting`, followed by what each of `pages`, by name, shows: a tab that waits on another's load names only its own wait. */
+export async function namingTabs<T>(
+  waiting: Readonly<Promise<T>>,
+  pages: ReadonlyMap<string, Page>,
+): Promise<T> {
+  return waiting.catch(async (error: unknown) => {
+    const shown = await Promise.all(
+      Array.from(pages, async ([name, page]) => `${name}: ${await describePage(page)}`),
+    );
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}; every tab showed ${shown.join("; ")}`,
+      { cause: error },
+    );
+  });
+}
+
 /** Waits until `condition` holds in the page. A timeout rejects with `what` and what the page was showing, so a hang names the stage it stopped at. */
 export async function waitForPage(
   page: Page,
