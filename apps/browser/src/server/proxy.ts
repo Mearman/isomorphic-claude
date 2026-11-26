@@ -349,7 +349,7 @@ function jsonOf(text: string): unknown {
   }
 }
 
-/** What the host relay may reach: Anthropic's hosts over https and this machine's loopback ports from 1024 to 65535 always, the hosts the server's own configuration lists, and with `anyHost` every host. A page cannot change it: it is the server's setting, read when the server starts. */
+/** What the host relay may reach: Anthropic's hosts over https and this machine's loopback ports from 1024 to 65535 always (the server's own port never), the hosts the server's own configuration lists, and with `anyHost` every host. A page cannot change it: it is the server's setting, read when the server starts, and only a page of the server's own origin is relayed at all. */
 export interface RelayPolicy {
   /** Hosts, by name, that the relay reaches besides Anthropic's and the loopback ones; a name stands for itself and every name under it. */
   readonly hosts: readonly string[];
@@ -469,12 +469,36 @@ export function handleRelay(
   upstreamOf: (target: Readonly<RelayTarget>) => string = originOf,
 ): void {
   const target = relayTarget(request.url ?? "/");
-  if (target === undefined || !isRelayed(policy, target)) {
+  if (
+    target === undefined ||
+    !isPageRequest(request) ||
+    !isRelayed(policy, target) ||
+    isServerItself(target, request.socket.localPort)
+  ) {
     refuseRelay(response);
 
     return;
   }
   proxyToUpstream(request, response, new URL(upstreamOf(target)), target);
+}
+
+/**
+ * Whether a relay request comes from a page of this server's own origin, or from a client that is not a browser page. A browser sends `origin` on a cross-origin request and on any that is not a GET or HEAD, and `sec-fetch-site` on every request it makes: a request either says comes from another site (a page the person has open elsewhere, an image or a form that names the relay) is refused, so no other site can make the server send requests for it. A client that sends neither is not a browser and is let through, as the agent relay lets it.
+ */
+export function isPageRequest(request: Readonly<Pick<IncomingMessage, "headers">>): boolean {
+  const site = request.headers["sec-fetch-site"];
+
+  return isSameOrigin(request) && (site === undefined || site === "same-origin" || site === "none");
+}
+
+/** Whether `target` is this server's own port on the loopback, which would make the relay ask itself and loop. */
+export function isServerItself(
+  target: Readonly<RelayTarget>,
+  serverPort: number | undefined,
+): boolean {
+  const port = target.port ?? (target.scheme === "https" ? HTTPS_PORT : HTTP_PORT);
+
+  return serverPort !== undefined && isLoopbackName(target.host) && port === serverPort;
 }
 
 /**

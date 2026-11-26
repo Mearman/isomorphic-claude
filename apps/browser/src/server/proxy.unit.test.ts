@@ -22,6 +22,7 @@ import {
   handleUpgrade,
   isAgentUrl,
   isGatewayUrl,
+  isPageRequest,
   isRelayed,
   isRelayUrl,
   isSameOrigin,
@@ -349,6 +350,22 @@ describe("isRelayed", () => {
   });
 });
 
+describe("isPageRequest", () => {
+  const request = (headers: Readonly<Record<string, string>>) => ({
+    headers: { host: "127.0.0.1:5173", ...headers },
+  });
+
+  it("admits the page's own origin, a top-level visit and a client that is not a browser, and nothing from another site", () => {
+    expect(isPageRequest(request({ "sec-fetch-site": "same-origin" }))).toBe(true);
+    expect(isPageRequest(request({ "sec-fetch-site": "none" }))).toBe(true);
+    expect(isPageRequest(request({}))).toBe(true);
+    expect(isPageRequest(request({ origin: "http://127.0.0.1:5173" }))).toBe(true);
+    expect(isPageRequest(request({ "sec-fetch-site": "cross-site" }))).toBe(false);
+    expect(isPageRequest(request({ "sec-fetch-site": "same-site" }))).toBe(false);
+    expect(isPageRequest(request({ origin: "http://localhost:5173" }))).toBe(false);
+  });
+});
+
 describe("relayedLocation", () => {
   const target = {
     scheme: "https",
@@ -407,10 +424,11 @@ describe("handleRelay", () => {
             headers: {
               "x-api-key": "canary-key",
               authorization: "Bearer canary-token",
-              origin: "http://127.0.0.1:5173",
-              referer: "http://127.0.0.1:5173/",
+              origin: `http://127.0.0.1:${String(port)}`,
+              referer: `http://127.0.0.1:${String(port)}/`,
               cookie: "a=b",
               "sec-fetch-mode": "cors",
+              "sec-fetch-site": "same-origin",
               "x-forwarded-for": "1.2.3.4",
             },
           },
@@ -432,7 +450,14 @@ describe("handleRelay", () => {
     expect(seen["x-api-key"]).toBe("canary-key");
     expect(seen.authorization).toBe("Bearer canary-token");
     expect(seen.host).toBe("api.anthropic.com");
-    for (const name of ["origin", "referer", "cookie", "sec-fetch-mode", "x-forwarded-for"]) {
+    for (const name of [
+      "origin",
+      "referer",
+      "cookie",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "x-forwarded-for",
+    ]) {
       expect(seen[name]).toBeUndefined();
     }
   });
@@ -466,6 +491,68 @@ describe("handleRelay", () => {
     expect(refused.map((reply) => reply.status)).toEqual([403, 403, 403]);
     expect(refused.every((reply) => reply.body.includes("refused"))).toBe(true);
     expect(reached).toBe(0);
+  });
+
+  it("relays only a request from a page of its own origin, or from a client that is not a browser", async () => {
+    let reached = 0;
+    const upstream = await listen((_request, response) => {
+      reached += 1;
+      response.end("reached");
+    });
+    const port = await relayFront(upstream.port, DEFAULT_RELAY_POLICY);
+    const path = "/relay/https/api.anthropic.com/v1/messages";
+    const own = `http://127.0.0.1:${String(port)}`;
+    const answers = await Promise.all(
+      [
+        { origin: own, "sec-fetch-site": "same-origin" },
+        {},
+        { origin: "https://evil.example" },
+        { "sec-fetch-site": "cross-site" },
+        { "sec-fetch-site": "same-site" },
+        { origin: own, "sec-fetch-site": "cross-site" },
+      ].map(async (headers) => call({ port, path, headers })),
+    );
+
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 403, 403, 403, 403]);
+    expect(reached).toBe(2);
+  });
+
+  it("never relays to its own port, which would make it ask itself", async () => {
+    const port = await relayFront(1, DEFAULT_RELAY_POLICY);
+    const refused = await Promise.all(
+      [`/relay/http/127.0.0.1:${String(port)}/relay`, `/relay/http/localhost:${String(port)}/`].map(
+        async (path) => call({ port, path }),
+      ),
+    );
+
+    expect(refused.map((answer) => answer.status)).toEqual([403, 403]);
+  });
+
+  it("is widened only by the server's own settings: nothing a request carries adds a host", async () => {
+    let reached = 0;
+    const upstream = await listen((_request, response) => {
+      reached += 1;
+      response.end("reached");
+    });
+    const port = await relayFront(upstream.port, DEFAULT_RELAY_POLICY);
+    const refused = await call({
+      port,
+      path: "/relay/https/example.com/?RELAY_HOSTS=example.com&RELAY_ANY_HOST=1",
+      headers: {
+        "relay-hosts": "example.com",
+        "x-relay-any-host": "1",
+        cookie: "RELAY_ANY_HOST=1",
+      },
+    });
+    const widened = await relayFront(
+      upstream.port,
+      relayPolicyFrom({ RELAY_HOSTS: "example.com" }),
+    );
+    const allowed = await call({ port: widened, path: "/relay/https/example.com/" });
+
+    expect(refused.status).toBe(403);
+    expect(allowed.status).toBe(200);
+    expect(reached).toBe(1);
   });
 
   it("answers 502 with the reason when the upstream cannot be reached", async () => {
