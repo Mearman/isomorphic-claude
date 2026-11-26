@@ -24,6 +24,8 @@ export interface SpawnOptions extends RunOptions {
   input?: string | undefined;
   /** An encoding name makes the results text; "buffer" or none leaves Buffers (`spawnSync`, `execFile`). */
   encoding?: string | null | undefined;
+  /** Runs the command line through a shell, as Node does: `true` is `/bin/sh`, a string names the shell, and the command and its arguments are joined with spaces into the one line it is given with `-c`. Claude Code starts its hook commands this way. */
+  shell?: boolean | string | undefined;
 }
 
 /** The result of `spawnSync`. When the program could not be started, `status` is null and `error` is set. */
@@ -207,14 +209,26 @@ function isArgumentList(value: unknown): value is readonly string[] {
   return Array.isArray(value);
 }
 
-/** Splits the arguments of a spawn call: the argument list is optional, and an options object may stand in its place. */
+/** The shell Node runs a command line through when `shell` is `true`. */
+const DEFAULT_SHELL = "/bin/sh";
+
+/** Splits the arguments of a spawn call: the argument list is optional, and an options object may stand in its place. With a `shell` option the program is that shell, given the command and its arguments as one line after `-c`. */
 function normalise(
+  command: string,
   args: readonly string[] | SpawnOptions | undefined,
   options: SpawnOptions | undefined,
-): { args: readonly string[]; options: SpawnOptions } {
-  if (isArgumentList(args)) return { args, options: options ?? {} };
+): { command: string; args: readonly string[]; options: SpawnOptions } {
+  const split = isArgumentList(args)
+    ? { args, options: options ?? {} }
+    : { args: [], options: args ?? {} };
+  const { shell } = split.options;
+  if (shell === undefined || shell === false) return { command, ...split };
 
-  return { args: [], options: args ?? {} };
+  return {
+    command: shell === true ? DEFAULT_SHELL : shell,
+    args: ["-c", [command, ...split.args].join(" ")],
+    options: split.options,
+  };
 }
 
 /** The bytes of a chunk written to a child's standard input. */
@@ -247,11 +261,11 @@ export function spawn(
 ): ChildProcess;
 export function spawn(command: string, options?: SpawnOptions): ChildProcess;
 export function spawn(
-  command: string,
+  asked: string,
   second?: readonly string[] | SpawnOptions,
   third?: SpawnOptions,
 ): ChildProcess {
-  const { args, options } = normalise(second, third);
+  const { command, args, options } = normalise(asked, second, third);
   hostLog(`spawn ${command} ${JSON.stringify(args).slice(0, SPAWN_LOG_ARGS)}`);
   const pid = nextPid++;
   const input: { chunks: Uint8Array<ArrayBuffer>[]; ended: boolean } = { chunks: [], ended: false };
@@ -368,11 +382,11 @@ export function spawnSync(
 ): SpawnSyncResult;
 export function spawnSync(command: string, options?: SpawnOptions): SpawnSyncResult;
 export function spawnSync(
-  command: string,
+  asked: string,
   second?: readonly string[] | SpawnOptions,
   third?: SpawnOptions,
 ): SpawnSyncResult {
-  const { args, options } = normalise(second, third);
+  const { command, args, options } = normalise(asked, second, third);
   hostLog(
     `spawnSync ${command} ${JSON.stringify(args).slice(0, command.endsWith("rg") ? RG_LOG_ARGS : SPAWN_LOG_ARGS)}`,
   );
@@ -439,7 +453,9 @@ export function execFileSync(
   second?: readonly string[] | SpawnOptions,
   third?: SpawnOptions,
 ): Buffer | string {
-  const { args, options } = normalise(second, third);
+  const { args, options } = isArgumentList(second)
+    ? { args: second, options: third ?? {} }
+    : { args: [], options: second ?? {} };
   const result = spawnSync(command, args, options);
   if (result.error !== undefined) throw result.error;
   if (result.status !== null && result.status !== 0) {

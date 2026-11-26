@@ -626,6 +626,39 @@ describe("spawnSync, execFileSync and execSync", () => {
     expect(Buffer.isBuffer(spawnSync("echo", ["x"], { encoding: "buffer" }).stdout)).toBe(true);
   });
 
+  it("runs a command line through a shell with the shell option, as Claude Code starts its hooks", () => {
+    const base = vfsDirectory();
+    const line = spawnSync("echo hooked >> hook.log; cat hook.log", [], {
+      cwd: base,
+      encoding: "utf8",
+      shell: true,
+    });
+    const named = spawnSync("echo", ["$((1 + 1))", "words"], {
+      cwd: base,
+      encoding: "utf8",
+      shell: "/bin/bash",
+    });
+    const unshelled = spawnSync("echo hooked", [], { cwd: base, encoding: "utf8", shell: false });
+
+    expect([line.status, line.stdout]).toEqual([0, "hooked\n"]);
+    expect([named.status, named.stdout]).toEqual([0, "2 words\n"]);
+    expect(unshelled.error?.message).toContain("ENOENT");
+  });
+
+  it("starts a command line through a shell with the shell option", async () => {
+    const base = vfsDirectory();
+    const child = spawn("echo started; echo again", { cwd: base, shell: true, stdio: "pipe" });
+    const chunks: string[] = [];
+    child.stdout?.on("data", (chunk: unknown) => {
+      chunks.push(String(chunk));
+    });
+    const code = await new Promise<number | null>((resolve) => {
+      child.on("close", resolve);
+    });
+
+    expect([code, chunks.join("")]).toEqual([0, "started\nagain\n"]);
+  });
+
   it("reports an unknown program as a null status and an ENOENT error", () => {
     const result = spawnSync("no-such-program", []);
     expect(result.status).toBeNull();
