@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relayedFetch, relayOf } from "./process-run.ts";
+import { nodeHttpFetch, relayedFetch, relayOf } from "./process-run.ts";
 
 const ASKED = "https://service.invalid/api/hello";
 const RELAY = "http://127.0.0.1:5173/relay/api/hello";
@@ -74,5 +74,49 @@ describe("relayOf", () => {
     await relayedFetch(fetcher, relays)("https://service.invalid/v1/messages", { method: "POST" });
 
     expect(made).toEqual(["POST http://127.0.0.1:5173/service/v1/messages"]);
+  });
+});
+
+describe("nodeHttpFetch", () => {
+  const ORIGIN = "http://127.0.0.1:5173";
+
+  it("sends an address no relay names to the page server's Node http relay, keeping the request", async () => {
+    const { made, fetcher } = recording();
+    const fetching = nodeHttpFetch(fetcher, {}, ORIGIN);
+
+    await fetching("https://api.anthropic.com/api/web/domain_info?domain=example.com");
+    await fetching(new Request("http://127.0.0.1:4318/v1/logs", { method: "POST", body: "x" }));
+
+    expect(made).toEqual([
+      `GET ${ORIGIN}/net/https/api.anthropic.com/api/web/domain_info?domain=example.com`,
+      `POST ${ORIGIN}/net/http/127.0.0.1:4318/v1/logs`,
+    ]);
+  });
+
+  it("leaves an address a relay names, and one on the page's own origin, to the run's fetch", async () => {
+    const { made, fetcher } = recording();
+    const fetching = nodeHttpFetch(fetcher, { [ASKED]: RELAY }, ORIGIN);
+
+    await fetching(ASKED);
+    await fetching(`${ORIGIN}/gw/18081/v1/models`);
+
+    expect(made).toEqual([`GET ${ASKED}`, `GET ${ORIGIN}/gw/18081/v1/models`]);
+  });
+
+  it("puts back the location of a redirect the relay carried in its own header", async () => {
+    const fetching = nodeHttpFetch(
+      async () =>
+        Promise.resolve(
+          new Response(null, { status: 302, headers: { "x-relayed-location": "/elsewhere" } }),
+        ),
+      {},
+      ORIGIN,
+    );
+
+    const reply = await fetching("https://example.test/from");
+
+    expect(reply.status).toBe(302);
+    expect(reply.headers.get("location")).toBe("/elsewhere");
+    expect(reply.headers.has("x-relayed-location")).toBe(false);
   });
 });

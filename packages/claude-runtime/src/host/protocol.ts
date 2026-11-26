@@ -51,6 +51,8 @@ export const scenarioSchema = z.object({
   tty: terminalSizeSchema.optional(),
   /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these addresses are redirected: each key exactly, and a key ending in `/` for every address under it, the rest of the address appended to its relay. */
   relays: z.record(z.string(), z.string()).optional(),
+  /** The page's origin, whose server relays a request made through Node's http or https client (see `node-http-relay.ts`) to the host it names, under the server's own host guard; an address `relays` names goes to its relay instead, and an address on this origin is asked directly. Absent means such requests are sent as the realm's `fetch` sends them. */
+  nodeHttpOrigin: z.string().optional(),
   /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's (see `onMachine` in `machine.ts`). Absent means the machine in memory. */
   machine: remoteMachineSchema.optional(),
 });

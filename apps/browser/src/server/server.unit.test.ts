@@ -42,6 +42,12 @@ beforeAll(async () => {
     platformUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
   });
   upstream = http.createServer((request, response) => {
+    if (request.url === "/redirect") {
+      response.writeHead(302, { location: "/elsewhere", "set-cookie": "session=upstream" });
+      response.end();
+
+      return;
+    }
     response.writeHead(200, {
       "content-type": "text/plain",
       "cross-origin-resource-policy": "cross-origin",
@@ -241,6 +247,95 @@ describe("the sign-in service's connectivity relay", () => {
   it("serves nothing below the path", async () => {
     const missing = await call({ port: running.port, path: "/platform-hello/v1/oauth/token" });
     expect(missing.status).toBe(404);
+  });
+});
+
+describe("the Node http relay", () => {
+  it("relays a loopback target from the page's own origin, with the isolation headers", async () => {
+    const relayed = await call({
+      port: running.port,
+      path: `/net/http/127.0.0.1:${String(upstreamPort)}/v1/logs?x=1`,
+      method: "POST",
+      headers: { "sec-fetch-site": "same-origin" },
+    });
+    expect(relayed.status).toBe(200);
+    expect(relayed.body).toBe("upstream POST /v1/logs?x=1");
+    expectIsolated(relayed.headers);
+  });
+
+  it("carries a redirect's location in its own header and drops the upstream's cookies", async () => {
+    const relayed = await call({
+      port: running.port,
+      path: `/net/http/127.0.0.1:${String(upstreamPort)}/redirect`,
+    });
+    expect(relayed.status).toBe(302);
+    expect(relayed.headers.location).toBeUndefined();
+    expect(relayed.headers["x-relayed-location"]).toBe("/elsewhere");
+    expect(relayed.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it.each([
+    ["a host the configuration does not list", "/net/https/example.com/", {}],
+    [
+      "a request from another site",
+      "/net/https/api.anthropic.com/",
+      { "sec-fetch-site": "cross-site" },
+    ],
+    [
+      "a request with another origin",
+      "/net/https/api.anthropic.com/",
+      { origin: "https://elsewhere.test" },
+    ],
+    ["a privileged loopback port", "/net/http/127.0.0.1:631/", {}],
+    ["a scheme it does not carry", "/net/ftp/api.anthropic.com/", {}],
+    ["a host with a user", "/net/https/user@api.anthropic.com/", {}],
+    ["the bare prefix", "/net", {}],
+  ])("refuses %s", async (_what, requestPath, headers) => {
+    const refused = await call({ port: running.port, path: requestPath, headers });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toContain("refused:");
+    expectIsolated(refused.headers);
+  });
+
+  it("refuses the server's own port, so it never relays to itself", async () => {
+    const refused = await call({
+      port: running.port,
+      path: `/net/http/127.0.0.1:${String(running.port)}/net/http/127.0.0.1:1/`,
+    });
+    expect(refused.status).toBe(403);
+  });
+
+  it("reaches a host only its configuration lists, or any host when it allows that", async () => {
+    const toUpstream = (): string => `http://127.0.0.1:${String(upstreamPort)}`;
+    const listing = await startServer({
+      pageDir: "p",
+      host: "127.0.0.1",
+      port: 0,
+      nodeHttp: { hosts: ["Intake.Example.test"], anyHost: false },
+      nodeHttpUpstream: toUpstream,
+    });
+    const open = await startServer({
+      pageDir: "p",
+      host: "127.0.0.1",
+      port: 0,
+      nodeHttp: { hosts: [], anyHost: true },
+      nodeHttpUpstream: toUpstream,
+    });
+    try {
+      const listed = await call({
+        port: listing.port,
+        path: "/net/https/intake.example.test/api/v2/logs",
+      });
+      expect(listed.status).toBe(200);
+      expect(listed.body).toBe("upstream GET /api/v2/logs");
+      const other = await call({ port: listing.port, path: "/net/https/other.example.test/" });
+      expect(other.status).toBe(403);
+      const any = await call({ port: open.port, path: "/net/https/other.example.test/x" });
+      expect(any.status).toBe(200);
+      expect(any.body).toBe("upstream GET /x");
+    } finally {
+      await Promise.all([closeServer(listing.server), closeServer(open.server)]);
+    }
   });
 });
 

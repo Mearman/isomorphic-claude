@@ -8,17 +8,23 @@ import { pipeline } from "node:stream/promises";
 import { ISOLATION_HEADERS } from "./isolation.ts";
 import {
   ANTHROPIC_UPSTREAM,
+  DEFAULT_NODE_HTTP_POLICY,
   anthropicPath,
   PLATFORM_UPSTREAM,
   gatewayTarget,
   handleUpgrade,
   isAnthropicUrl,
   isGatewayUrl,
+  isNodeHttpUrl,
   isPlatformHelloUrl,
+  nodeHttpTarget,
+  proxyNodeHttp,
   proxyPlatformHello,
   proxyToAnthropic,
   proxyToGateway,
   refuse,
+  refuseNodeHttp,
+  type NodeHttpPolicy,
 } from "./proxy.ts";
 
 /** Where the server finds what it serves and which address it may listen on. */
@@ -31,6 +37,10 @@ export interface ServerOptions {
   anthropicUpstream?: () => string;
   /** The origin the `/platform-hello` relay connects to, read for each request; defaults to the sign-in service. Only a test names another. */
   platformUpstream?: () => string;
+  /** The hosts the `/net` relay of Node http requests reaches beyond Anthropic's and loopback; by default none. It is the server's own setting: nothing a page sends changes it. */
+  nodeHttp?: NodeHttpPolicy;
+  /** The origin the `/net` relay connects to for a target its guard has admitted, read for each request; defaults to the target's own. Only a test names another, so that a request for a public host reaches a mock. */
+  nodeHttpUpstream?: (target: Readonly<URL>) => string;
 }
 
 /** The options of `startServer`: the server's own and the port to listen on (0 picks a free one). */
@@ -172,13 +182,31 @@ const defaultUpstream = (): string => ANTHROPIC_UPSTREAM;
 /** The sign-in service, which its relay reaches unless a test says otherwise. */
 const defaultPlatform = (): string => PLATFORM_UPSTREAM;
 
-/** Serves a request: the gateway relay, the Anthropic relays, or a file from the page directory. */
+/** Serves a request: the gateway relay, the Anthropic relays, the Node http relay, or a file from the page directory. */
 async function handle(
   request: IncomingMessage,
   response: ServerResponse,
   options: Readonly<ServerOptions>,
 ): Promise<void> {
   const url = request.url ?? "/";
+  if (isNodeHttpUrl(url)) {
+    const target = nodeHttpTarget(
+      request,
+      options.nodeHttp ?? DEFAULT_NODE_HTTP_POLICY,
+      request.socket.localPort,
+    );
+    if (target === undefined) refuseNodeHttp(response);
+    else {
+      proxyNodeHttp(
+        request,
+        response,
+        target,
+        new URL(options.nodeHttpUpstream?.(target) ?? target.origin),
+      );
+    }
+
+    return;
+  }
   if (isGatewayUrl(url)) {
     const target = gatewayTarget(url);
     if (target === undefined) refuse(response);
@@ -242,7 +270,7 @@ async function handle(
 }
 
 /**
- * Builds the server for the page and the `/gw/<port>`, `/anthropic` and `/platform-hello` relays, and the `/agent/<port>` WebSocket relay to a sandbox agent, without listening: `startServer` starts it.
+ * Builds the server for the page and the `/gw/<port>`, `/anthropic`, `/platform-hello` and `/net` relays, and the `/agent/<port>` WebSocket relay to a sandbox agent, without listening: `startServer` starts it.
  * Every response, a 404 and a relayed reply included, carries the cross-origin isolation headers. Every other upgrade request is refused.
  * Throws when `options.host` is not a loopback address.
  */

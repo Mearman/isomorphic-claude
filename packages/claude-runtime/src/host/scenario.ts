@@ -282,7 +282,7 @@ export interface ScenarioInput {
   readonly sessionId: string | null;
   /** The terminal to run in. With one the CLI starts interactive, `prompt` is its first message (none when empty); without one it prints the answer to `prompt` and ends. */
   readonly terminal?: TerminalSize;
-  /** The page's own origin, which proxies the gateway at `/gw/<port>` and the Anthropic API at `/anthropic`. */
+  /** The page's own origin, which proxies the gateway at `/gw/<port>`, the Anthropic API at `/anthropic` and Node http requests at `/net`. */
   readonly origin: string;
   /** Exact mode: the prompt (when there is one) and the typed flags are the CLI's whole argument list, and the shim environment, the typed variables and the credential its whole environment, with none of the page's own options, defaults or resumption. */
   readonly exact?: boolean;
@@ -454,5 +454,6 @@ export function buildScenario({
     timeoutMs: options.minutes * MS_PER_MINUTE,
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
     ...(relays === undefined ? {} : { relays }),
+    nodeHttpOrigin: origin,
   };
 }

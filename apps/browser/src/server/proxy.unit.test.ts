@@ -19,6 +19,7 @@ import {
   isAgentUrl,
   isAnthropicUrl,
   isGatewayUrl,
+  isRelayableTarget,
   isSameOrigin,
   proxyToAnthropic,
   proxyToGateway,
@@ -514,5 +515,51 @@ describe("handleUpgrade", () => {
 
     expect(answer.status).toBe(502);
     expect(answer.body).toContain("unreachable");
+  });
+});
+
+describe("isRelayableTarget", () => {
+  const none = { hosts: [], anyHost: false };
+
+  it.each([
+    "https://api.anthropic.com/api/web/domain_info",
+    "https://anthropic.com/",
+    "https://platform.claude.com/v1/oauth/hello",
+    "https://claude.ai/",
+    "https://statsig.anthropic.com:8443/",
+    "http://127.0.0.1:4318/v1/logs",
+    "http://127.9.9.9:1024/",
+    "http://localhost:65535/",
+    "http://[::1]:8080/",
+  ])("admits %s by default", (target) => {
+    expect(isRelayableTarget(new URL(target), none, 18795)).toBe(true);
+  });
+
+  it.each([
+    "https://evilanthropic.com/",
+    "https://anthropic.com.example.test/",
+    "https://example.com/",
+    "http://10.0.0.1:8080/",
+    "http://127.0.0.1/",
+    "https://localhost/",
+    "http://127.0.0.1:18795/",
+  ])("refuses %s by default", (target) => {
+    expect(isRelayableTarget(new URL(target), none, 18795)).toBe(false);
+  });
+
+  it("admits a listed host whatever its case, and any host when the policy allows that, never a privileged loopback port", () => {
+    expect(
+      isRelayableTarget(
+        new URL("https://intake.example.test/"),
+        { hosts: ["INTAKE.example.test"], anyHost: false },
+        undefined,
+      ),
+    ).toBe(true);
+    expect(
+      isRelayableTarget(new URL("https://anything.test/"), { hosts: [], anyHost: true }, undefined),
+    ).toBe(true);
+    expect(
+      isRelayableTarget(new URL("http://127.0.0.1:22/"), { hosts: [], anyHost: true }, undefined),
+    ).toBe(false);
   });
 });

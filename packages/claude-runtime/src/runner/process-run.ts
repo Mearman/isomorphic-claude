@@ -1,3 +1,4 @@
+import { RELAYED_LOCATION, relayAddressOf } from "../host/node-http-relay.ts";
 import { exitOf, consoleLine, describeError } from "./dump.ts";
 import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
 
@@ -70,6 +71,45 @@ export function relayedFetch(
   };
 }
 
+/** A reply of the Node http relay as Node's client must see it: a redirect's `location`, which the relay carries as `x-relayed-location` so that the browser does not follow it, put back. */
+function withRelayedLocation(response: Response): Response {
+  const location = response.headers.get(RELAYED_LOCATION);
+  if (location === null) return response;
+  const headers = new Headers(response.headers);
+  headers.delete(RELAYED_LOCATION);
+  headers.set("location", location);
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+/**
+ * The `fetch` that Node's http and https client of the shims sends with: an address `relays` names, or one on the page's origin, goes through `fetcher` as it is (`fetcher` applies the relays); any other goes to the page server's Node http relay, which reaches it under the server's host guard, as a browser would refuse the page a cross-origin request Node makes freely.
+ * @param fetcher - The `fetch` the requests are made with, the run's relays already applied.
+ * @param relays - The run's relays, by the address each stands in for.
+ * @param origin - The page's origin, whose server holds the Node http relay.
+ */
+export function nodeHttpFetch(
+  fetcher: typeof fetch,
+  relays: Readonly<Record<string, string>>,
+  origin: string,
+): typeof fetch {
+  return async (input, init) => {
+    const asked = new URL(input instanceof Request ? input.url : String(input));
+    if (asked.origin === origin || relayOf(relays, asked.href) !== undefined) {
+      return fetcher(input, init);
+    }
+    const relayed = relayAddressOf(origin, asked);
+
+    return withRelayedLocation(
+      await fetcher(input instanceof Request ? new Request(relayed, input) : relayed, init),
+    );
+  };
+}
+
 /**
  * Joins the process's terminal to the page: what it writes is posted, and what is typed reaches its standard input. Keys typed before the shims have made that input wait for it. Returns a function that hands over any that are waiting.
  */
@@ -108,6 +148,13 @@ export async function runProcess({ scenario, post, files, input }: ProcessRun): 
   const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
   if (scenario.relays !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relays);
+  }
+  if (scenario.nodeHttpOrigin !== undefined) {
+    globalThis.__NODE_HTTP_FETCH = nodeHttpFetch(
+      globalThis.fetch,
+      scenario.relays ?? {},
+      scenario.nodeHttpOrigin,
+    );
   }
   globalThis.__ASSETS = scenario.assets;
   const errors: string[] = [];

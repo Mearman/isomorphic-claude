@@ -5,6 +5,11 @@ import net from "node:net";
 import type { Duplex } from "node:stream";
 import { z } from "zod";
 import { AGENT_PREFIX } from "claude-runtime/host/machine.ts";
+import {
+  NODE_HTTP_PREFIX,
+  RELAYED_LOCATION,
+  relayTargetOf,
+} from "claude-runtime/host/node-http-relay.ts";
 import { ANTHROPIC_PREFIX, PLATFORM_HELLO_PATH } from "claude-runtime/host/scenario.ts";
 import { isIsolationHeader } from "./isolation.ts";
 
@@ -308,15 +313,33 @@ function isBrowserHeader(name: string): boolean {
   );
 }
 
+/** Reply headers rewritten for the Node http relay: a redirect's `location` goes back as `x-relayed-location`, so the browser's fetch returns the redirect to Node's client instead of following it, and `set-cookie` is dropped, since the page's origin must not keep another host's cookies. */
+function forNodeClient(headers: http.OutgoingHttpHeaders): http.OutgoingHttpHeaders {
+  return Object.fromEntries(
+    Object.entries(headers).flatMap(([name, value]) => {
+      if (name === "set-cookie") return [];
+
+      return [[name === "location" ? RELAYED_LOCATION : name, value]];
+    }),
+  );
+}
+
 /**
- * Relays `request` to an Anthropic service at `upstream` and streams the reply back unbuffered.
- * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
+ * Relays `request` to `upstream` at `path` and streams the reply back unbuffered.
+ * The host is fixed by `upstream`, never by the request. The method, path, body and headers pass through except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten; the reply's headers pass through `replyHeaders`. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
  */
-export function proxyToAnthropic(
+function relay(
   request: IncomingMessage,
   response: ServerResponse,
-  upstream: Readonly<URL>,
-  path: string,
+  {
+    upstream,
+    path,
+    replyHeaders,
+  }: Readonly<{
+    upstream: Readonly<URL>;
+    path: string;
+    replyHeaders: (headers: http.OutgoingHttpHeaders) => http.OutgoingHttpHeaders;
+  }>,
 ): void {
   const send = upstream.protocol === "https:" ? https.request : http.request;
   const outgoing = send(
@@ -336,7 +359,7 @@ export function proxyToAnthropic(
       response.writeHead(
         reply.statusCode ?? BAD_GATEWAY,
         reply.statusMessage,
-        withoutIsolation(reply.headers),
+        replyHeaders(withoutIsolation(reply.headers)),
       );
       response.flushHeaders();
       reply.on("error", () => {
@@ -358,4 +381,121 @@ export function proxyToAnthropic(
     outgoing.destroy();
   });
   request.pipe(outgoing);
+}
+
+/**
+ * Relays `request` to an Anthropic service at `upstream` and streams the reply back unbuffered.
+ * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
+ */
+export function proxyToAnthropic(
+  request: IncomingMessage,
+  response: ServerResponse,
+  upstream: Readonly<URL>,
+  path: string,
+): void {
+  relay(request, response, { upstream, path, replyHeaders: (headers) => headers });
+}
+
+/** The hosts the Node http relay reaches beyond Anthropic's own and this machine's loopback: those the server's own configuration lists, or any host at all. Nothing a page sends can change it. */
+export interface NodeHttpPolicy {
+  /** Host names, compared without case, that the relay also reaches. */
+  readonly hosts: readonly string[];
+  /** Whether the relay reaches any host. */
+  readonly anyHost: boolean;
+}
+
+/** The policy of a server whose configuration names no other host: Anthropic's hosts and loopback only. */
+export const DEFAULT_NODE_HTTP_POLICY: NodeHttpPolicy = { hosts: [], anyHost: false };
+
+/** The domains whose hosts, and every subdomain's, are Anthropic's own. */
+const ANTHROPIC_DOMAINS: readonly string[] = ["anthropic.com", "claude.com", "claude.ai"];
+
+/** The address family `net.isIP` reports for an IPv4 address. */
+const IPV4_FAMILY = 4;
+
+/** Whether `hostname` is one of Anthropic's own hosts: one of `ANTHROPIC_DOMAINS` or a subdomain of one, compared without case. */
+export function isAnthropicHost(hostname: string): boolean {
+  const name = hostname.toLowerCase();
+
+  return ANTHROPIC_DOMAINS.some((domain) => name === domain || name.endsWith(`.${domain}`));
+}
+
+/** Whether `hostname` (as a URL gives it, an IPv6 address in brackets) is this machine's loopback: `localhost`, 127.0.0.0/8 or ::1. */
+function isLoopbackName(hostname: string): boolean {
+  if (hostname === "localhost" || hostname === "[::1]") return true;
+  const family = net.isIP(hostname);
+
+  return family === IPV4_FAMILY && hostname.startsWith("127.");
+}
+
+/**
+ * Whether the Node http relay may reach `target` under `policy`: an Anthropic host on any port, a loopback address on a port from 1024 to 65535 (the gateway relay's range) other than the server's own (`ownPort`, so the relay never relays to itself), a host the policy lists, or any host when the policy allows that.
+ */
+export function isRelayableTarget(
+  target: Readonly<URL>,
+  policy: Readonly<NodeHttpPolicy>,
+  ownPort: number | undefined,
+): boolean {
+  const hostname = target.hostname.toLowerCase();
+  if (isLoopbackName(hostname)) {
+    const port = Number(
+      target.port === "" ? (target.protocol === "https:" ? "443" : "80") : target.port,
+    );
+
+    return port >= MIN_GATEWAY_PORT && port <= MAX_GATEWAY_PORT && port !== ownPort;
+  }
+  if (policy.anyHost || isAnthropicHost(hostname)) return true;
+
+  return policy.hosts.some((host) => host.toLowerCase() === hostname);
+}
+
+/** Whether a request URL belongs to the Node http relay, so a malformed one is refused and not served as a file. */
+export function isNodeHttpUrl(url: string): boolean {
+  return url === NODE_HTTP_PREFIX || url.startsWith(`${NODE_HTTP_PREFIX}/`);
+}
+
+/** The message a refused Node http relay request is answered with. */
+export const NODE_HTTP_REFUSAL = `refused: ${NODE_HTTP_PREFIX}/<scheme>/<host>/<path> reaches only Anthropic's hosts, loopback ports from ${String(MIN_GATEWAY_PORT)} to ${String(MAX_GATEWAY_PORT)} and the hosts the server's configuration lists, and only from this page's own origin`;
+
+/** Whether a request comes from this page's own origin: a browser names the site a request is sent from in `sec-fetch-site` and, for a cross-origin one, in `origin`, so a page of another site cannot use the relay. A request with neither is not from a browser page. */
+function isFromThisPage(request: Readonly<Pick<IncomingMessage, "headers">>): boolean {
+  const site = request.headers["sec-fetch-site"];
+
+  return (site === undefined || site === "same-origin") && isSameOrigin(request);
+}
+
+/**
+ * The address a Node http relay request may reach, or undefined when the relay refuses it: a well-formed relay address, from this page's own origin, for a target `isRelayableTarget` admits.
+ */
+export function nodeHttpTarget(
+  request: Readonly<Pick<IncomingMessage, "headers" | "url">>,
+  policy: Readonly<NodeHttpPolicy>,
+  ownPort: number | undefined,
+): URL | undefined {
+  const target = relayTargetOf(request.url ?? "/");
+  if (target === undefined || !isFromThisPage(request)) return undefined;
+
+  return isRelayableTarget(target, policy, ownPort) ? target : undefined;
+}
+
+/** Replies 403 with the reason a Node http relay request was refused. */
+export function refuseNodeHttp(response: ServerResponse): void {
+  response.writeHead(FORBIDDEN, { "content-type": "text/plain; charset=utf-8" });
+  response.end(NODE_HTTP_REFUSAL);
+}
+
+/**
+ * Relays a Node http request to `target`, which the guard has admitted, and streams the reply back with `location` carried as `x-relayed-location` and `set-cookie` dropped. `upstream` is the origin connected to, the target's own unless a test names another.
+ */
+export function proxyNodeHttp(
+  request: IncomingMessage,
+  response: ServerResponse,
+  target: Readonly<URL>,
+  upstream: Readonly<URL>,
+): void {
+  relay(request, response, {
+    upstream,
+    path: `${target.pathname}${target.search}`,
+    replyHeaders: forNodeClient,
+  });
 }
