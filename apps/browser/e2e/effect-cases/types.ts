@@ -48,6 +48,11 @@ export interface EffectCase {
   /** A run made first on the same page with the same prompt, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
   readonly setup?: {
     readonly plan: (context: Readonly<StepContext>) => Step | undefined;
+    /** The extra flags and variables of the setup run, with `{mock}` and `{mockPort}` standing for its own mock. */
+    readonly flags?: string;
+    readonly env?: string;
+    /** An MCP server the setup run's mock serves at `{mock}/mcp`. */
+    readonly mcp?: McpServer;
   };
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;

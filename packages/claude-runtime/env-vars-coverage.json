@@ -795,8 +795,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL": {
-      "reason": "the runner cannot honour it, found on trying: a setup run whose PreToolUse hook script deferred a call to an MCP tool, resumed with --continue where that MCP server was not served, sent the prompt to the model and exited 0 with the variable and without it, so no pending deferred call for a missing tool was left to drop",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: after a setup run whose PreToolUse hook answers defer for the MCP tool it calls, the run that resumes that session without the MCP server sends the same requests and answers the same with the variable at 1 and without it",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_EFFORT_LEVEL": {
       "evidence": "observed",
