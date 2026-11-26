@@ -3,13 +3,14 @@ import type { Page } from "playwright-core";
 import type { MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
 import {
-  POLL_MS,
   chooseKind,
+  finished,
+  type Outcome,
+  POLL_MS,
   sendAndFinish,
   setGateway,
   textOf,
   waitForPage,
-  type Outcome,
 } from "./driver.ts";
 import { SYNC_SETTINGS, TERMINAL_COVERS } from "./terminal-covers.ts";
 
@@ -28,6 +29,8 @@ const MESSAGE = "hello from the page";
 const SECOND_MESSAGE = "second message at the terminal";
 /** What the mock model answers with. */
 const REPLY = "scripted-reply-ok";
+/** The printed message sent after the interactive run, which continues its conversation. */
+const NEXT_MESSAGE = "and a printed message to follow";
 
 /** A dialog the CLI shows before its prompt on a first start, and the keys that accept it. */
 interface Dialog {
@@ -74,6 +77,8 @@ export const ASSERTIONS: readonly string[] = [
   "Enter sends the message to the model and its reply is drawn",
   ...Object.keys(TERMINAL_COVERS).map((name) => `[effect:${name}] the status panel shows it`),
   "/exit ends the run with status exit 0",
+  "with the terminal off, the transcript shows the interactive run's message and reply",
+  "the next printed message continues the interactive run's conversation",
   "an interactive run after a printed message starts a conversation of its own",
   "[limit] CLAUDE_CODE_SYNC_SKILLS and its wait timeout: an interactive run asks for nothing but the model",
   "the page raised no errors",
@@ -83,7 +88,14 @@ export const ASSERTIONS: readonly string[] = [
 const AFTER_FIRST_STARTS = CREDENTIALS.length;
 
 /** The place of an assertion counted from the end of the list: the ones after the status panel's, whose number is the covered names'. */
-const FROM_END = { exit: 4, ownConversation: 3, syncLimit: 2, errors: 1 } as const;
+const FROM_END = {
+  exit: 6,
+  transcript: 5,
+  continued: 4,
+  ownConversation: 3,
+  syncLimit: 2,
+  errors: 1,
+} as const;
 
 /** The text of the terminal's screen. */
 async function screenOf(page: Page): Promise<string> {
@@ -260,6 +272,31 @@ export async function runTerminal(): Promise<Outcome[]> {
     // A printed message on the gateway, then an interactive run in the same page with the skills sync asked for.
     await page.click("#interactive");
     await page.fill("#env", "");
+    const shown = await textOf(page, "output");
+    check(
+      ASSERTIONS.length - FROM_END.transcript,
+      shown.includes(MESSAGE) && shown.includes(REPLY),
+      `transcript ${JSON.stringify(shown.slice(0, 300))}`,
+    );
+    const beforeNext = mock.requests.length;
+    await page.fill("#prompt", NEXT_MESSAGE);
+    await page.click("#run");
+    // The status still shows the interactive run's exit until this run starts.
+    await waitForPage(
+      page,
+      () => document.querySelector("#status")?.textContent.trim() === "running",
+      "the next printed message to start",
+      SCREEN_TIMEOUT_MS,
+    );
+    await finished(page);
+    const continuing = mock.requests
+      .slice(beforeNext)
+      .filter(({ messageText }) => messageText.includes(NEXT_MESSAGE));
+    check(
+      ASSERTIONS.length - FROM_END.continued,
+      continuing.some(({ messageText }) => messageText.includes(MESSAGE)),
+      `${String(continuing.length)} request(s) carried the next message; ${String(continuing.filter(({ messageText }) => messageText.includes(MESSAGE)).length)} also the interactive one`,
+    );
     await page.click("#reset");
     await sendAndFinish(page, "a printed message");
     const outside: string[] = [];
