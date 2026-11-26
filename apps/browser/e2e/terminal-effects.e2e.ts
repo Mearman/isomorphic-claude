@@ -148,6 +148,7 @@ async function runUnder(
         stopAt: conditions.stopAt,
         exits: conditions.exits,
         keep: conditions.setup !== undefined,
+        stops: conditions.stops,
       },
       false,
     );
@@ -177,6 +178,7 @@ async function runCase(
             ...(terminalCase.firstParty === undefined
               ? {}
               : { firstParty: terminalCase.firstParty }),
+            ...(terminalCase.stops === undefined ? {} : { stops: terminalCase.stops }),
             flags: terminalCase.givenFlags ?? "",
             env: terminalCase.given ?? "",
           }

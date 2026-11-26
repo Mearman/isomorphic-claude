@@ -52,42 +52,6 @@ describe("each bundle fact holds on code shaped as the reason says and fails whe
     );
   });
 
-  it("the usage-limit recheck: a minimum of a minute, and not one below it", () => {
-    const { holds } = fact("the usage-limit recheck");
-    const code = (minimum: string): string =>
-      `Zo(u1, { CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS: () => VP }); VP = L6.int({ min: ${minimum}, max: 108e5, digitsOnly: true });`;
-
-    expect(holds(code("6e4"))).toBeUndefined();
-    expect(holds(code("1000"))).toBe("smallest accepted value 1000");
-    expect(holds("VP = L6.int({ min: 6e4 });")).toBe("smallest accepted value undefined");
-  });
-
-  it("the overloaded retry ceiling: a minimum of 32 s, and not one below it", () => {
-    const { holds } = fact("the overloaded retry ceiling");
-    const code = (minimum: string): string =>
-      `Zo(u1, { CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS: () => RP }); RP = L6.int({ min: ${minimum}, max: 3e5, digitsOnly: true });`;
-
-    expect(holds(code("32e3"))).toBeUndefined();
-    expect(holds(code("500"))).toBe("smallest accepted value 500");
-  });
-
-  it("the stream idle timeout: every use floors it at five minutes, and one that does not fails", () => {
-    const { holds } = fact("a stream idle timeout below five minutes");
-    const reader =
-      "function Ud() {   let e1 = s1.CLAUDE_STREAM_IDLE_TIMEOUT_MS;   if (e1 !== void 0) return e1; }";
-    const raised =
-      "function qh(e1) {   return Math.max(e1 ?? 0, 3e5); } function J() { return qh(Ud()); }";
-    const kept =
-      "kT = 3e5; function ET(e1) {   return e1 !== void 0 && e1 > kT ? Math.min(e1, 18e5) : void 0; } x = { raised: ET(Ud()) };";
-
-    expect(holds(`${reader} ${raised} ${kept}`)).toBeUndefined();
-    expect(holds(`${reader} ${raised.replace("3e5", "1e3")} ${kept}`)).toBe("floors 1000, 300000");
-    expect(holds(`${reader} ${raised} ${kept} y = Number(Ud());`)).toBe(
-      "floors 300000, 300000, undefined",
-    );
-    expect(holds(raised)).toBe("floors none found");
-  });
-
   it("the MCP client secret: read at the prompt only, and not read anywhere else", () => {
     const { holds } = fact("the CLI reads the MCP client secret");
     const prompt =
@@ -98,16 +62,6 @@ describe("each bundle fact holds on code shaped as the reason says and fails whe
       "1 of 2 reads are at the prompt",
     );
     expect(holds("nothing here")).toBe("0 of 0 reads are at the prompt");
-  });
-
-  it("the background move: two minutes, and not a shorter delay", () => {
-    const { holds } = fact("a task moves to the background");
-    const code = (delay: string): string =>
-      `function a(e1, o2) {   return { autoBackgroundMs: !o2 && (s1.CLAUDE_AUTO_BACKGROUND_TASKS || e1?.armsMoveTimer?.() === true) ? ${delay} : void 0 }; }`;
-
-    expect(holds(code("12e4"))).toBeUndefined();
-    expect(holds(code("8e3"))).toBe("delays 8000");
-    expect(holds("nothing here")).toBe("delays none found");
   });
 });
 

@@ -21,6 +21,8 @@ export interface TerminalConditions {
   readonly exits?: true;
   /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, which the page server relays to the shared mock. */
   readonly firstParty?: true;
+  /** Set for a run ended with Stop once its steps are done, because it still has work `/exit` does not end at once. */
+  readonly stops?: true;
 }
 
 /** A flag or variable shown taking effect in an interactive run at the page's terminal. */

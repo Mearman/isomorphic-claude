@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EFFECT_CASES } from "../../e2e/effect-cases/all-cases.ts";
+import { LONG_CASES } from "../../e2e/effect-cases/floors.ts";
 import { LIMIT_CASES } from "../../e2e/effect-cases/limits.ts";
 import { MACHINE_CASES } from "../../e2e/machine-cases.ts";
 import {
   EFFECTS_PER_JOB,
   LIMITS_PER_JOB,
+  LONG_CASES_PER_JOB,
   rangeOf,
   selection,
   type Range,
@@ -20,8 +22,9 @@ const workflow = readFileSync(
 );
 
 /** The ranges the CI matrix gives the effects jobs under `key`, in the order of their starts. */
-function matrixRanges(key: "slice" | "limits"): readonly Range[] {
-  return [...workflow.matchAll(new RegExp(`^\\s+${key}: "(\\d+:\\d*)",$`, "gmu"))]
+function matrixRanges(key: "slice" | "limits" | "long"): readonly Range[] {
+  // A matrix entry is written over several lines or on one, as the formatter fits it, so the key is found wherever it stands.
+  return [...workflow.matchAll(new RegExp(`\\b${key}: "(\\d+:\\d*)"`, "gu"))]
     .map(([, text = ""]) => rangeOf(text))
     .sort((a, b) => a.from - b.from);
 }
@@ -36,6 +39,7 @@ function positions(ranges: readonly Range[], total: number): readonly number[][]
 describe.each([
   ["effect", "slice", EFFECT_CASES.length, EFFECTS_PER_JOB],
   ["limit", "limits", LIMIT_CASES.length, LIMITS_PER_JOB],
+  ["long", "long", LONG_CASES.length, LONG_CASES_PER_JOB],
 ] as const)("the CI matrix's %s jobs", (_kind, key, total, bound) => {
   const jobs = positions(matrixRanges(key), total);
 
@@ -57,9 +61,10 @@ describe("selection", () => {
   const none = { from: 0, to: 0 };
 
   it("drives everything when nothing narrows the run", () => {
-    expect(selection({ effects: "", limits: "" })).toEqual({
+    expect(selection({ effects: "", limits: "", long: "" })).toEqual({
       effects: all,
       limits: all,
+      long: all,
       sessions: true,
     });
   });
@@ -68,11 +73,19 @@ describe("selection", () => {
     expect(selection({ effects: "20:40" })).toEqual({
       effects: { from: 20, to: 40 },
       limits: none,
+      long: none,
       sessions: false,
     });
     expect(selection({ limits: "8:" })).toEqual({
       effects: none,
       limits: { from: 8, to: Infinity },
+      long: none,
+      sessions: false,
+    });
+    expect(selection({ long: "0:" })).toEqual({
+      effects: none,
+      limits: none,
+      long: all,
       sessions: false,
     });
     expect(selection({ effects: "0:20" }).sessions).toBe(true);
@@ -83,8 +96,18 @@ describe("selection", () => {
     expect(selection({ only: "MCP" }).limits).toEqual(none);
   });
 
-  it("refuses both slices at once and a slice it cannot read", () => {
-    expect(() => selection({ effects: "0:1", limits: "0:1" })).toThrow("not both");
+  it("keeps the long cases of a narrowed run unless it is given a slice of the usual ones", () => {
+    expect(selection({ only: "MCP" }).long).toEqual(all);
+    expect(selection({ only: "MCP", effects: "0:1" }).long).toEqual(none);
+    expect(selection({ only: "MCP", long: "0:1" })).toMatchObject({
+      effects: none,
+      long: { from: 0, to: 1 },
+    });
+  });
+
+  it("refuses two slices at once and a slice it cannot read", () => {
+    expect(() => selection({ effects: "0:1", limits: "0:1" })).toThrow("one of");
+    expect(() => selection({ limits: "0:1", long: "0:1" })).toThrow("one of");
     expect(() => selection({ limits: "8" })).toThrow("from:to");
   });
 });

@@ -15,9 +15,10 @@ import {
 } from "claude-runtime/testing/mock-server.ts";
 import { chooseKind, textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
+import { LONG_CASES } from "./effect-cases/floors.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
-import { selection } from "./effect-cases/slices.ts";
+import { selection, type Range } from "./effect-cases/slices.ts";
 import { withoutCovered } from "./effect-cases/without.ts";
 import {
   assertSetupRan,
@@ -26,25 +27,31 @@ import {
   type RunView,
 } from "./effect-cases/types.ts";
 
-/** A narrowed run: see `Narrowing` for what `EFFECT_ONLY`, `EFFECT_SLICE` and `LIMIT_SLICE` keep. CI runs the suite in parts by the two slices; the manifest check runs in every part. */
+/** A narrowed run: see `Narrowing` for what `EFFECT_ONLY`, `EFFECT_SLICE`, `LIMIT_SLICE` and `LONG_SLICE` keep. CI runs the suite in parts by the slices; the manifest check runs in every part. */
 const ONLY = process.env["EFFECT_ONLY"];
 const SELECTED = selection({
   only: ONLY,
   effects: process.env["EFFECT_SLICE"],
   limits: process.env["LIMIT_SLICE"],
+  long: process.env["LONG_SLICE"],
 });
 
 /** A development aid, `EFFECT_WITHOUT=1`: each case runs without the settings it covers and passes only when it then shows nothing, which proves the case could fail. */
 const WITHOUT = process.env["EFFECT_WITHOUT"] === "1";
 
-/** The cases this run drives. */
-function chosen(): readonly EffectCase[] {
-  return EFFECT_CASES.filter(
+/** The cases of one list at the positions `range` names, narrowed to those that cover a name containing `EFFECT_ONLY` when it is given. */
+function within(cases: readonly EffectCase[], range: Readonly<Range>): readonly EffectCase[] {
+  return cases.filter(
     (effect, index) =>
       (ONLY === undefined || effect.covers.some((name) => name.includes(ONLY))) &&
-      index >= SELECTED.effects.from &&
-      index < SELECTED.effects.to,
+      index >= range.from &&
+      index < range.to,
   );
+}
+
+/** The cases this run drives: the usual ones, then those that wait on the CLI's floors and timings. */
+function chosen(): readonly EffectCase[] {
+  return [...within(EFFECT_CASES, SELECTED.effects), ...within(LONG_CASES, SELECTED.long)];
 }
 
 /** The limit cases this run drives; a run whose `EFFECT_ONLY` is `limit:<text>` keeps those whose title contains the text, a development aid for working on one case. */
@@ -599,7 +606,7 @@ export async function runEffects(): Promise<Outcome[]> {
       ),
     );
     const covered = new Set(
-      EFFECT_CASES.flatMap((effect) => effect.covers).concat(SCRIPTED_COVERS),
+      [...EFFECT_CASES, ...LONG_CASES].flatMap((effect) => effect.covers).concat(SCRIPTED_COVERS),
     );
     const mismatch = [
       ...[...observed].filter((name) => !covered.has(name)),
