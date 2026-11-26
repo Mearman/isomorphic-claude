@@ -6,7 +6,7 @@ import {
 } from "../latest/registry.ts";
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
-import type { Files, Scenario, TerminalSize } from "./protocol.ts";
+import { CLI_EXECUTABLE, type Files, type Scenario, type TerminalSize } from "./protocol.ts";
 import { SHIM_MARKER } from "provider-memory/exec/coreutils.ts";
 import { bridgeBase } from "./loopback-bridge.ts";
 import { RELAY_PREFIX } from "./relay.ts";
@@ -306,12 +306,13 @@ export interface ScenarioInput {
   readonly sdkHost?: boolean;
 }
 
-/** The files the CLI starts with: the shim programs it expects to find, and `files` on top. */
+/** The files the CLI starts with: the shim programs it expects to find, its own executable, and `files` on top. */
 function seedFiles(files: Readonly<Files>): Files {
   return {
     ...Object.fromEntries(SHIM_PROGRAMS.map((name) => [`/usr/bin/${name}`, SHIM_MARKER])),
     "/bin/bash": SHIM_MARKER,
     "/bin/sh": SHIM_MARKER,
+    [CLI_EXECUTABLE]: SHIM_MARKER,
     ...files,
   };
 }

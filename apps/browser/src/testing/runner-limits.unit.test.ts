@@ -4,7 +4,10 @@ import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { buildScenario, defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
+import { CLI_EXECUTABLE } from "claude-runtime/host/protocol.ts";
+import { spawnSync } from "node-shims/shims/child_process.ts";
 import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
+import fs from "node-shims/shims/fs.ts";
 import { createServer as createRealServer } from "node:net";
 import { http, https, net, tls } from "node-shims/shims/netstubs.ts";
 import { earlyProcess } from "node-shims/shims/process-early.ts";
@@ -183,17 +186,35 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     },
   },
   {
-    fact: "the page starts no second Claude Code process: no claude program is on the in-memory machine",
-    // --bg hands the session to a supervisor Claude Code starts for itself and --exec runs a job under it; a program that does not exist never starts (spawn reports no exit status).
+    fact: "the CLI's own executable runs only the ripgrep it embeds: started as Claude Code, it starts no second Claude Code process",
+    // --bg hands the session to a supervisor Claude Code starts by running its own executable, and --exec runs a job under it; the file there runs the embedded ripgrep when started as rg and is not an executable otherwise (exit 126), so no supervisor starts.
     names: ["--bg", "--exec"],
     check: () => {
-      const programs = Object.keys(scenarioWith("").files);
+      // The page seeds the executable as it seeds the shim programs, with the marker that runs a built-in program.
+      const { files } = scenarioWith("");
+      const marker = files["/usr/bin/rg"];
+      if (marker === undefined) throw new Error("the page seeds no ripgrep");
+      expect(files[CLI_EXECUTABLE]).toBe(marker);
+      fs.seed({ [CLI_EXECUTABLE]: marker });
+      const base = vfsDirectory({ "f.txt": "needle\n" });
+      // The runner presents the executable as the process's own; this test runs in Node's process.
+      const nodeExecutable = process.execPath;
+      process.execPath = CLI_EXECUTABLE;
+      try {
+        const asRipgrep = spawnSync(CLI_EXECUTABLE, ["needle", "f.txt"], {
+          cwd: base,
+          argv0: "rg",
+          encoding: "utf8",
+        });
 
-      expect(programs.filter((file) => file.endsWith("/claude"))).toEqual([]);
-      expect(run("claude", ["--version"], vfsDirectory())).toMatchObject({
-        status: null,
-        stdout: "",
-      });
+        expect([asRipgrep.status, asRipgrep.stdout]).toEqual([0, "needle\n"]);
+        expect(run(CLI_EXECUTABLE, ["--version"], base)).toMatchObject({
+          status: 126,
+          stdout: "",
+        });
+      } finally {
+        process.execPath = nodeExecutable;
+      }
     },
   },
   {

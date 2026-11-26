@@ -2224,7 +2224,7 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--bg": {
-      "reason": "It hands the session to a supervisor process Claude Code starts for itself, and the page starts no second Claude Code process: no claude program is on the in-memory machine.",
+      "reason": "It hands the session to a supervisor Claude Code starts by running its own executable, and the page's runs start no second Claude Code process: the executable's file runs only the ripgrep it embeds (started as rg) and exits 126 started as Claude Code. A supervisor would need a runner thread of its own started from the first run's spawn, and --bg runs only interactively (with --print it refuses: '--bg and --print conflict'), where runs on the pinned Linux release fail with 'E400 is not a function'.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2323,7 +2323,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--exec": {
-      "reason": "It runs a background job under the supervisor --bg starts, a second Claude Code process the page never starts: no claude program is on the in-memory machine.",
+      "reason": "It runs a background job under the supervisor --bg starts, a second Claude Code process the page's runs never start: the CLI's executable's file runs only the ripgrep it embeds and exits 126 started as Claude Code.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },

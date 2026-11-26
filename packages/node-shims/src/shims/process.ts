@@ -19,6 +19,8 @@ export interface ProcessOutput {
 /** What the host page sets in `__PROCESS_INIT`. */
 export interface ProcessInit {
   argv?: string[];
+  /** The path of the executable the process presents itself as started from, as `process.execPath`. */
+  execPath?: string;
   env?: Record<string, string | undefined>;
   cwd?: string;
   /** Present for a terminal session: the size of the terminal in cells. */
@@ -284,7 +286,7 @@ export class ShimProcess extends EventEmitter {
 
   execArgv: string[] = [];
 
-  execPath = "/usr/local/bin/node";
+  execPath: string;
 
   pid = 1;
 
@@ -322,6 +324,7 @@ export class ShimProcess extends EventEmitter {
     super();
     this.directory = init.cwd ?? "/work";
     this.argv = init.argv ?? ["node", "cli"];
+    this.execPath = init.execPath ?? "/usr/local/bin/node";
     this.env = init.env ?? {};
     const size = init.tty
       ? {
