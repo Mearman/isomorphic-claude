@@ -186,7 +186,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
     };
     if (
       !needsCode(state) ||
-      !validateOptions(state.options, state.credential).ok ||
+      !validateOptions(state.options, { credential: state.credential, exact: state.exact }).ok ||
       typeof machineOf(state.machine, origin) === "string"
     ) {
       dispatchSend();
@@ -261,6 +261,16 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
                 }}
               >
                 Terminal
+              </Toggle>
+              <Toggle
+                id="exact"
+                isDisabled={running}
+                isSelected={state.exact}
+                onChange={(value) => {
+                  dispatch({ type: "exact", value });
+                }}
+              >
+                Exact arguments
               </Toggle>
               <Stop running={running} onStop={onStop} escape={terminal === undefined} />
             </>

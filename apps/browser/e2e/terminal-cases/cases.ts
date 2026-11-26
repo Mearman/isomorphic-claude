@@ -397,7 +397,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     },
   },
   {
-    // Each of these acts on a cloud session, an SDK host, a background supervisor, a sign-in or an update the interactive run on the page does not have either.
+    // Each of these acts on a cloud session, an SDK host, a background supervisor or a sign-in the interactive run on the page does not have either.
     title: "session, host and account settings",
     kind: "limit",
     env: {
@@ -418,8 +418,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
       CLAUDE_CODE_WARN_MEMORY_FREE_GIB: "100000",
       CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX: "probe",
-      DISABLE_AUTOUPDATER: "1",
-      DISABLE_UPDATES: "1",
     },
     flags: { "--remote-control": "", "--remote-control-session-name-prefix": "probe" },
   },

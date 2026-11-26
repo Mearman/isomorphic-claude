@@ -179,8 +179,8 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // Each of these acts on a sign-in, an account service or a download the page never makes: the run authenticates with the page's own key and reaches only the mock.
-    title: "sign-in, account and update settings",
+    // Each of these acts on a sign-in, an account service or a check the page never makes: the run authenticates with the page's own key and reaches only the mock.
+    title: "sign-in and account settings",
     env: {
       ANTHROPIC_FEDERATION_RULE_ID: "probe-rule",
       ANTHROPIC_ORGANIZATION_ID: "probe-organisation",
@@ -192,8 +192,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE: "1",
       CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS: "1",
       CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK: "1",
-      DISABLE_AUTOUPDATER: "1",
-      DISABLE_UPDATES: "1",
       ENABLE_CLAUDEAI_MCP_SERVERS: "1",
     },
   },
@@ -208,7 +206,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_SEND_FEEDBACK: "1",
       DISABLE_ERROR_REPORTING: "1",
       DISABLE_GROWTHBOOK: "1",
-      DO_NOT_TRACK: "1",
     },
     flags: { "--prompt-suggestions": "" },
     contradicts: (view: Readonly<RunView>): string | undefined =>
@@ -216,14 +213,13 @@ export const LIMIT_CASES: readonly LimitCase[] = [
   },
   {
     // Each of these acts only on a feature this build does not switch on in a print run.
-    title: "features a print run does not switch on: advisor and prompts",
+    title: "features a print run does not switch on: prompts",
     env: {
-      CLAUDE_CODE_DISABLE_ADVISOR_TOOL: "1",
       CLAUDE_CODE_DISABLE_CFC_PROMPT: "1",
       CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK: "1",
       CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: "1",
     },
-    flags: { "--advisor": "opus", "--no-chrome": "" },
+    flags: { "--no-chrome": "" },
   },
   {
     title: "features a print run does not switch on: code mode",
@@ -332,14 +328,13 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION: "PROBE-SONNET-DESCRIPTION" },
   },
   {
-    title: "Haiku alias capabilities and the small model",
+    title: "Haiku alias capabilities",
     given: {
       flags: "--model haiku --effort high",
       env: "ANTHROPIC_DEFAULT_HAIKU_MODEL=probe-haiku-id",
     },
     env: {
       ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking,adaptive_thinking",
-      ANTHROPIC_SMALL_FAST_MODEL: "probe-small-model",
     },
   },
   {
@@ -353,11 +348,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: {
       ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES: "effort,thinking",
     },
-  },
-  {
-    title: "effort forced on",
-    given: { flags: "--model claude-haiku-4-5 --effort high" },
-    env: { CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: "1" },
   },
   {
     // A nested session is still saved, so forcing persistence changes nothing on the page.
@@ -582,12 +572,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
         : undefined,
   },
   {
-    // With --json-schema the CLI asks for the answer through a StructuredOutput tool and sends no format, with or without the variable.
-    title: "structured outputs",
-    given: { flags: `--json-schema '{"type":"object","properties":{"a":{"type":"string"}}}'` },
-    env: { CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS: "1" },
-  },
-  {
     // A skill added under the project's skills directory during a run is not picked up by a later turn of the same run.
     title: "plugin and skill directory watching",
     given: {
@@ -599,21 +583,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       ),
     },
     env: { CLAUDE_CODE_PLUGIN_DIR_WATCH: "1" },
-  },
-  {
-    // A spawned subagent's requests carry the main conversation's effort whatever this says.
-    title: "subagent effort",
-    given: {
-      flags: "--model claude-opus-4-5 --effort high",
-      plan: ({ toolNames, results }) =>
-        toolNames.includes("Agent") && results.length === 0
-          ? {
-              tool: "Agent",
-              input: { description: "probe", prompt: "say hi", subagent_type: "general-purpose" },
-            }
-          : undefined,
-    },
-    env: { CLAUDE_CODE_SUBAGENT_EFFORT: "low" },
   },
   {
     // The tool memory cap is built from a cgroup the in-browser machine does not have.

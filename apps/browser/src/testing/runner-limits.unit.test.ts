@@ -98,16 +98,6 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     },
   },
   {
-    fact: "the page passes the model field as --model on every run",
-    names: ["ANTHROPIC_MODEL"],
-    check: () => {
-      const { args } = scenarioWith("");
-      const at = args.indexOf("--model");
-
-      expect(args[at + 1]).toBe(defaultOptions.model);
-    },
-  },
-  {
     fact: "the shims have no TLS: a TLS connection, a TLS server and an https request all throw",
     names: [
       "CLAUDE_CODE_CERT_STORE",

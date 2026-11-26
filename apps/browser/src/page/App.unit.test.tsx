@@ -98,6 +98,19 @@ describe("App", () => {
     expect(document.getElementById("stop")).toBeNull();
   });
 
+  it("runs with the Exact arguments toggle pressed on only the prompt and the typed flags", async () => {
+    renderApp();
+    await userEvent.type(screen.getByLabelText("extra flags"), "-p --verbose");
+    await userEvent.click(screen.getByRole("button", { name: "Exact arguments" }));
+    await clickSend();
+
+    expect(window.__SCENARIO?.args).toEqual([
+      "Read /work/a.txt and tell me its second line.",
+      "-p",
+      "--verbose",
+    ]);
+  });
+
   it("ignores messages that are not from the frame or do not match the protocol", async () => {
     renderApp();
     await clickSend();

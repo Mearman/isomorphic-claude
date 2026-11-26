@@ -9,6 +9,7 @@ import {
   validateOptions,
   type Credential,
   type Options,
+  type ScenarioInput,
 } from "./scenario.ts";
 
 const options = (change: Partial<Options>): Options => ({ ...defaultOptions, ...change });
@@ -58,6 +59,15 @@ describe("validateOptions", () => {
     },
   );
 
+  it.each(["-p", "--print", "--output-format=json", "--resume", "-r", "--verbose"])(
+    "takes the flag %s in exact mode, where the page owns none",
+    (flag) => {
+      expect(
+        validateOptions(options({ flags: `--max-turns 3 ${flag}` }), { exact: true }),
+      ).toMatchObject({ ok: true, value: { flags: ["--max-turns", "3", flag] } });
+    },
+  );
+
   it("refuses a quote that is never closed", () => {
     expect(validateOptions(options({ flags: "--append-system-prompt 'x" }))).toEqual({
       ok: false,
@@ -91,11 +101,13 @@ describe("validateOptions", () => {
   it.each<Credential["kind"]>(["apiKey", "oauthToken"])(
     "needs no gateway port for a real %s, only a non-empty value",
     (kind) => {
-      expect(validateOptions(options({ gateway: "abc" }), { kind, value: " s " })).toMatchObject({
+      expect(
+        validateOptions(options({ gateway: "abc" }), { credential: { kind, value: " s " } }),
+      ).toMatchObject({
         ok: true,
         value: { auth: { kind, secret: "s" } },
       });
-      expect(validateOptions(options({}), { kind, value: "  " })).toEqual({
+      expect(validateOptions(options({}), { credential: { kind, value: "  " } })).toEqual({
         ok: false,
         message: "enter the key or token, or choose the gateway",
       });
@@ -155,6 +167,59 @@ describe("buildScenario", () => {
       "https://platform.claude.com/v1/oauth/hello": "http://127.0.0.1:5173/platform-hello",
     });
     expect(buildScenario(input).relays).toBeUndefined();
+  });
+
+  it("leaves the page's model out when the model field is empty, so a typed ANTHROPIC_MODEL stands", () => {
+    const scenario = buildScenario({
+      ...input,
+      options: { ...input.options, model: "", env: { ANTHROPIC_MODEL: "typed" } },
+    });
+
+    expect(scenario.args).not.toContain("--model");
+    expect(scenario.env["ANTHROPIC_MODEL"]).toBe("typed");
+    expect(scenario.env["ANTHROPIC_SMALL_FAST_MODEL"]).toBeUndefined();
+  });
+
+  const exact = (change: Partial<ScenarioInput> = {}) =>
+    buildScenario({
+      ...input,
+      sessionId: "abc",
+      exact: true,
+      ...change,
+      options: {
+        ...input.options,
+        flags: ["-p", "--output-format", "json"],
+        env: { DISABLE_TELEMETRY: "0" },
+      },
+    });
+
+  it("passes in exact mode only the prompt and the typed flags, and never resumes", () => {
+    expect(exact().args).toEqual(["hi", "-p", "--output-format", "json"]);
+    expect(exact({ prompt: "" }).args).toEqual(["-p", "--output-format", "json"]);
+  });
+
+  it("sets in exact mode only the shim environment, the typed variables and the credential", () => {
+    const { env } = exact();
+
+    expect(env["DISABLE_TELEMETRY"]).toBe("0");
+    for (const name of [
+      "ANTHROPIC_MODEL",
+      "ANTHROPIC_SMALL_FAST_MODEL",
+      "CLAUDE_CODE_EFFORT_LEVEL",
+      "DISABLE_AUTOUPDATER",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+    ]) {
+      expect(env[name]).toBeUndefined();
+    }
+    expect(env["HOME"]).toBe("/home/user");
+    expect(env["ANTHROPIC_BASE_URL"]).toBe("http://127.0.0.1:5173/gw/18081");
+  });
+
+  it("starts an exact-mode terminal run with the typed arguments in a terminal", () => {
+    const scenario = exact({ terminal: { cols: 80, rows: 24 } });
+
+    expect(scenario.args).toEqual(["hi", "-p", "--output-format", "json"]);
+    expect(scenario.tty).toEqual({ cols: 80, rows: 24 });
   });
 
   it("resumes the conversation by its session id", () => {

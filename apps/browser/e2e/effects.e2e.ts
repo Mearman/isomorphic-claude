@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
+import { defaultOptions } from "claude-runtime/host/scenario.ts";
 import {
   assertPrebuiltBundleUsed,
   startHarness,
@@ -14,7 +15,6 @@ import {
 } from "claude-runtime/testing/mock-server.ts";
 import { textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
-import { IGNORED_CASES } from "./effect-cases/core.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
 import { selection } from "./effect-cases/slices.ts";
@@ -28,12 +28,9 @@ const SELECTED = selection({
   limits: process.env["LIMIT_SLICE"],
 });
 
-/** Every case that runs in the full suite, the ones that show an effect and the ones that show it ignored. */
-const ALL_CASES: readonly EffectCase[] = [...EFFECT_CASES, ...IGNORED_CASES];
-
 /** The cases this run drives. */
 function chosen(): readonly EffectCase[] {
-  return ALL_CASES.filter(
+  return EFFECT_CASES.filter(
     (effect, index) =>
       (ONLY === undefined || effect.covers.some((name) => name.includes(ONLY))) &&
       index >= SELECTED.effects.from &&
@@ -132,6 +129,19 @@ const FIRST_START_TIMEOUT_MS = 840_000;
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
 
+/** How the page is set for a run beyond its fields of text: exact mode and the model field. */
+interface RunMode {
+  readonly exact?: boolean | undefined;
+  readonly model?: string | undefined;
+}
+
+/** Sets the exact-mode toggle to what `mode` asks for, pressing it only when it differs, so a case leaves the next one the page's default mode unless it asks otherwise. */
+async function setMode(page: Page, { exact = false }: Readonly<RunMode>): Promise<void> {
+  if ((await page.getAttribute("#exact", "aria-pressed")) !== String(exact)) {
+    await page.click("#exact");
+  }
+}
+
 /** What the page showed when a run ended. */
 interface PageRun {
   readonly status: string;
@@ -144,9 +154,16 @@ export async function runWith(
   page: Page,
   port: number,
   prompt: string,
-  { flags = "", env = "", loaded }: Readonly<{ flags?: string; env?: string; loaded: boolean }>,
+  {
+    flags = "",
+    env = "",
+    loaded,
+    ...mode
+  }: Readonly<{ flags?: string; env?: string; loaded: boolean } & RunMode>,
 ): Promise<PageRun> {
+  await setMode(page, mode);
   await page.fill("#gateway", String(port));
+  await page.fill("#model", mode.model ?? defaultOptions.model);
   await page.fill("#flags", flags);
   await page.fill("#env", env);
   await page.fill("#limit", String(RUN_LIMIT_MINUTES));
@@ -231,6 +248,7 @@ async function runCase(
   loaded: boolean,
 ): Promise<RunView> {
   await startNewConversation(page);
+  const mode = { exact: effect.exact, model: effect.model };
   if (effect.setup !== undefined) {
     const { plan, flags, env, mcp } = effect.setup;
     const prepare = await startMockMessages({
@@ -240,6 +258,7 @@ async function runCase(
     });
     try {
       await runWith(page, prepare.port, "prepare", {
+        ...mode,
         loaded,
         flags: withMock(flags, prepare.port),
         env: withMock(env, prepare.port),
@@ -273,6 +292,7 @@ async function runCase(
       mock.port,
       effect.prompt ?? `probe ${effect.covers.join(" ")}`,
       {
+        ...mode,
         flags: withMock(effect.flags, mock.port),
         env: withMock(effect.env, mock.port),
         loaded: loaded || effect.setup !== undefined,
