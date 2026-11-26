@@ -18,12 +18,13 @@ export function RunnerFrame({ run, onMessage, input }: RunnerFrameProps): ReactE
   const frame = useRef<HTMLIFrameElement>(null);
   // The process listens only once it has started, which the first thing it posts shows (it subscribes to its input before it posts anything): input sent before then waits in the channel.
   const [started, setStarted] = useState<number | null>(null);
+  const runId = run?.id;
   useEffect(() => {
     const listener = (event: MessageEvent<unknown>): void => {
       if (event.source !== frame.current?.contentWindow) return;
       const message = frameMessageSchema.safeParse(event.data);
       if (!message.success) return;
-      if (run !== null) setStarted(run.id);
+      if (runId !== undefined) setStarted(runId);
       onMessage(message.data);
     };
     window.addEventListener("message", listener);
@@ -31,19 +32,21 @@ export function RunnerFrame({ run, onMessage, input }: RunnerFrameProps): ReactE
     return () => {
       window.removeEventListener("message", listener);
     };
-  }, [onMessage, run]);
+  }, [onMessage, runId]);
 
   useEffect(() => {
-    if (run === null || input === undefined || started !== run.id) return undefined;
+    if (runId === undefined || input === undefined || started !== runId) return undefined;
 
     return input.listen((message) => {
       frame.current?.contentWindow?.postMessage(message, window.location.origin);
     });
-  }, [run, input, started]);
+  }, [runId, input, started]);
 
+  // A hosted run's state changes with each line it writes; its frame, scenario and bundle URL belong to the run alone, so they are made once per run, never again while it goes (a new URL would revoke the one the frame is importing).
+  const scenario = run?.scenario;
+  const bundle = run?.bundle;
   useLayoutEffect(() => {
-    if (run === null) return undefined;
-    const { scenario, bundle } = run;
+    if (scenario === undefined || bundle === undefined) return undefined;
     // The frame reads the scenario, which carries any key or token in its environment, once as it loads; the page does not keep it past the run.
     const clear = (): void => {
       delete window.__SCENARIO;
@@ -56,7 +59,7 @@ export function RunnerFrame({ run, onMessage, input }: RunnerFrameProps): ReactE
       clear();
       URL.revokeObjectURL(bundleUrl);
     };
-  }, [run]);
+  }, [scenario, bundle]);
 
   if (run === null) return null;
 
