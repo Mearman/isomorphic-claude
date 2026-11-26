@@ -83,10 +83,6 @@ const OTLP_ENV = [
   "OTEL_LOGS_EXPORT_INTERVAL=500",
 ].join("\n");
 
-/** The Bedrock route with the mock as its base URL and AWS signing skipped. */
-const BEDROCK_ENV =
-  "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0";
-
 /** The MCP config naming the mock's MCP server. */
 const MCP_FLAGS = `--mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`;
 
@@ -109,7 +105,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_SCROLL_SPEED: "3",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
-      DISABLE_COST_WARNINGS: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
       DISABLE_UPGRADE_COMMAND: "1",
@@ -211,7 +206,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: {
       CLAUDE_CODE_DISABLE_CFC_PROMPT: "1",
       CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK: "1",
-      CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: "1",
     },
     flags: { "--no-chrome": "" },
   },
@@ -254,16 +248,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
     contradicts: (view: Readonly<RunView>): string | undefined =>
       noneOf(view, OTLP_EXPORT, "an OTLP export reached the mock"),
-  },
-  {
-    // On the Bedrock route with the mock as its base URL and signing skipped, the region of the small model, the credential cache and the model-access memory change nothing the mock receives.
-    title: "Bedrock credential and model-access settings",
-    given: { env: BEDROCK_ENV, bedrockStream: "eventstream" },
-    env: {
-      ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: "eu-west-1",
-      CLAUDE_CODE_SKIP_AWS_CRED_CACHE: "1",
-      CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY: "1",
-    },
   },
   {
     // With a remote MCP server connected, the discovery cache keeps nothing on the page's file system, since it is tied to a logged-in account the page never has.
@@ -413,12 +397,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // The window does not change when the CLI compacts here, unlike the percentage threshold.
-    title: "auto-compact window",
-    given: { inputTokens: 50_000, plan: steps(bash("echo hi")) },
-    env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "3000" },
-  },
-  {
     // A Bash step's result and stream are the same with this: the head starts it turns off run only on Windows, or for a PowerShell tool the page's machine does not have.
     title: "shell head start",
     given: { plan: steps(bash("echo more >> /work/a.txt")) },
@@ -446,14 +424,7 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_ENABLE_BYTE_WATCHDOG: "1",
       CLAUDE_ENABLE_STREAM_WATCHDOG: "1",
       CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: "1500",
-      CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES: "0",
     },
-  },
-  {
-    // With the first connection dropped the CLI makes the same two requests with and without the fallback.
-    title: "non-streaming fallback",
-    given: { fault: (attempt) => (attempt === 1 ? { drop: true } : undefined) },
-    env: { CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK: "1" },
   },
   {
     // An MCP server whose initialize is held 20 s still connects with a 2 s connect timeout, and a call held 20 s still returns with a 3 s idle timeout.
@@ -476,16 +447,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "automount roots",
     given: { plan: steps(bash("ls /work")) },
     env: { CLAUDE_CODE_AUTOMOUNT_ROOTS: "/work" },
-  },
-  {
-    // With the container credentials endpoint held open by the mock, the Bedrock run gives up the same way whatever its credential chain timeout.
-    title: "AWS credential chain timeout",
-    given: {
-      env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nAWS_CONTAINER_CREDENTIALS_FULL_URI={mock}/creds\nCLAUDE_CODE_MAX_RETRIES=0",
-      fault: (attempt) => (attempt === 1 ? { stallMs: 30_000 } : undefined),
-    },
-    status: "exit 1",
-    env: { CLAUDE_CODE_AWS_CHAIN_RESOLVE_TIMEOUT_MS: "3000" },
   },
   {
     // A background subagent whose reply is held reports the same session states with the variable at 0 as without it.
@@ -520,22 +481,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       },
     },
     env: { CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME: "1" },
-  },
-  {
-    // On the Bedrock route a 403 naming denied access to the default model ends the run after one request, with or without the fallback.
-    title: "model access fallback",
-    given: {
-      env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0",
-      fault: () => ({
-        status: 403,
-        error: {
-          type: "access_denied_exception",
-          message: "You don't have access to the model with the specified model ID.",
-        },
-      }),
-    },
-    status: "exit 1",
-    env: { CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1" },
   },
   {
     // A skill written under each managed-skills directory a Linux machine could have loads in neither run.

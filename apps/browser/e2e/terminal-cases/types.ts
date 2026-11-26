@@ -5,8 +5,10 @@ import type { TerminalStep, TerminalView } from "../terminal-run.ts";
 export interface TerminalConditions {
   /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it. */
   readonly env?: string;
-  /** How the mock model answers besides its script: faults, a Bedrock stream. A case with these gets a mock of its own. */
-  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream">>;
+  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report. A case with these gets a mock of its own. */
+  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream" | "inputTokens">>;
+  /** The tool calls of a printed message sent before the interactive run, on the same page and after the conversation is reset, which prepare what the run needs at its start (settings under `/home/user`), because the page's files outlive one run. */
+  readonly setup?: (context: Readonly<StepContext>) => Step | undefined;
   /** Extra flags, as typed. */
   readonly flags?: string;
   /** Tool calls the mock model makes, one per turn, before it answers; without it the mock answers with text at once. */
@@ -28,6 +30,8 @@ export interface TerminalEffectCase extends TerminalConditions {
   readonly covers: readonly string[];
   /** Variables the case needs besides the ones under test, one `NAME=value` per line, given with or without them. */
   readonly given?: string;
+  /** Flags the case needs besides the ones under test, as typed, given with or without them. */
+  readonly givenFlags?: string;
   /** What the run showed of the effect, or undefined when it did not show it: it must be undefined for the same run without the setting. */
   readonly shows: (view: Readonly<TerminalView>) => string | undefined;
 }

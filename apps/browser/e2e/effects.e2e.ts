@@ -18,7 +18,13 @@ import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
 import { selection } from "./effect-cases/slices.ts";
-import type { EffectCase, RunView } from "./effect-cases/types.ts";
+import { withoutCovered } from "./effect-cases/without.ts";
+import {
+  assertSetupRan,
+  SETUP_PERMISSIONS,
+  type EffectCase,
+  type RunView,
+} from "./effect-cases/types.ts";
 
 /** A narrowed run: see `Narrowing` for what `EFFECT_ONLY`, `EFFECT_SLICE` and `LIMIT_SLICE` keep. CI runs the suite in parts by the two slices; the manifest check runs in every part. */
 const ONLY = process.env["EFFECT_ONLY"];
@@ -27,6 +33,9 @@ const SELECTED = selection({
   effects: process.env["EFFECT_SLICE"],
   limits: process.env["LIMIT_SLICE"],
 });
+
+/** A development aid, `EFFECT_WITHOUT=1`: each case runs without the settings it covers and passes only when it then shows nothing, which proves the case could fail. */
+const WITHOUT = process.env["EFFECT_WITHOUT"] === "1";
 
 /** The cases this run drives. */
 function chosen(): readonly EffectCase[] {
@@ -107,8 +116,8 @@ export async function withPage<T>(harness: Harness, use: (page: Page) => Promise
 }
 
 /** The model requests of the CLI's own turns: the ones that carry tools. */
-function turnsOf(mock: MockMessages): readonly RequestSummary[] {
-  return mock.requests.filter(
+function turnsOf(requests: readonly RequestSummary[]): readonly RequestSummary[] {
+  return requests.filter(
     (request) => request.toolCount > 0 && request.url.startsWith("/v1/messages"),
   );
 }
@@ -132,25 +141,30 @@ const LATER_START_TIMEOUT_MS = 180_000;
 /** A made-up key of the shape an Anthropic API key has, for the runs that address the Anthropic API, whose relay the harness points at a mock. */
 const FIRST_PARTY_KEY = "sk-ant-api03-effects-probe-key";
 
-/** How the page is set for a run beyond its fields of text: exact mode, the model field, and the API key in place of the gateway. */
+/** The subscription token a case signs in with: a made-up value of the shape the page takes. */
+const MOCK_TOKEN = "sk-ant-oat01-mock-token-for-the-effect-cases";
+
+/** How the page is set for a run beyond its fields of text: exact mode, the model field, and the API key or subscription token in place of the gateway. */
 interface RunMode {
   readonly exact?: boolean | undefined;
   readonly model?: string | undefined;
   readonly firstParty?: boolean | undefined;
+  readonly credential?: "oauthToken" | undefined;
 }
 
 /** Sets the exact-mode toggle and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
 async function setMode(
   page: Page,
-  { exact = false, firstParty = false }: Readonly<RunMode>,
+  { exact = false, firstParty = false, credential }: Readonly<RunMode>,
 ): Promise<void> {
   if ((await page.getAttribute("#exact", "aria-pressed")) !== String(exact)) {
     await page.click("#exact");
   }
-  const keyed = (await page.$("#credential")) !== null;
-  if (firstParty && !keyed) await chooseKind(page, "apiKey");
-  if (!firstParty && keyed) await chooseKind(page, "gateway");
-  if (firstParty) await page.fill("#credential", FIRST_PARTY_KEY);
+  const kind = credential ?? (firstParty ? "apiKey" : "gateway");
+  if (!(await textOf(page, "credential-kind")).includes(kind)) await chooseKind(page, kind);
+  if (kind !== "gateway") {
+    await page.fill("#credential", kind === "apiKey" ? FIRST_PARTY_KEY : MOCK_TOKEN);
+  }
 }
 
 /** What the page showed when a run ended. */
@@ -168,16 +182,17 @@ export async function runWith(
   {
     flags = "",
     env = "",
+    minutes = RUN_LIMIT_MINUTES,
     loaded,
     ...mode
-  }: Readonly<{ flags?: string; env?: string; loaded: boolean } & RunMode>,
+  }: Readonly<{ flags?: string; env?: string; minutes?: number; loaded: boolean } & RunMode>,
 ): Promise<PageRun> {
   await setMode(page, mode);
   await page.fill("#gateway", String(port));
   await page.fill("#model", mode.model ?? defaultOptions.model);
   await page.fill("#flags", flags);
   await page.fill("#env", env);
-  await page.fill("#limit", String(RUN_LIMIT_MINUTES));
+  await page.fill("#limit", String(minutes));
   await page.fill("#prompt", prompt);
   const before = await textOf(page, "output");
   await page.click("#run");
@@ -209,7 +224,7 @@ export async function runWith(
       return status.startsWith("exit ") || status.startsWith("no exit");
     },
     "the run to end",
-    RUN_LIMIT_MINUTES * 60_000 + RUN_GRACE_MS,
+    minutes * 60_000 + RUN_GRACE_MS,
   );
   const done = {
     status: await textOf(page, "status"),
@@ -254,7 +269,7 @@ export async function startNewConversation(
 /** The port of the mock that the page server's Anthropic relays reach: the one the run in progress uses, so a run that addresses the Anthropic API reaches the same mock as a gateway run would. */
 const upstream = { current: 0 };
 
-/** Runs one case on the page: the shared text mock, or a mock of its own when the case scripts tool calls or faults. Starts a new conversation first so no earlier session changes the request. A case with a `setup` makes that run first, on its own mock, without a reset in between, so what it wrote is there when the real run starts. */
+/** Runs one case on the page: the shared text mock, or a mock of its own when the case needs the mock to do more than answer with text. Starts a new conversation first so no earlier session changes the request. A case with a `setup` makes that run first, on its own mock or the case's, without a reset in between, so what it wrote is there when the real run starts. */
 async function runCase(
   page: Page,
   text: MockMessages,
@@ -262,33 +277,22 @@ async function runCase(
   loaded: boolean,
 ): Promise<RunView> {
   await startNewConversation(page);
-  const mode = { exact: effect.exact, model: effect.model, firstParty: effect.firstParty };
-  if (effect.setup !== undefined) {
-    const { plan, flags, env, mcp } = effect.setup;
-    const prepare = await startMockMessages({
-      script: "tools",
-      plan,
-      ...(mcp === undefined ? {} : { mcp }),
-    });
-    try {
-      upstream.current = prepare.port;
-      await runWith(page, prepare.port, "prepare", {
-        ...mode,
-        loaded,
-        flags: withMock(flags, prepare.port),
-        env: withMock(env, prepare.port),
-      });
-    } finally {
-      await prepare.close();
-    }
-  }
+  const mode = {
+    exact: effect.exact,
+    model: effect.model,
+    firstParty: effect.firstParty,
+    credential: effect.credential,
+  };
+  const { setup } = effect;
   const own =
     effect.plan === undefined &&
     effect.fault === undefined &&
     effect.inputTokens === undefined &&
     effect.bedrockStream === undefined &&
     effect.mcp === undefined &&
-    effect.pluginZip === undefined
+    effect.pluginZip === undefined &&
+    effect.credential === undefined &&
+    setup?.onCaseMock === undefined
       ? undefined
       : await startMockMessages({
           script: effect.plan === undefined ? "text" : "tools",
@@ -301,6 +305,32 @@ async function runCase(
         });
   try {
     const mock = own ?? text;
+    if (setup !== undefined) {
+      const { plan, mcp, onCaseMock } = setup;
+      const [flags, env] = [setup.flags, setup.env].map((typed) =>
+        typed?.replaceAll("{caseMock}", `http://127.0.0.1:${String(mock.port)}`),
+      );
+      const prepare =
+        onCaseMock === true
+          ? mock
+          : await startMockMessages({
+              script: "tools",
+              plan: plan ?? (() => undefined),
+              ...(mcp === undefined ? {} : { mcp }),
+            });
+      try {
+        upstream.current = prepare.port;
+        await runWith(page, prepare.port, "prepare", {
+          ...mode,
+          loaded,
+          flags: `${SETUP_PERMISSIONS} ${withMock(flags, prepare.port)}`,
+          env: withMock(env, prepare.port),
+        });
+        if (prepare !== mock) assertSetupRan(prepare.toolResults());
+      } finally {
+        if (prepare !== mock) await prepare.close();
+      }
+    }
     upstream.current = mock.port;
     const before = mock.requests.length;
     const run = await runWith(
@@ -311,13 +341,15 @@ async function runCase(
         ...mode,
         flags: withMock(effect.flags, mock.port),
         env: withMock(effect.env, mock.port),
-        loaded: loaded || effect.setup !== undefined,
+        ...(effect.minutes === undefined ? {} : { minutes: effect.minutes }),
+        loaded: loaded || setup !== undefined,
       },
     );
+    const requests = mock.requests.slice(before);
 
     return {
-      request: turnsOf(mock).at(-1),
-      requests: mock.requests.slice(before),
+      request: turnsOf(requests).at(-1),
+      requests,
       raw: run.raw,
       status: run.status,
       toolResults: mock.toolResults(),
@@ -445,14 +477,15 @@ export async function runEffects(): Promise<Outcome[]> {
     /** Runs one case on `page`, trying it again once when the page stalls or keeps an earlier conversation, and records its outcome. `loaded` is whether this page has already loaded the bundle. */
     const runOne = async (page: Page, effect: Readonly<EffectCase>, loaded: boolean) => {
       const name = `[effect:${effect.covers.join("+")}] the run shows it`;
-      const view = await runCase(page, mock, effect, loaded)
+      const driven = WITHOUT ? withoutCovered(effect) : effect;
+      const view = await runCase(page, mock, driven, loaded)
         .then(async (result) => {
           // A run that failed to resume a session was not meant to resume one: the page kept the earlier conversation. It is tried again once, on a page that has been reloaded and reset.
           if (!isRunView(result) || !result.raw.includes("Failed to resume session")) return result;
           await page.reload();
           await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
 
-          return runCase(page, mock, effect, false).then((again) => {
+          return runCase(page, mock, driven, false).then((again) => {
             retries.push(`${name}: ${result.raw.slice(-200)}`);
 
             return again;
@@ -470,7 +503,7 @@ export async function runEffects(): Promise<Outcome[]> {
           }
           retries.push(`${name}: ${result.status}, no output`);
 
-          return runCase(page, mock, effect, true);
+          return runCase(page, mock, driven, true);
         })
         .catch((error: unknown) => error);
       if (view instanceof Error || !isRunView(view)) {
@@ -485,10 +518,11 @@ export async function runEffects(): Promise<Outcome[]> {
       }
       previousSession = session;
       const shown = effect.shows(view);
-      console.log(`CASE ${shown === undefined ? "FAIL" : "ok"} ${name}`);
+      const ok = (shown === undefined) === WITHOUT;
+      console.log(`CASE ${ok ? "ok" : "FAIL"} ${name}`);
       outcomes.push({
         name,
-        ok: shown !== undefined,
+        ok,
         detail:
           shown ??
           `status "${view.status}", last request: model ${String(view.request?.body.model)}, ${String(view.requests.length)} requests, stream tail ${JSON.stringify(view.raw.slice(-700))}`,
@@ -591,7 +625,7 @@ export async function runEffects(): Promise<Outcome[]> {
         flags: "--continue",
         loaded: true,
       });
-      const second = turnsOf(mock).at(-1);
+      const second = turnsOf(mock.requests).at(-1);
       outcomes.push({
         name: "[effect:--continue] a continued run carries the earlier turn in the same session",
         ok:

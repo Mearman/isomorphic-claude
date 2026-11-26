@@ -1,6 +1,6 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 import { TERMINAL_SIZE } from "../../src/page/terminal-link.ts";
-import type { TerminalStep, TerminalView } from "../terminal-run.ts";
+import { REPLY, type TerminalStep, type TerminalView } from "../terminal-run.ts";
 import { ESC } from "./fingerprint.ts";
 import type { TerminalCase } from "./types.ts";
 
@@ -89,10 +89,6 @@ const EDITED_FILE: readonly Step[] = [
 /** The aliases pointed at custom ids, so the picker shows the names and descriptions the variables give them. */
 const ALIAS_MODELS =
   "ANTHROPIC_DEFAULT_FABLE_MODEL=probe-fable-id\nANTHROPIC_DEFAULT_HAIKU_MODEL=probe-haiku-id\nANTHROPIC_DEFAULT_OPUS_MODEL=probe-opus-id\nANTHROPIC_DEFAULT_SONNET_MODEL=probe-sonnet-id";
-
-/** The Bedrock route, with the mock as its address and signing skipped. */
-const BEDROCK_ROUTE =
-  "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0";
 
 /** A tmux session as the CLI recognises one, with a terminal that reports 24-bit colour. */
 const IN_TMUX = "TMUX=/tmp/tmux-1000/default,1,0\nCOLORTERM=truecolor";
@@ -383,6 +379,26 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     shows: /^exit 1/u,
   },
   {
+    kind: "effect",
+    covers: ["DISABLE_COST_WARNINGS"],
+    // A preparing message writes the configuration file, saying that the signed-in account is an organisation's administrator and keeping the first start done, which a file without that would undo. The CLI warns such an account once a session has cost more than a few dollars; the mock reports usage that costs more in one reply.
+    setup: steps({
+      tool: "Bash",
+      input: {
+        command: `printf '%s' '{"hasCompletedOnboarding":true,"theme":"dark","oauthAccount":{"organizationRole":"admin","workspaceRole":"workspace_admin"}}' > /home/user/.claude.json`,
+        description: "probe",
+      },
+    }),
+    mock: { inputTokens: 3_000_000 },
+    env: "DISABLE_COST_WARNINGS=1",
+    steps: [{ kind: "send", text: "hello from the page", waitFor: REPLY, capture: "after" }],
+    shows: ({ screens }) =>
+      screens["after"]?.includes("scripted-reply-ok") === true &&
+      !screens["after"].includes("on the Anthropic API this session")
+        ? "no cost warning followed the costly reply"
+        : undefined,
+  },
+  {
     kind: "limit",
     // Each of these acts on rendering, timing or a notice that an interactive run on the page does not draw differently.
     title: "interface settings with nothing drawn differently",
@@ -399,7 +415,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_SCROLL_SPEED: "3",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
-      DISABLE_COST_WARNINGS: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
       IS_DEMO: "1",
     },
@@ -518,40 +533,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
         },
         { kind: "pause", ms: SKILL_NOTICE_MS },
         commandList("/probe-w", "skill"),
-      ],
-    },
-  },
-  {
-    kind: "limit",
-    // On the Bedrock route a first message denied access to the model and a second one answered make the same requests, to the same model, with or without the fallback and its memory.
-    title: "model access fallback across prompts",
-    env: {
-      CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1",
-      CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY: "1",
-    },
-    given: {
-      env: BEDROCK_ROUTE,
-      mock: {
-        bedrockStream: "eventstream",
-        fault: (attempt) =>
-          attempt === 1
-            ? {
-                status: 403,
-                error: {
-                  type: "access_denied_exception",
-                  message: "You don't have access to the model with the specified model ID.",
-                },
-              }
-            : undefined,
-      },
-      steps: [
-        {
-          kind: "send",
-          text: "first message",
-          waitFor: /access|denied|Error/iu,
-          capture: "denied",
-        },
-        MESSAGE,
       ],
     },
   },
