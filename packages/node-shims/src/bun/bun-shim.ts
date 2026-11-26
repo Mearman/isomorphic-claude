@@ -105,18 +105,21 @@ export interface BunApi {
   readonly main: string | undefined;
 }
 
-/** Looks `command` up in the directories of `options.PATH` (default: the process's), returning the first executable regular file. */
+/** Looks `command` up in the directories of `options.PATH` (default: the process's), returning the first executable regular file; a command that names a path (it holds a `/`) is that file alone, resolved against the working directory, as the `which` command treats one. */
 function which(command: string, options: WhichOptions = {}): string | null {
-  const directories = (options.PATH ?? process.env["PATH"] ?? "").split(path.delimiter);
-  for (const directory of directories) {
-    const candidate = path.join(directory, command);
+  const candidates = command.includes("/")
+    ? [path.resolve(command)]
+    : (options.PATH ?? process.env["PATH"] ?? "")
+        .split(path.delimiter)
+        .map((directory) => path.join(directory, command));
+  for (const candidate of candidates) {
     try {
       accessSync(candidate, constants.X_OK);
       if (statSync(candidate).isFile()) {
         return candidate;
       }
     } catch {
-      // Not here: try the next directory, as a shell does.
+      // Not here: try the next candidate, as a shell does.
     }
   }
 
