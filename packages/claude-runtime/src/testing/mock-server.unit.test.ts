@@ -327,6 +327,40 @@ describe("startMockMessages", () => {
     expect(await rpc({ method: "notifications/initialized" })).toEqual({});
   });
 
+  it("asks the client for input during an eliciting tool's call and returns the call's result once answered", async () => {
+    const { port } = await mock({
+      script: "text",
+      mcp: { tools: [{ name: "ask", description: "Asks.", output: "asked", elicit: "Pick one" }] },
+    });
+    const url = `http://127.0.0.1:${String(port)}/mcp`;
+    const calling = await fetch(url, {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "ask" },
+      }),
+    });
+    const reader = calling.body?.getReader();
+    const first = new TextDecoder().decode((await reader?.read())?.value);
+    expect(calling.headers.get("content-type")).toBe("text/event-stream");
+    expect(first).toContain('"method":"elicitation/create"');
+    expect(first).toContain('"id":"elicit-7"');
+    const answered = await fetch(url, {
+      method: "POST",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "elicit-7",
+        result: { action: "accept", content: { choice: "two" } },
+      }),
+    });
+    expect(answered.status).toBe(202);
+    const rest = new TextDecoder().decode((await reader?.read())?.value);
+    expect(rest).toContain('"id":7');
+    expect(rest).toContain('asked: {\\"action\\":\\"accept\\"');
+  });
+
   it("leaves /mcp unanswered as an MCP server unless given tools", async () => {
     const { port } = await mock({ script: "text" });
     const reply = await fetch(`http://127.0.0.1:${String(port)}/mcp`, {
