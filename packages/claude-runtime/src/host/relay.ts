@@ -5,6 +5,12 @@
 /** The path under the page's origin at which the server relays to other hosts. */
 export const RELAY_PREFIX = "/relay";
 
+/** The request header with which a client asks the relay for a redirect as a reply of its own: given `manual`, the relay sends a redirect's location back in `RELAYED_LOCATION` and no `location`, so the browser's fetch hands the redirect over unfollowed, as Node's http client must see it. */
+export const RELAY_REDIRECT = "x-relay-redirect";
+
+/** The reply header that carries a redirect's location, as the upstream sent it, when the request asked for `RELAY_REDIRECT: manual`. */
+export const RELAYED_LOCATION = "x-relayed-location";
+
 /** The schemes the relay carries. */
 export const RELAY_SCHEMES = ["http", "https"] as const;
 

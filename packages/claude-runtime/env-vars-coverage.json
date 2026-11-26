@@ -264,7 +264,7 @@
       "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "API_FORCE_IDLE_TIMEOUT": {
-      "reason": "Sets the body idle timeout the CLI hands its HTTP agent, and the runner has no HTTP agent: every request is the browser's fetch, which takes no such option. A reply held quiet mid-stream for 400 s was cut off and asked for again the same way with the variable set and unset (the stream idle watchdog the CLI runs on its own), so nothing the variable adds can be told apart.",
+      "reason": "Sets the body idle timeout the CLI hands its HTTP agent, and no agent carries a request in the runner: the shims' http and https send each request as one fetch and never ask the agent they are given for a connection, and the Anthropic API's own requests are the browser's fetch, which takes no such option. A reply held quiet mid-stream for 400 s was cut off and asked for again the same way with the variable set and unset (the stream idle watchdog the CLI runs on its own), so nothing the variable adds can be told apart. A network capability in the provider contract (limit group R2) is what would put a request on a socket an agent can time.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -295,9 +295,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "BETA_TRACING_ENDPOINT": {
-      "reason": "the runner cannot honour it: the OTLP exporter it feeds fails in this runtime before sending anything (a read of 'bind' of undefined), so nothing reaches the mock endpoint",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "CCR_FORCE_BUNDLE": {
       "reason": "It is for `claude --cloud`, a claude.ai dispatch that does not produce a stream-json turn here.",
@@ -467,7 +467,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_CERT_STORE": {
-      "reason": "Requests are fetch in the CLI's own realm in both shapes (the bundle's tls/https are the netstubs.ts stubs), so there is no TLS stack or trust store to configure.",
+      "reason": "Requests are fetch in the CLI's own realm in both shapes: the shims' https sends each request as a fetch, given none of its certificate options, and tls is a stub, so there is no TLS stack or trust store to configure. A network capability in the provider contract (limit group R2) is what would give a request a TLS context of the run's own.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -477,7 +477,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_CLIENT_CERT": {
-      "reason": "An mTLS client certificate needs a TLS context on the connection, and the shims stub tls/https and send everything through fetch in both shapes.",
+      "reason": "An mTLS client certificate needs a TLS context on the connection, and the shims stub tls and send every https request as a fetch, given none of its certificate options, in both shapes. A network capability in the provider contract (limit group R2) is what would give a request a TLS context of the run's own.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -886,9 +886,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
-      "reason": "the runner cannot honour it, found on trying: the OTLP exporter cannot send from the page; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": {
       "evidence": "observed",
@@ -1156,9 +1156,9 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH": {
-      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "CLAUDE_CODE_OTEL_DIAG_STDERR": {
       "evidence": "observed",
@@ -1166,19 +1166,19 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: with the OTLP exporters pointed at the mock the mock received no export request, so no flush is observable",
+      "reason": "the runner cannot honour it, found on trying: with telemetry on, every OTLP exporter pointed at the mock and every export held unanswered, a print run flushes once, at shutdown, and Claude Code reports that flush timing out after the 2000 ms default with the variable set to 100 as without it (CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS is what changes it), so nothing the variable bounds happens in the run",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS": {
-      "reason": "The dynamic headers are only used by the OTLP exporter, which sends over node http and so cannot export in either shape; a helper refresh with nothing to send does nothing visible.",
+      "reason": "the runner cannot honour it, found on trying: the OTLP exports reach the mock without a headers helper, but with otelHeadersHelper set to a script in the working directory no export arrived at all and the helper left no trace of having run, so there is no refresh of its headers to space out; running the helper as a real program (limit group R1) is what would let it run",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so a flush at shutdown cannot be observed",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS": {
       "evidence": "observed",
@@ -1272,7 +1272,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PROXY_RESOLVES_HOSTS": {
-      "reason": "It tunes the CLI's HTTP proxy agent, and there is no node http agent in either shape (fetch only).",
+      "reason": "It tunes the CLI's HTTP proxy agent, and no agent carries a request in the runner: the shims' http and https send each request as one fetch and never ask the agent they are given for a connection. A network capability in the provider contract (limit group R2) is what would let a proxy agent carry one.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -1607,9 +1607,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WEBFETCH_DEADLINE_MS": {
-      "reason": "the runner cannot honour it: WebFetch first asks Anthropic whether the domain may be fetched (api.anthropic.com/api/web/domain_info) through Claude Code's own HTTP client, which sends only through Node's https; the shims make no request through Node's http or https, so the check fails ('Unable to verify if domain ... is safe to fetch') before any download the deadline could time. An http and https client in the shims built on fetch would let the check reach the first-party relay",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/node-http.ts"
     },
     "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR": {
       "evidence": "observed",
@@ -1724,9 +1724,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "DISABLE_ERROR_REPORTING": {
-      "reason": "the runner cannot honour it yet: Claude Code posts error reports to Datadog's log intake through its own HTTP client, which sends only through Node's https, and the shims make no request through Node's http or https, so no report leaves the run with or without the variable. An http and https client in the shims built on fetch would let a report reach a relay mapping the intake to the test mock",
+      "reason": "the runner cannot honour it, found on trying: Claude Code's own HTTP client reaches the page server, which relays Datadog's log intake to the mock, yet a first-party run with the tengu_orford_ness flag served as true, as 1 and as an object, and an HTTP 500 on its first model request, sent the intake nothing, so there is no report for the variable to stop; what makes Claude Code send a report in a print run is not known from these runs",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
       "reason": "the runner cannot honour it, found on trying: /extra-usage is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
@@ -1814,9 +1814,9 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "ENABLE_BETA_TRACING_DETAILED": {
-      "reason": "Exports spans to an OTLP/HTTP collector, and the CLI's bundled OTLP exporter (0.208.0 sendWithHttp) POSTs through Node's http/https request function with hostname, port and agent, which throws in both shapes.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "ENABLE_CLAUDEAI_MCP_SERVERS": {
       "reason": "the runner cannot honour it, found on trying: no claude.ai login, so no MCP servers either way",
@@ -1961,19 +1961,19 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT": {
-      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_LOG_ASSISTANT_RESPONSES": {
-      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_LOG_MANAGED_SETTINGS": {
-      "reason": "the runner cannot honour it, found on trying: with the OTLP logs exporter pointed at the mock the mock received no export request, so no event can be read",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_LOG_RAW_API_BODIES": {
       "evidence": "observed",
@@ -1981,54 +1981,54 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "OTEL_LOG_TOOL_CONTENT": {
-      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_LOG_TOOL_DETAILS": {
-      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_LOG_USER_PROMPTS": {
-      "reason": "the runner cannot honour it, found on trying: with OTEL_EXPORTER_OTLP_ENDPOINT pointed at the mock and logs and metrics exporters set to otlp, the mock received no export request (only the Messages request and a HEAD /api/hello), so no exported event can be read",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_METRICS_INCLUDE_ACCOUNT_UUID": {
-      "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so attributes cannot be read",
+      "reason": "the runner cannot honour it, found on trying: the OTLP exports reach the mock, and with the variable set they carry user.id and session.id but no user.account_uuid, because a run on the page signs in with an API key, which has no claude.ai account to name; a run signed in with a claude.ai login is what would carry it",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_ENTRYPOINT": {
-      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_METRICS_INCLUDE_REPOSITORY": {
-      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/metrics request arrived; the OTLP exporter fails in this runtime",
+      "reason": "the runner cannot honour it, found on trying: the OTLP exports reach the mock, but the repository attributes come from the working directory's git remote, and the page machine's git is a stand-in that answers git init and git remote with exit 128 (not a repository), so no record names a repository; a real git on the machine (limit group R1, real programs) is what would give it one",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES": {
-      "reason": "the runner cannot honour it, found on trying: with the OTLP metrics exporter pointed at the mock the mock received no export request, so no datapoint can be read",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_METRICS_INCLUDE_SESSION_ID": {
-      "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so attributes cannot be read",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_METRICS_INCLUDE_VERSION": {
-      "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_RESOURCE_INCLUDE_HOST": {
-      "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no export request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "SLASH_COMMAND_TOOL_CHAR_BUDGET": {
       "evidence": "observed",

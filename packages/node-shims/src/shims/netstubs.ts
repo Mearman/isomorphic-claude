@@ -1,5 +1,5 @@
 /**
- * Network and system built-ins that have no browser equivalent: `http`, `https`, `net`, `tls`, `zlib`, `dns`, `http2` and `v8`. Reading constants and defining classes works. Servers and the connections to them are the process's loopback (`loopback.ts`, `http-server.ts`): a connection reaches a server the process listens with, and fails as a refused connection would anywhere else; the other operations that need a socket throw a clear error, because all outbound traffic in the browser goes through `fetch`.
+ * Network and system built-ins that have no browser equivalent: `http`, `https`, `net`, `tls`, `zlib`, `dns`, `http2` and `v8`. Reading constants and defining classes works. Servers and the connections to them are the process's loopback (`loopback.ts`, `http-server.ts`): a connection reaches a server the process listens with, and fails as a refused connection would anywhere else. An http or https request (`http-client.ts`) goes over that loopback to a server the process listens with, and through `fetch` to anything else; the other operations that need a socket throw a clear error, because all outbound traffic in the browser goes through `fetch`.
  */
 import { Buffer } from "buffer";
 import EventEmitter from "./events.ts";
@@ -15,6 +15,7 @@ import {
   LoopbackServer,
   LoopbackSocket,
 } from "./loopback.ts";
+import { ClientRequest, STATUS_CODES, getFor, requestFor } from "./http-client.ts";
 
 const DEFAULT_ADDRESS = "127.0.0.1";
 const IPV4_BITS = 32;
@@ -35,90 +36,6 @@ const unavailable =
   () => {
     throw new Error(`${name} is not available in the browser shim (use fetch)`);
   };
-
-const STATUS_CODES: Record<number, string> = {
-  200: "OK",
-  201: "Created",
-  204: "No Content",
-  301: "Moved Permanently",
-  302: "Found",
-  304: "Not Modified",
-  400: "Bad Request",
-  401: "Unauthorized",
-  403: "Forbidden",
-  404: "Not Found",
-  408: "Request Timeout",
-  409: "Conflict",
-  413: "Payload Too Large",
-  429: "Too Many Requests",
-  500: "Internal Server Error",
-  502: "Bad Gateway",
-  503: "Service Unavailable",
-  504: "Gateway Timeout",
-};
-
-class Agent extends EventEmitter {
-  options: unknown;
-
-  sockets: Record<string, unknown[]> = {};
-
-  constructor(options?: unknown) {
-    super();
-    this.options = options;
-  }
-
-  destroy(): void {
-    // No sockets are ever opened.
-  }
-}
-
-/** The surface `http` and `https` share. Each call builds its own classes and agent, as the two modules are separate objects. The request functions throw (in `https` too the message names `http`, as in the reference). */
-function httpLike(): {
-  STATUS_CODES: Record<number, string>;
-  METHODS: string[];
-  Agent: typeof Agent;
-  globalAgent: Agent;
-  request: (...args: readonly never[]) => never;
-  get: (...args: readonly never[]) => never;
-  createServer: (
-    options?: Readonly<Record<string, unknown>> | RequestListener,
-    onRequest?: RequestListener,
-  ) => HttpServer;
-  maxHeaderSize: number;
-  constants: Record<string, never>;
-  Http2ServerRequest: typeof EventEmitter;
-  validateHeaderName: () => void;
-  validateHeaderValue: () => void;
-  ClientRequest: typeof EventEmitter;
-  IncomingMessage: typeof IncomingMessage;
-  ServerResponse: typeof ServerResponse;
-  Server: typeof HttpServer;
-} {
-  return {
-    STATUS_CODES,
-    METHODS: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
-    Agent,
-    globalAgent: new Agent(),
-    request: unavailable("http.request"),
-    get: unavailable("http.get"),
-    createServer: (
-      options?: Readonly<Record<string, unknown>> | RequestListener,
-      onRequest?: RequestListener,
-    ) => new HttpServer(options, onRequest),
-    maxHeaderSize: MAX_HEADER_SIZE,
-    constants: {},
-    Http2ServerRequest: class extends EventEmitter {},
-    validateHeaderName: () => undefined,
-    validateHeaderValue: () => undefined,
-    ClientRequest: class extends EventEmitter {},
-    IncomingMessage,
-    ServerResponse,
-    Server: HttpServer,
-  };
-}
-
-export const http = httpLike();
-export const https = httpLike();
 
 /** Reads `connect`'s overloaded arguments: an options object, a socket path, or a port and optional host. */
 function connectTarget(args: readonly unknown[]): ConnectTarget {
@@ -228,6 +145,97 @@ class SocketAddress {
     this.flowlabel = options.flowlabel ?? 0;
   }
 }
+
+/**
+ * Node's `http.Agent`, with the methods a caller that wraps or extends an agent reads (Claude Code binds `createConnection` of the agent it builds). The shims' `http.request` never asks an agent for a connection, since a request is a fetch or, to a server the process listens with, a loopback connection of its own; `createConnection` called directly connects as `net.createConnection` does.
+ */
+class Agent extends EventEmitter {
+  options: unknown;
+
+  sockets: Record<string, unknown[]> = {};
+
+  freeSockets: Record<string, unknown[]> = {};
+
+  requests: Record<string, unknown[]> = {};
+
+  constructor(options?: unknown) {
+    super();
+    this.options = options;
+  }
+
+  createConnection(...args: readonly unknown[]): Socket {
+    return new Socket().connect(...args);
+  }
+
+  /** The key Node files a connection under: host, port and local address, joined with colons. */
+  getName(options?: Readonly<{ host?: string; port?: number; localAddress?: string }>): string {
+    return `${options?.host ?? "localhost"}:${options?.port === undefined ? "" : String(options.port)}:${options?.localAddress ?? ""}`;
+  }
+
+  addRequest(): void {
+    // No request the shims make is queued on an agent.
+  }
+
+  keepSocketAlive(): boolean {
+    return true;
+  }
+
+  reuseSocket(): void {
+    // No request the shims make reuses an agent's socket.
+  }
+
+  destroy(): void {
+    // The agent holds no socket of its own.
+  }
+}
+
+/** The surface `http` and `https` share. Each call builds its own agent, as the two modules are separate objects. A request is sent with `fetch`, or over the loopback to a server the process listens with, its protocol the module's unless its arguments name one. `IncomingMessage` is the server's request class, as a server's listeners receive it. */
+function httpLike(protocol: "http:" | "https:"): {
+  STATUS_CODES: Readonly<Record<number, string>>;
+  METHODS: string[];
+  Agent: typeof Agent;
+  globalAgent: Agent;
+  request: (...args: readonly unknown[]) => ClientRequest;
+  get: (...args: readonly unknown[]) => ClientRequest;
+  createServer: (
+    options?: Readonly<Record<string, unknown>> | RequestListener,
+    onRequest?: RequestListener,
+  ) => HttpServer;
+  maxHeaderSize: number;
+  constants: Record<string, never>;
+  Http2ServerRequest: typeof EventEmitter;
+  validateHeaderName: () => void;
+  validateHeaderValue: () => void;
+  ClientRequest: typeof ClientRequest;
+  IncomingMessage: typeof IncomingMessage;
+  ServerResponse: typeof ServerResponse;
+  Server: typeof HttpServer;
+} {
+  return {
+    STATUS_CODES,
+    METHODS: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+    Agent,
+    globalAgent: new Agent(),
+    request: requestFor(protocol),
+    get: getFor(protocol),
+    createServer: (
+      options?: Readonly<Record<string, unknown>> | RequestListener,
+      onRequest?: RequestListener,
+    ) => new HttpServer(options, onRequest),
+    maxHeaderSize: MAX_HEADER_SIZE,
+    constants: {},
+    Http2ServerRequest: class extends EventEmitter {},
+    validateHeaderName: () => undefined,
+    validateHeaderValue: () => undefined,
+    ClientRequest,
+    IncomingMessage,
+    ServerResponse,
+    Server: HttpServer,
+  };
+}
+
+export const http = httpLike("http:");
+export const https = httpLike("https:");
 
 export const net = {
   BlockList,

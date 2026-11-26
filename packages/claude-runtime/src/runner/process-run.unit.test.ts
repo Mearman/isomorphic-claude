@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relayedFetch } from "./process-run.ts";
+import { nodeHttpFetch, relayedFetch } from "./process-run.ts";
 
 const RELAY = "http://127.0.0.1:5173/relay";
 
@@ -54,5 +54,39 @@ describe("relayedFetch", () => {
       "GET http://127.0.0.1:5173/gw/18081/v1/messages",
       "GET data:text/plain,hi",
     ]);
+  });
+});
+
+describe("nodeHttpFetch", () => {
+  it("asks the relay for a redirect as a reply of its own, keeping the request's headers", async () => {
+    const seen: Headers[] = [];
+    const fetching = nodeHttpFetch(async (input, init) => {
+      seen.push(new Request(input, init).headers);
+
+      return Promise.resolve(new Response("ok"));
+    });
+
+    await fetching("https://api.anthropic.com/v1/oauth/token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+
+    expect(seen[0]?.get("x-relay-redirect")).toBe("manual");
+    expect(seen[0]?.get("content-type")).toBe("application/json");
+  });
+
+  it("puts back the location of a redirect the relay carried in its own header", async () => {
+    const fetching = nodeHttpFetch(async () =>
+      Promise.resolve(
+        new Response(null, { status: 302, headers: { "x-relayed-location": "/elsewhere" } }),
+      ),
+    );
+
+    const reply = await fetching("https://example.test/from");
+
+    expect(reply.status).toBe(302);
+    expect(reply.headers.get("location")).toBe("/elsewhere");
+    expect(reply.headers.has("x-relayed-location")).toBe(false);
   });
 });
