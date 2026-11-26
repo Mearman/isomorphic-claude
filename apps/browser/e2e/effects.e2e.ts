@@ -18,7 +18,7 @@ import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
 import { selection } from "./effect-cases/slices.ts";
-import type { EffectCase, RunView } from "./effect-cases/types.ts";
+import { RELAYED_HOSTS, type EffectCase, type RunView } from "./effect-cases/types.ts";
 
 /** A narrowed run: see `Narrowing` for what `EFFECT_ONLY`, `EFFECT_SLICE` and `LIMIT_SLICE` keep. CI runs the suite in parts by the two slices; the manifest check runs in every part. */
 const ONLY = process.env["EFFECT_ONLY"];
@@ -302,7 +302,9 @@ async function runCase(
     effect.bedrockStream === undefined &&
     effect.mcp === undefined &&
     effect.pluginZip === undefined &&
-    effect.oauthToken === undefined
+    effect.oauthToken === undefined &&
+    effect.holdPaths === undefined &&
+    effect.features === undefined
       ? undefined
       : await startMockMessages({
           script: effect.plan === undefined ? "text" : "tools",
@@ -313,6 +315,8 @@ async function runCase(
           ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
           ...(effect.oauthToken === undefined ? {} : { oauthToken: effect.oauthToken }),
+          ...(effect.holdPaths === undefined ? {} : { holdPaths: effect.holdPaths }),
+          ...(effect.features === undefined ? {} : { features: effect.features }),
         });
   try {
     const mock = own ?? text;
@@ -449,6 +453,7 @@ export async function runEffects(): Promise<Outcome[]> {
   const harness = await startHarness({
     mock: ["text"],
     anthropicUpstream: () => `http://127.0.0.1:${String(upstream.current)}`,
+    relayHosts: RELAYED_HOSTS,
   });
   try {
     const [mock] = harness.mocks;

@@ -33,6 +33,8 @@ export interface HarnessOptions {
   /** The index in `mock` of the mock the page server's host relay reaches in place of every Anthropic host (the API, the sign-in service and the rest), so a test can see what arrives. Without it the relay would reach the real services. */
   anthropicUpstreamMock?: number;
   /** The origin the page server's host relay reaches in place of every Anthropic host, read for each request, for a test whose mock changes from run to run; it takes the place of `anthropicUpstreamMock`. */
+  /** Hosts besides Anthropic's that the page server's host relay admits, as a server's own configuration lists them, each reached at the mock that stands for Anthropic's services, so a run can address a public host (a download, an error-report intake) that a test serves. */
+  relayHosts?: readonly string[];
   anthropicUpstream?: () => string;
   /** Seeds the page's bundle cache with a bundle built in Node (`pnpm run build:bundle`) before the page opens, so it neither downloads nor builds Claude Code in the browser: that build holds several gigabytes of the renderer for a run of cases that only need the CLI. Defaults to the bundle under `dist` when `E2E_PREBUILT_BUNDLE` is `1`. */
   prebuilt?: PrebuiltBundle;
@@ -318,15 +320,20 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
   const upstream =
     options.anthropicUpstream ??
     (anthropicUpstreamMock === undefined ? undefined : () => upstreamMock(anthropicUpstreamMock));
+  const relayHosts = options.relayHosts ?? [];
   const pageServer = createServer({
     pageDir: options.pageDir ?? path.join(REPOSITORY, "dist", "page"),
     host: LOOPBACK,
     ...(upstream === undefined
       ? {}
       : {
+          // An Anthropic host, or a host the test lists, is reached at the mock in its place, never the real service.
           relayUpstream: (target: Readonly<RelayTarget>) =>
-            isAnthropicHost(target.host) ? upstream() : originOf(target),
+            isAnthropicHost(target.host) || relayHosts.includes(target.host)
+              ? upstream()
+              : originOf(target),
         }),
+    relay: { hosts: relayHosts, anyHost: false },
   });
   const prebuilt = options.prebuilt ?? prebuiltFromEnvironment();
   const prebuiltBody =
