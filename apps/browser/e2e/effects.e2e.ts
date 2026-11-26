@@ -231,9 +231,18 @@ async function runCase(
 ): Promise<RunView> {
   await startNewConversation(page);
   if (effect.setup !== undefined) {
-    const prepare = await startMockMessages({ script: "tools", plan: effect.setup.plan });
+    const { plan, flags, env, mcp } = effect.setup;
+    const prepare = await startMockMessages({
+      script: "tools",
+      plan,
+      ...(mcp === undefined ? {} : { mcp }),
+    });
     try {
-      await runWith(page, prepare.port, "prepare", { loaded });
+      await runWith(page, prepare.port, "prepare", {
+        loaded,
+        flags: withMock(flags, prepare.port),
+        env: withMock(env, prepare.port),
+      });
     } finally {
       await prepare.close();
     }

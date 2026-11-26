@@ -776,6 +776,26 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "print-run flags for linked and Remote Control sessions",
     flags: { "--from-pr": "1", "--remote-control": "" },
   },
+  {
+    // A setup run whose PreToolUse hook defers a call to an MCP tool, then this run resuming that session where the MCP server is not served: the run answers the same way with the variable and without it.
+    title: "dropping an unavailable deferred tool",
+    given: {
+      setup: {
+        // The hook prints the decision a Bash step of the same run wrote, so its command needs no quoting inside the settings.
+        flags: `${MCP_FLAGS} --settings '{"hooks":{"PreToolUse":[{"matcher":"mcp__probe__echo","hooks":[{"type":"command","command":"cat /work/defer.json"}]}]}}'`,
+        mcp: { tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed" }] },
+        plan: ({ toolNames, results }) =>
+          results.length === 0
+            ? bash(
+                `printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer"}}' > /work/defer.json`,
+              )
+            : toolNames.includes("mcp__probe__echo") && results.length === 1
+              ? { tool: "mcp__probe__echo", input: {} }
+              : undefined,
+      },
+    },
+    env: { CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL: "1" },
+  },
   ...(
     [
       ["--cloud", "probe"],
