@@ -20,6 +20,7 @@ import {
   shell,
   vfsDirectory,
 } from "./child_process/test-support.ts";
+import { promisify } from "./util.ts";
 
 afterAll(removeRealDirectories);
 
@@ -757,6 +758,31 @@ describe("execFile and exec", () => {
     ]);
     const [error] = await called((done) => exec("exit 3", done));
     expect(error).toMatchObject({ code: 3 });
+  });
+
+  /** What `util.promisify(start)(...args)` settles to. */
+  async function promisified(start: object, ...args: readonly unknown[]): Promise<unknown> {
+    const wrapped: unknown = Reflect.apply(promisify, undefined, [start]);
+    if (typeof wrapped !== "function") throw new Error("promisify returned no function");
+    const settled: unknown = await Reflect.apply(wrapped, undefined, args);
+
+    return settled;
+  }
+
+  it("resolves both output channels when promisified, as Node's own custom form does", async () => {
+    await expect(promisified(exec, "echo out; echo bad 1>&2")).resolves.toEqual({
+      stdout: "out\n",
+      stderr: "bad\n",
+    });
+    await expect(promisified(execFile, "echo", ["a"])).resolves.toEqual({
+      stdout: "a\n",
+      stderr: "",
+    });
+    await expect(promisified(exec, "echo out; exit 3")).rejects.toMatchObject({
+      code: 3,
+      stdout: "out\n",
+      stderr: "",
+    });
   });
 });
 
