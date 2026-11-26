@@ -4,16 +4,19 @@ import { ISOLATION_HEADERS } from "./isolation.ts";
 import {
   ANTHROPIC_UPSTREAM,
   anthropicPath,
+  PLATFORM_UPSTREAM,
   gatewayTarget,
   isAnthropicUrl,
   isGatewayUrl,
+  isPlatformHelloUrl,
+  proxyPlatformHello,
   proxyToAnthropic,
   proxyToGateway,
   refuse,
 } from "./proxy.ts";
 
 /**
- * A Vite plugin that lets `vite dev` and `vite preview` run the page the way the repository's own server does: the three cross-origin isolation headers (set natively through `server.headers` and `preview.headers`, and again on the responses this plugin answers itself), the `/anthropic` relay to the Anthropic API (a fixed host, the browser origin dropped) and the loopback-only `/gw/<port>` relay with the same guard as `src/server` (ports 1024 to 65535 on 127.0.0.1, 403 for anything else, replies streamed), and the built bundle served from the site root (a 404 saying how to build it when it does not exist).
+ * A Vite plugin that lets `vite dev` and `vite preview` run the page the way the repository's own server does: the three cross-origin isolation headers (set natively through `server.headers` and `preview.headers`, and again on the responses this plugin answers itself), the `/anthropic` relay to the Anthropic API (a fixed host, the browser origin dropped), the `/platform-hello` relay of the sign-in service's connectivity address and the loopback-only `/gw/<port>` relay with the same guard as `src/server` (ports 1024 to 65535 on 127.0.0.1, 403 for anything else, replies streamed), and the built bundle served from the site root (a 404 saying how to build it when it does not exist).
  * Vite's own `server.proxy` cannot do the relay: its target is fixed and it has no port allow-list.
  */
 export function gatewayRelay(): Plugin {
@@ -23,12 +26,17 @@ export function gatewayRelay(): Plugin {
     next: (error?: unknown) => void,
   ): void => {
     const url = request.url ?? "/";
-    if (!isGatewayUrl(url) && !isAnthropicUrl(url)) {
+    if (!isGatewayUrl(url) && !isAnthropicUrl(url) && !isPlatformHelloUrl(url)) {
       next();
 
       return;
     }
     for (const [name, value] of Object.entries(ISOLATION_HEADERS)) response.setHeader(name, value);
+    if (isPlatformHelloUrl(url)) {
+      proxyPlatformHello(request, response, new URL(PLATFORM_UPSTREAM));
+
+      return;
+    }
     if (isAnthropicUrl(url)) {
       const path = anthropicPath(url);
       if (path === undefined) refuse(response);

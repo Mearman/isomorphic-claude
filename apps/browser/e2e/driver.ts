@@ -99,6 +99,12 @@ export async function setGateway(page: Page, gatewayPort: number): Promise<void>
   await page.fill("#gateway", String(gatewayPort));
 }
 
+/** Picks an auth kind from the credential control's list. */
+export async function chooseKind(page: Page, kind: string): Promise<void> {
+  await page.click("#credential-kind");
+  await page.getByRole("option", { name: kind, exact: true }).click();
+}
+
 /** Waits until the page says the chosen Claude Code could not be loaded, then reads that status. */
 export async function failedToLoad(page: Page): Promise<string> {
   await waitForPage(

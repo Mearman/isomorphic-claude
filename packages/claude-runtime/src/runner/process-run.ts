@@ -35,6 +35,24 @@ export interface ProcessRun {
 }
 
 /**
+ * A `fetch` that asks the relay in place of an address `relays` names and passes every other request on unchanged.
+ * @param fetcher - The `fetch` that makes the requests.
+ * @param relays - Addresses, each exactly as the process asks for it, mapped to where the request goes instead.
+ */
+export function relayedFetch(
+  fetcher: typeof fetch,
+  relays: Readonly<Record<string, string>>,
+): typeof fetch {
+  return async (input, init) => {
+    const asked = input instanceof Request ? input.url : String(input);
+    const relay = relays[asked];
+    if (relay === undefined) return fetcher(input, init);
+
+    return fetcher(input instanceof Request ? new Request(relay, input) : relay, init);
+  };
+}
+
+/**
  * Joins the process's terminal to the page: what it writes is posted, and what is typed reaches its standard input. Keys typed before the shims have made that input wait for it. Returns a function that hands over any that are waiting.
  */
 function connectTerminal(post: ProcessRun["post"], input: ProcessRun["input"]): () => void {
@@ -70,6 +88,9 @@ export async function runProcess({ scenario, post, files, input }: ProcessRun): 
     ...(scenario.tty === undefined ? {} : { tty: scenario.tty }),
   };
   const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
+  if (scenario.relays !== undefined) {
+    globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relays);
+  }
   globalThis.__ASSETS = scenario.assets;
   const errors: string[] = [];
   const out: Output = { stdout: "", stderr: "" };

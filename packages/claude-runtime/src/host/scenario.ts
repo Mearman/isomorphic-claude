@@ -324,6 +324,19 @@ export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInp
 /** The path under the page's origin that the server relays to the Anthropic API. */
 export const ANTHROPIC_PREFIX = "/anthropic";
 
+/** The path under the page's origin that the server relays to the sign-in service's connectivity address. */
+export const PLATFORM_HELLO_PATH = "/platform-hello";
+
+/**
+ * The two addresses Claude Code asks, on its first interactive start, to see that Anthropic's services answer, whatever reaches the model: the browser refuses the page both, so each is sent through the page's own server. A third-party model route does not ask them.
+ */
+function firstStartRelays(origin: string): Record<string, string> {
+  return {
+    "https://api.anthropic.com/api/hello": `${origin}${ANTHROPIC_PREFIX}/api/hello`,
+    "https://platform.claude.com/v1/oauth/hello": `${origin}${PLATFORM_HELLO_PATH}`,
+  };
+}
+
 /** The environment that points the CLI at its model: the gateway relay with a throwaway key, or the API relay with the person's own key or token (the only place the secret goes). */
 function authEnv(auth: Auth, origin: string): Record<string, string> {
   if (auth.kind === "gateway") {
@@ -389,6 +402,6 @@ export function buildScenario({
     files: seedFiles(files),
     cwd: "/work",
     timeoutMs: options.minutes * MS_PER_MINUTE,
-    ...(terminal === undefined ? {} : { tty: { ...terminal } }),
+    ...(terminal === undefined ? {} : { tty: { ...terminal }, relays: firstStartRelays(origin) }),
   };
 }

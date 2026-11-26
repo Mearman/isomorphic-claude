@@ -1,7 +1,16 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
+import type { MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { POLL_MS, sendAndFinish, setGateway, textOf, waitForPage, type Outcome } from "./driver.ts";
+import {
+  POLL_MS,
+  chooseKind,
+  sendAndFinish,
+  setGateway,
+  textOf,
+  waitForPage,
+  type Outcome,
+} from "./driver.ts";
 import { TERMINAL_COVERS } from "./terminal-covers.ts";
 
 /** How long the page may take to render its first control. */
@@ -34,11 +43,31 @@ const DIALOGS: readonly Dialog[] = [
   { shows: /trust this folder/u, keys: ["ArrowDown", "Enter"] },
 ];
 
+/** The first dialog of a first start, which the CLI draws once its connectivity check has passed. */
+const THEME_PICKER = "Choose the text style";
+
 /** The main prompt's footer, which no dialog has. */
 const PROMPT_FOOTER = /shift\+tab to cycle|\? for shortcuts|for agents/u;
 
+/** A made-up secret of the shape a key or a token has. */
+const MADE_UP_SECRET = "e2e-first-start-secret-0123456789abcdefghij";
+
+/** The credentials the page offers, each of which a first interactive run is tried with. */
+const CREDENTIALS = ["gateway", "apiKey", "oauthToken"] as const;
+
+/** The addresses the CLI's connectivity check asks, by the path each arrives with at the mock that stands for Anthropic's services. */
+const CHECKED_PATHS: readonly string[] = ["/api/hello", "/v1/oauth/hello"];
+
+/** What the CLI draws when its connectivity check fails. */
+const UNREACHABLE = /Unable to connect to Anthropic services/u;
+
+/** The assertion of a first interactive run on one credential. */
+const firstStart = (kind: string): string =>
+  `[first-start] a first interactive run on ${kind} passes the connectivity check and reaches the theme picker`;
+
 /** The assertions of the terminal flow, in the order they run. */
 export const ASSERTIONS: readonly string[] = [
+  ...CREDENTIALS.map(firstStart),
   "an interactive run draws Claude Code's first-start screen in the page's terminal",
   "keys typed at the terminal pass the first-start dialogs and reach the main prompt",
   "typed text is shown in the prompt",
@@ -49,6 +78,9 @@ export const ASSERTIONS: readonly string[] = [
   "[limit] CLAUDE_CODE_SYNC_SKILLS and its wait timeout: an interactive run asks for nothing but the model",
   "the page raised no errors",
 ];
+
+/** Where the assertions of the run that is driven to its end start in the list: after the first-start ones. */
+const AFTER_FIRST_STARTS = CREDENTIALS.length;
 
 /** The place of an assertion counted from the end of the list: the ones after the status panel's, whose number is the covered names'. */
 const FROM_END = { exit: 4, ownConversation: 3, syncLimit: 2, errors: 1 } as const;
@@ -113,7 +145,43 @@ async function passDialogs(page: Page, left: readonly Dialog[] = DIALOGS): Promi
 }
 
 /**
- * Starts an interactive run from the page, on the Claude Platform on Google Cloud route with the mock as its model, and drives it through the page's terminal as a person would: the first-start dialogs, a message, the status panel and `/exit`.
+ * On a page that has not completed Claude Code's first start, starts an interactive run on each credential and stops it at the first screen past the connectivity check, checking that the screen is the theme picker and that the check was made, not skipped. Leaves the page reset, with the run not yet onboarded.
+ */
+async function firstStarts(
+  page: Page,
+  mock: Pick<MockMessages, "requests">,
+  check: (index: number, ok: boolean, detail: string) => void,
+): Promise<void> {
+  await CREDENTIALS.reduce(async (earlier, kind, index) => {
+    await earlier;
+    await chooseKind(page, kind);
+    if (kind !== "gateway") await page.fill("#credential", MADE_UP_SECRET);
+    const before = mock.requests.length;
+    await page.click("#run");
+    await page.waitForSelector("#terminal .xterm-rows", { timeout: FIRST_SCREEN_TIMEOUT_MS });
+    const screen = await waitForScreen(
+      page,
+      new RegExp(`${THEME_PICKER}|${UNREACHABLE.source}`, "u"),
+      FIRST_SCREEN_TIMEOUT_MS,
+    );
+    if (index === 0) await assertPrebuiltBundleUsed(page);
+    const asked = mock.requests.slice(before).map(({ url }) => url);
+    const unasked = CHECKED_PATHS.filter((path) => !asked.includes(path));
+    check(
+      index,
+      screen.includes(THEME_PICKER) && unasked.length === 0,
+      screen.includes(THEME_PICKER)
+        ? `theme picker drawn; the check ${unasked.length === 0 ? "asked both addresses" : `did not ask ${unasked.join(", ")}`}`
+        : screen.trim(),
+    );
+    // A run that failed its check has ended on its own and has no control to stop it.
+    if ((await page.locator("#stop").count()) > 0) await page.click("#stop");
+    await page.click("#reset");
+  }, Promise.resolve());
+}
+
+/**
+ * Starts an interactive run from the page, after the first starts on each credential, on the Claude Platform on Google Cloud route with the mock as its model, and drives it through the page's terminal as a person would: the first-start dialogs, a message, the status panel and `/exit`.
  * Returns the outcome of each assertion; the caller decides the exit code. The harness is stopped before returning, even after an error.
  */
 export async function runTerminal(): Promise<Outcome[]> {
@@ -121,13 +189,17 @@ export async function runTerminal(): Promise<Outcome[]> {
   const check = (index: number, ok: boolean, detail: string): void => {
     outcomes.push({ name: ASSERTIONS[index] ?? "", ok, detail });
   };
-  const harness = await startHarness({ mock: ["text"] });
+  const harness = await startHarness({ mock: ["text"], anthropicUpstreamMock: 0 });
   try {
     const [mock] = harness.mocks;
     if (mock === undefined) throw new Error("the harness started no mock");
     const { page, errors } = await harness.launchBrowser();
     await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
     await setGateway(page, mock.port);
+    await page.fill("#prompt", "");
+    await page.click("#interactive");
+    await firstStarts(page, mock, check);
+    await chooseKind(page, "gateway");
     const origin = new URL(page.url()).origin;
     await page.fill(
       "#env",
@@ -138,39 +210,44 @@ export async function runTerminal(): Promise<Outcome[]> {
         ...Object.entries(TERMINAL_COVERS).map(([name, value]) => `${name}=${value}`),
       ].join("\n"),
     );
-    await page.fill("#prompt", "");
-    await page.click("#interactive");
     await page.click("#run");
-    await page.waitForSelector("#terminal .xterm-rows", { timeout: FIRST_SCREEN_TIMEOUT_MS });
+    await page.waitForSelector("#terminal .xterm-rows", { timeout: SCREEN_TIMEOUT_MS });
     const first = await waitForScreen(
       page,
       /Welcome to Claude Code|Choose the text style/u,
-      FIRST_SCREEN_TIMEOUT_MS,
+      SCREEN_TIMEOUT_MS,
     );
-    await assertPrebuiltBundleUsed(page);
-    check(0, true, `${String(first.trim().split("\n").length)} lines drawn`);
+    check(AFTER_FIRST_STARTS, true, `${String(first.trim().split("\n").length)} lines drawn`);
 
     await page.focus("#terminal .xterm-helper-textarea");
     const answered = await passDialogs(page);
-    check(1, answered.length > 0, `answered ${answered.join(", ")}`);
+    check(AFTER_FIRST_STARTS + 1, answered.length > 0, `answered ${answered.join(", ")}`);
 
     await page.keyboard.type(MESSAGE);
     await waitForScreen(page, new RegExp(MESSAGE, "u"));
-    check(2, true, MESSAGE);
+    check(AFTER_FIRST_STARTS + 2, true, MESSAGE);
     const before = mock.requests.length;
     await press(page, ["Enter"]);
     await waitForScreen(page, new RegExp(REPLY, "u"));
     const sent = mock.requests
       .slice(before)
       .filter(({ messageText }) => messageText.includes(MESSAGE));
-    check(3, sent.length > 0, `${String(sent.length)} request(s) carried the message`);
+    check(
+      AFTER_FIRST_STARTS + 3,
+      sent.length > 0,
+      `${String(sent.length)} request(s) carried the message`,
+    );
 
     await page.keyboard.type("/status");
     await waitForScreen(page, /Show version, account, model/u);
     await press(page, ["Enter"]);
     const panel = await waitForScreen(page, /API provider/u);
     for (const [index, [name, value]] of Object.entries(TERMINAL_COVERS).entries()) {
-      check(4 + index, panel.includes(value), `${name}: ${panel.includes(value) ? value : panel}`);
+      check(
+        AFTER_FIRST_STARTS + 4 + index,
+        panel.includes(value),
+        `${name}: ${panel.includes(value) ? value : panel}`,
+      );
     }
     await press(page, ["Escape"]);
     await waitForScreen(page, PROMPT_FOOTER);
