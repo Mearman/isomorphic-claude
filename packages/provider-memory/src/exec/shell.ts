@@ -36,7 +36,7 @@ export interface RunOptions {
   cwd?: string | undefined;
 }
 
-/** Runs a program by name to completion and returns its exit status. A shell (`bash`, `sh`) runs its `-c` script, a script file or standard input; a path to a file in the in-memory file system runs as a script; any other name must be one of the shim's programs, or the run throws the spawn error Node raises for a missing executable. */
+/** Runs a program by name to completion and returns its exit status. A shell (`bash`, `sh`) runs its `-c` script, a script file or standard input, by its name wherever it is asked for; a path to a file in the in-memory file system runs as a script, and a path to nothing throws the spawn error Node raises for a missing executable, as does any other name that is not one of the shim's programs. */
 export function runProgram(
   command: string,
   args: readonly string[],
@@ -47,11 +47,10 @@ export function runProgram(
   const cwd = path.resolve(options.cwd ?? globalThis.process.cwd());
   const base = command.split("/").pop() ?? "";
   if (SHELL_NAMES.has(base)) return new Shell(env, cwd, io).runShellArguments([...args]);
-  if (
-    command.includes("/") &&
-    fs.existsSync(path.resolve(cwd, command)) &&
-    fs.statSync(path.resolve(cwd, command)).isFile()
-  ) {
+  if (command.includes("/") && !fs.existsSync(path.resolve(cwd, command))) {
+    throw new SpawnError(command, args);
+  }
+  if (command.includes("/") && fs.statSync(path.resolve(cwd, command)).isFile()) {
     return new Shell(env, cwd, io).runFile(command, [...args]);
   }
   const program = programs.get(base);
