@@ -3,6 +3,7 @@ import http from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
+import type { Duplex } from "node:stream";
 import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { ISOLATION_HEADERS } from "../server/isolation.ts";
@@ -222,12 +223,12 @@ export function resolveChromium(search: Readonly<ChromiumSearch>): string {
   );
 }
 
-/** A server that answers an exact path in `routes` itself, with the isolation headers, and passes every other request to `inner`. */
+/** A server that answers an exact path in `routes` itself, with the isolation headers, and passes every other request, and every upgrade request, to `inner`. */
 function withRoutes(
   inner: http.Server,
   routes: Readonly<Record<string, RouteHandler>>,
 ): http.Server {
-  return http.createServer((request, response) => {
+  const outer = http.createServer((request, response) => {
     const pathname = (request.url ?? "/").split(/[?#]/, 1)[0] ?? "/";
     const handler = Object.hasOwn(routes, pathname) ? routes[pathname] : undefined;
     if (handler === undefined) {
@@ -238,6 +239,11 @@ function withRoutes(
     for (const [name, value] of Object.entries(ISOLATION_HEADERS)) response.setHeader(name, value);
     handler(request, response);
   });
+  outer.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    inner.emit("upgrade", request, socket, head);
+  });
+
+  return outer;
 }
 
 /** The specs as a list. */
