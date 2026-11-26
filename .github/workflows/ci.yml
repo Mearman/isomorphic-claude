@@ -172,7 +172,14 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              slice: "240:",
+              slice: "240:260",
+              version: "2.1.332",
+            }
+          - {
+              script: "e2e:effects",
+              browser: true,
+              bundle: true,
+              slice: "260:",
               version: "2.1.332",
             }
           - {
@@ -207,14 +214,7 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              limits: "32:40",
-              version: "2.1.332",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "40:",
+              limits: "32:",
               version: "2.1.332",
             }
           # The cases that wait on the CLI's own floors and timings, some for over five minutes, in a job of their own so they fit inside the script's watchdog.
@@ -232,14 +232,14 @@ jobs:
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "20:34",
+              terminal: "20:36",
               version: "2.1.332",
             }
           - {
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "34:40",
+              terminal: "36:44",
               version: "2.1.332",
             }
           # The interactive cases that wait on the CLI's own timings, minutes at a time.
@@ -247,7 +247,7 @@ jobs:
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "40:",
+              terminal: "44:",
               version: "2.1.332",
             }
           - { script: "e2e:storage", browser: true }

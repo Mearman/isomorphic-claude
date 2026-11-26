@@ -5,11 +5,13 @@ import type { TerminalStep, TerminalView } from "../terminal-run.ts";
 export interface TerminalConditions {
   /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it. */
   readonly env?: string;
-  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report. A case with these gets a mock of its own. */
-  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream" | "inputTokens">>;
+  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage and text of its replies, an MCP server and a model list. A case with these gets a mock of its own. */
+  readonly mock?: Readonly<
+    Pick<MockOptions, "fault" | "bedrockStream" | "inputTokens" | "reply" | "mcp" | "models">
+  >;
   /** The tool calls of a printed message sent before the interactive run, on the same page and after the conversation is reset, which prepare what the run needs at its start (settings under `/home/user`), because the page's files outlive one run. */
   readonly setup?: (context: Readonly<StepContext>) => Step | undefined;
-  /** Extra flags, as typed. */
+  /** Extra flags, as typed; `{mock}` stands for the same address as in `env`. */
   readonly flags?: string;
   /** Tool calls the mock model makes, one per turn, before it answers; without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
@@ -17,6 +19,8 @@ export interface TerminalConditions {
   readonly steps?: readonly TerminalStep[];
   /** A screen the run shows in place of its prompt: the run is read there and stopped. */
   readonly stopAt?: RegExp;
+  /** For a run whose first drawing is held back: the screen is read this long after the terminal opens, as `first`, and the run is stopped. */
+  readonly heldMs?: number;
   /** Set when the run ends on its own before any prompt: it is read once it has. */
   readonly exits?: true;
   /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, which the page server relays to the shared mock. */

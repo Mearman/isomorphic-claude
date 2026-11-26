@@ -138,6 +138,9 @@ const MCP_SERVER = {
   args: [path.join(import.meta.dirname, "mcp-echo-server.ts")],
 };
 
+/** What the memory file of the automount case says, by which a request that holds it is known. */
+const PARENT_MEMORY = "PROBE-PARENT-MEMORY";
+
 /** How long a SessionEnd hook of the timeout case sleeps: longer than the CLI's default budget of 1.5 s, shorter than the budget the case sets. */
 const SESSION_END_SLEEP_SECONDS = 4;
 
@@ -374,6 +377,51 @@ export const MACHINE_CASES: readonly MachineCase[] = [
       turns(view).length > 0 &&
       !view.raw.includes("its deferred call didn't run")
         ? "the resumed run dropped the deferred call and asked the model"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_AUTOMOUNT_ROOTS"],
+    // A memory file in the folder above the working directory is read into the conversation unless that folder is named as an automount root, which upward lookups skip.
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        writeFileSync(path.join(dirs.root, "CLAUDE.md"), `${PARENT_MEMORY}\n`);
+      },
+    },
+    setting: { env: "CLAUDE_CODE_AUTOMOUNT_ROOTS={root}" },
+    shows: (view: Readonly<MachineView>): string | undefined => {
+      const asked = turns(view);
+
+      return asked.length > 0 &&
+        !asked.some((request) => request.messageText.includes(PARENT_MEMORY))
+        ? "the memory file above the working directory was not looked for"
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME"],
+    // A first run whose PreToolUse hook defers a Bash call ends on a call that never ran; resuming it runs the call, which the hook then allows, unless deferred calls are not to be resumed.
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        script(
+          path.join(dirs.bin, "defer-once"),
+          `#!/bin/sh\nif [ -f asked ]; then decision=allow; else : > asked; decision=defer; fi\nprintf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s"}}' "$decision"\n`,
+        );
+        projectSettings(dirs, {
+          hooks: {
+            PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "defer-once" }] }],
+          },
+        });
+      },
+      setup: { plan: steps(bash("echo ran >> resumed.log")) },
+    },
+    setting: { env: "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      view.status === "exit 0" &&
+      turns(view).length > 0 &&
+      machineText(path.join(view.dirs.work, "resumed.log")) === ""
+        ? "the resumed run left the deferred call unrun and asked the model"
         : undefined,
   },
   {

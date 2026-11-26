@@ -92,22 +92,15 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // Each of these acts only on the interactive terminal interface: its rendering, its keys and pointer, its startup screen, its pickers, its notices and its slash commands.
     title: "interactive-interface settings",
     env: {
-      CLAUDE_AX_PREPARK_MS: "50",
-      CLAUDE_AX_STARTUP_QUIET_MS: "50",
       CLAUDE_CLIENT_PRESENCE_FILE: "/work/presence",
-      CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL: "1",
-      CLAUDE_CODE_FORCE_STRIKETHROUGH: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
       CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
       CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: "1000",
-      CLAUDE_CODE_LOOP_KEEPALIVE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
-      CLAUDE_CODE_SCROLL_SPEED: "3",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
       DISABLE_UPGRADE_COMMAND: "1",
-      IS_DEMO: "1",
     },
   },
   {
@@ -162,13 +155,11 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_AGENT_SDK_MCP_NO_PREFIX: "1",
       CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF: "1",
       CLAUDE_CODE_DISABLE_BG_STABLE_PATH: "1",
-      CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND: "1",
       CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS: "1",
       CLAUDE_CODE_EXIT_AFTER_STOP_DELAY: "100",
       CLAUDE_CODE_PROCESS_WRAPPER: "/usr/bin/env",
       CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS: "100",
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
-      CLAUDE_CODE_TRANSCRIPT_LOCAL_GC: "1",
     },
   },
   {
@@ -192,12 +183,8 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: {
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
       CLAUDE_CODE_ENABLE_TELEMETRY: "1",
-      CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "500",
       CLAUDE_CODE_SEND_FEEDBACK: "1",
     },
-    flags: { "--prompt-suggestions": "" },
-    contradicts: (view: Readonly<RunView>): string | undefined =>
-      noneOf(view, /\/v1\/models\b/u, "the run asked for the model list"),
   },
   {
     // Each of these acts only on a feature this build does not switch on in a print run.
@@ -213,9 +200,8 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" },
   },
   {
-    title: "features a print run does not switch on: subagent history and free-space warnings",
+    title: "features a print run does not switch on: free-space warnings",
     env: {
-      CLAUDE_CODE_SUBAGENT_HISTORY: "1",
       CLAUDE_CODE_WARN_DISK_FREE_GIB: "100000",
       CLAUDE_CODE_WARN_MEMORY_FREE_GIB: "100000",
     },
@@ -278,62 +264,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "response compression settings",
     given: { plan: steps(bash("seq 1 100000")) },
     env: { CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION: "1" },
-  },
-  {
-    // A slash command of the terminal interface is answered as unavailable in a print run, with or without the variable that removes it.
-    title: "the /feedback command",
-    given: { prompt: "/feedback" },
-    env: { DISABLE_FEEDBACK_COMMAND: "1" },
-  },
-  {
-    // The descriptions and capability lists of the aliases feed the interactive pickers; with the alias pointed at a custom id they change nothing a print run sends.
-    title: "Opus alias descriptions and capabilities",
-    given: {
-      flags: "--model opus --effort high",
-      env: "ANTHROPIC_DEFAULT_OPUS_MODEL=probe-opus-id",
-    },
-    env: {
-      ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking,adaptive_thinking",
-    },
-  },
-  {
-    title: "Sonnet alias description",
-    given: {
-      flags: "--model sonnet --effort high",
-      env: "ANTHROPIC_DEFAULT_SONNET_MODEL=probe-sonnet-id",
-    },
-    env: { ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION: "PROBE-SONNET-DESCRIPTION" },
-  },
-  {
-    title: "Haiku alias capabilities",
-    given: {
-      flags: "--model haiku --effort high",
-      env: "ANTHROPIC_DEFAULT_HAIKU_MODEL=probe-haiku-id",
-    },
-    env: {
-      ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking,adaptive_thinking",
-    },
-  },
-  {
-    title: "Fable alias description",
-    given: { flags: "--model fable", env: "ANTHROPIC_DEFAULT_FABLE_MODEL=probe-fable-id" },
-    env: { ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION: "PROBE-FABLE-DESCRIPTION" },
-  },
-  {
-    title: "custom model option",
-    given: { flags: "--model probe-custom-model --effort high" },
-    env: {
-      ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES: "effort,thinking",
-    },
-  },
-  {
-    // A nested session is still saved, so forcing persistence changes nothing on the page.
-    title: "session persistence in a nested session",
-    given: {
-      env: "CLAUDE_CODE_CHILD_SESSION=1",
-      plan: steps(bash("find /home/user/.claude/projects/-work -name '*.jsonl' | wc -l")),
-    },
-    env: { CLAUDE_CODE_FORCE_SESSION_PERSISTENCE: "1" },
   },
   {
     // The variables the CLI sets for its own tool subprocesses: a Bash step sees the CLI's own values whatever the page passed.
@@ -416,12 +346,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { NO_PROXY: "*" },
   },
   {
-    // The in-browser file system has no automounter for upward path lookups to wait on.
-    title: "automount roots",
-    given: { plan: steps(bash("ls /work")) },
-    env: { CLAUDE_CODE_AUTOMOUNT_ROOTS: "/work" },
-  },
-  {
     // A background subagent whose reply is held reports the same session states with the variable at 0 as without it.
     title: "background task state reports",
     stream: true,
@@ -441,19 +365,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
           : undefined,
     },
     env: { CLAUDE_CODE_BG_TASKS_REPORT_RUNNING: "0" },
-  },
-  {
-    // A run resumed after one that loaded a deferred tool offers the same tools and deferred list either way.
-    title: "deferred tool resume",
-    given: {
-      setup: {
-        plan: ({ results }) =>
-          results.length === 0
-            ? { tool: "ToolSearch", input: { query: "select:WebSearch" } }
-            : undefined,
-      },
-    },
-    env: { CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME: "1" },
   },
   {
     // A skill added under the project's skills directory during a run is not picked up by a later turn of the same run.

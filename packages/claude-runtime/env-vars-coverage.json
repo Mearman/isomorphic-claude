@@ -81,9 +81,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES": {
-      "reason": "the runner cannot honour it, found on trying: with a custom model option set, the /model picker of an interactive run at the page's terminal drew the same row with the capability list as without it, and print runs sent the same requests",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/triggers.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL": {
       "evidence": "observed",
@@ -91,9 +91,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": {
-      "reason": "The description is also used as the CLI's own description of the Fable alias, but with and without it (the alias pointed at a custom model id and a marker in the description), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": {
       "evidence": "observed",
@@ -121,9 +121,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "It declares which capabilities the custom Haiku model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/triggers.ts"
     },
     "ANTHROPIC_DEFAULT_MODEL": {
       "evidence": "observed",
@@ -146,9 +146,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
-      "reason": "It declares which capabilities the custom Opus model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/triggers.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL": {
       "evidence": "observed",
@@ -156,9 +156,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION": {
-      "reason": "The description is also used as the CLI's own description of the Sonnet alias, but with and without it (the alias pointed at a custom model id and a marker in the description), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": {
       "evidence": "observed",
@@ -324,8 +324,8 @@
       "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_AX_PREPARK_MS": {
-      "reason": "the runner cannot honour it, found on trying: it paces line writes in screen-reader rendering; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, and a print run draws nothing",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_AX_SCREEN_READER": {
@@ -334,8 +334,8 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_AX_STARTUP_QUIET_MS": {
-      "reason": "the runner cannot honour it, found on trying: it holds the first draw in screen-reader rendering; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, and a print run draws nothing",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": {
@@ -404,9 +404,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_AUTOMOUNT_ROOTS": {
-      "reason": "the runner cannot honour it: it tunes how long upward path lookups wait on an automounter, and the in-browser filesystem has none, so there is nothing for it to act on",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_AUTO_BACKGROUND_WORKER_CHECKIN_SECONDS": {
       "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
@@ -606,9 +606,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": {
-      "reason": "the runner cannot honour it, found on trying: after a setup run that loaded a deferred tool, the resumed run offered the same tools and deferred list with and without the variable",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": {
       "evidence": "observed",
@@ -661,8 +661,8 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": {
-      "reason": "the runner cannot honour it, found on trying: no MCP call runs long enough to be backgrounded in either shape of run; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
@@ -788,8 +788,8 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL": {
-      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, because a conversation of one message never outgrows the screen the virtual scroll keeps",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_WEB_FETCH": {
@@ -919,13 +919,13 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": {
-      "reason": "with CLAUDE_CODE_CHILD_SESSION=1 the transcript under /home/user/.claude/projects/-work is written with and without the variable, so the in-browser run is never treated as a nested session that skips persistence",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_FORCE_STRIKETHROUGH": {
-      "reason": "the runner cannot honour it, found on trying: after a TodoWrite with a completed item, an interactive run at the page's terminal drew the same screens and wrote the same kinds of control sequence with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_FORCE_SYNC_OUTPUT": {
@@ -959,9 +959,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS": {
-      "reason": "With the mock holding every /v1/models answer back for 20 s and the timeout set to 500 ms, the run made no /v1/models request at all, with the variable set or unset, so the gateway model discovery this timeout bounds never runs against the page's gateway.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_GIT_BASH_PATH": {
       "reason": "It is read only on native Windows to locate bash.exe; the browser shape presents Linux and the remote agent runs commands in bash on a POSIX host.",
@@ -1022,8 +1022,8 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_LOOP_KEEPALIVE": {
-      "reason": "the runner cannot honour it, found on trying: it changes how a self-paced /loop ends its iterations, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": {
@@ -1334,8 +1334,8 @@
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
-      "reason": "the runner cannot honour it, found on trying: it scales mouse-wheel scrolling, which the cases do not drive, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
@@ -1453,8 +1453,8 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "CLAUDE_CODE_SUBAGENT_HISTORY": {
-      "reason": "the runner cannot honour it, found on trying: a print run's request and init line and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL": {
@@ -1534,9 +1534,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_TRANSCRIPT_LOCAL_GC": {
-      "reason": "the runner cannot honour it, found on trying: acts after a compaction once a transcript exceeds 5 MB, which a run of a few mock turns cannot reach",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/triggers.ts"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
       "reason": "It bounds dialogs forwarded to a Remote Control or SDK host, and the run has no such client in either shape.",
@@ -1725,8 +1725,8 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_FEEDBACK_COMMAND": {
-      "reason": "the runner cannot honour it, found on trying: /feedback stays offered with it; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_GROWTHBOOK": {
@@ -1855,8 +1855,8 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "IS_DEMO": {
-      "reason": "the runner cannot honour it, found on trying: the page's run has no account email or organisation to hide and its onboarding is passed either way, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "MAX_MCP_OUTPUT_TOKENS": {
@@ -2452,9 +2452,9 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--prompt-suggestions": {
-      "reason": "the runner cannot honour it, found on trying: a one-turn run produced no prompt_suggestion message with or without the flag (very short conversations can produce none)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/triggers.ts"
     },
     "--ref": {
       "reason": "the CLI refuses it without --cloud or --environment, which the runner does not support: a run with it ends with exit 1 and 'Error: --ref sets the base branch for a cloud session; pass --cloud or --environment' before any request",
