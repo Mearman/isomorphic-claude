@@ -119,6 +119,12 @@ export class PlainOutput extends Writable {
   constructor(host: ProcessHost, name: SinkName, fd: number) {
     super({
       write(chunk, _encoding, next) {
+        // Nothing a process writes after its exit is seen, as in Node, where nothing runs then.
+        if (host.__EXIT !== undefined) {
+          next();
+
+          return;
+        }
         host.__OUT ??= { stdout: "", stderr: "" };
         host.__OUT[name] += toBuffer(chunk).toString();
         next();
@@ -143,6 +149,11 @@ export class TerminalOutput extends Writable {
   constructor(host: ProcessHost, fd: number, size: Readonly<{ cols: number; rows: number }>) {
     super({
       write(chunk, _encoding, next) {
+        if (host.__EXIT !== undefined) {
+          next();
+
+          return;
+        }
         host.__TTY_WRITE?.(toBuffer(chunk));
         next();
       },
@@ -349,7 +360,9 @@ export class ShimProcess extends EventEmitter {
       this.stderr = new PlainOutput(host, "stderr", STDERR_FD);
       this.stdin = new PlainInput();
     }
+    // In Node nothing runs after process.exit, so the first exit is the process's: a later one, from code that caught the first one's throw (`try { ...; process.exit(0) } catch { process.exit(1) }`), keeps that exit and its code, and emits no second `exit`.
     this.exit = (code = 0) => {
+      if (host.__EXIT !== undefined) throw new ProcessExit(host.__EXIT);
       this.exitCode = code;
       this.emit("exit", code);
       host.__EXIT = code;

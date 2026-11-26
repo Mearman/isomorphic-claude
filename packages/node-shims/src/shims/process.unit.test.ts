@@ -83,6 +83,26 @@ describe("createProcess", () => {
     expect(order).toEqual(["sync", "promise", "tick", "timeout"]);
   });
 
+  it("keeps the first exit, as Node does: a later exit from code that caught it changes nothing, and nothing written after it is seen", () => {
+    const host: ProcessHost = {};
+    const process = createProcess({}, host);
+    const seen: unknown[] = [];
+    process.on("exit", (code: unknown) => seen.push(code));
+    try {
+      try {
+        process.exit(0);
+      } catch {
+        process.stderr.write("Couldn't do it");
+        process.exit(1);
+      }
+    } catch (error) {
+      expect(error).toMatchObject({ __exit: 0 });
+    }
+    expect(host.__EXIT).toBe(0);
+    expect(seen).toEqual([0]);
+    expect(host.__OUT?.stderr ?? "").toBe("");
+  });
+
   it("exit records the code, emits exit and throws an error carrying __exit", () => {
     const host: ProcessHost = {};
     const process = createProcess({}, host);

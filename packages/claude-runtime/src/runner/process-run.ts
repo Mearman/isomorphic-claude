@@ -198,6 +198,8 @@ export async function runProcess({
   for (const [method, stream] of CONSOLE_STREAMS) {
     const original = console[method].bind(console);
     console[method] = (...args: readonly unknown[]) => {
+      // Nothing the process logs after its exit is seen, as in Node, where nothing runs then.
+      if (globalThis.__EXIT !== undefined) return;
       out[stream] += `${consoleLine(args)}\n`;
       original(...args);
     };
