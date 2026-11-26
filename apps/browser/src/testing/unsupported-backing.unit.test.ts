@@ -6,6 +6,7 @@ import { RESERVED_ENV, RESERVED_FLAGS } from "claude-runtime/host/scenario.ts";
 import { BUNDLE_FACTS } from "../../e2e/bundle-facts/facts.ts";
 import { IGNORED_CASES } from "../../e2e/effect-cases/core.ts";
 import { LIMIT_CASES, limitNames } from "../../e2e/effect-cases/limits.ts";
+import { MACHINE_LIMIT_NAMES } from "../../e2e/machine-cases.ts";
 import { TERMINAL_CASES } from "../../e2e/terminal-cases/cases.ts";
 import { terminalCaseNames } from "../../e2e/terminal-cases/types.ts";
 import { SYNC_SETTINGS } from "../../e2e/terminal-covers.ts";
@@ -23,7 +24,7 @@ const manifest = manifestSchema.parse(
 );
 
 /**
- * The checks an unsupported entry may name as its test, each with the names it checks: a limit run, a bundle fact, the terminal script's limit, a terminal limit or failure case, the effects script's ignored flags, the page's reserved names and the design-fact unit test, each failing when the recorded reason stops being true. The design-fact test asserts its own list against the manifest, so its names are read from the manifest here.
+ * The checks an unsupported entry may name as its test, each with the names it checks: a limit run, a limit case on a sandbox agent, a bundle fact, the terminal script's limit, a terminal limit or failure case, the effects script's ignored flags, the page's reserved names and the design-fact unit test, each failing when the recorded reason stops being true. The design-fact test asserts its own list against the manifest, so its names are read from the manifest here.
  */
 const CHECKS: Readonly<Record<string, ReadonlySet<string>>> = {
   "apps/browser/e2e/effect-cases/limits.ts": new Set(LIMIT_CASES.flatMap(limitNames)),
@@ -35,6 +36,7 @@ const CHECKS: Readonly<Record<string, ReadonlySet<string>>> = {
     ),
   ),
   "apps/browser/e2e/effects.e2e.ts": new Set(IGNORED_CASES.flatMap((effect) => effect.covers)),
+  "apps/browser/e2e/machine.e2e.ts": new Set(MACHINE_LIMIT_NAMES),
   "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts": new Set([
     ...RESERVED_ENV,
     ...RESERVED_FLAGS,

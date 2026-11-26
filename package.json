@@ -57,6 +57,7 @@
     "e2e:calls": "pnpm --filter claude-browser run e2e:calls",
     "e2e:credentials": "pnpm --filter claude-browser run e2e:credentials",
     "e2e:effects": "pnpm --filter claude-browser run e2e:effects",
+    "e2e:machine": "pnpm --filter claude-browser run e2e:machine",
     "e2e:remote": "pnpm --filter claude-browser run e2e:remote",
     "e2e:remote-effects": "pnpm --filter claude-browser run e2e:remote-effects",
     "e2e:storage": "pnpm --filter claude-browser run e2e:storage",

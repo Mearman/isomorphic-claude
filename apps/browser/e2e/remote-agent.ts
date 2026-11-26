@@ -24,12 +24,29 @@ export interface Agent {
   stop: () => Promise<void>;
 }
 
+/** How an agent is started beyond its root: the token (`TOKEN` by default), the directory its client's processes start in (the root by default) and its environment (this process's by default). */
+export interface AgentStart {
+  readonly token?: string;
+  readonly cwd?: string;
+  readonly env?: Readonly<Record<string, string>>;
+}
+
 /** Starts the sandbox agent as a separate process confined to `root`, with the token in its environment, and reads its port from the line it prints. */
-export async function startAgent(root: string): Promise<Agent> {
-  const child = spawn(process.execPath, [AGENT_MAIN, "--root", root, "--allow-exec"], {
-    env: { ...process.env, SANDBOX_AGENT_TOKEN: TOKEN },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+export async function startAgent(root: string, start: Readonly<AgentStart> = {}): Promise<Agent> {
+  const child = spawn(
+    process.execPath,
+    [
+      AGENT_MAIN,
+      "--root",
+      root,
+      "--allow-exec",
+      ...(start.cwd === undefined ? [] : ["--cwd", start.cwd]),
+    ],
+    {
+      env: { ...(start.env ?? process.env), SANDBOX_AGENT_TOKEN: start.token ?? TOKEN },
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
   const port = await new Promise<number>((resolve, reject) => {
     child.stdout.once("data", (chunk: Buffer) => {
       resolve(z.object({ port: z.number() }).parse(JSON.parse(chunk.toString())).port);
