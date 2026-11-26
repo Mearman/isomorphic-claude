@@ -25,6 +25,9 @@ export const terminalInputSchema = z.discriminatedUnion("type", [
 /** A message from the page to a process's standard input: in a terminal, or open input with none. */
 export type TerminalInput = z.infer<typeof terminalInputSchema>;
 
+/** Where the process presents Claude Code's standalone executable as installed, as its `process.execPath`: the native installer's command in the home the process presents (`HOME` of `BASE_ENV` in `scenario.ts`), which is not on the `PATH` it presents. Its file holds the shim marker, so the executable started under the name of a program it embeds runs the shims' program of that name (see the `child_process` shim). */
+export const CLI_EXECUTABLE = "/home/user/.local/bin/claude";
+
 /** A sandbox agent a process's tools run on: the WebSocket address the page server relays to it, and the token it was started with, which is shown in the connection's first message and never in the address. */
 export const remoteMachineSchema = z.object({
   kind: z.literal("remote"),

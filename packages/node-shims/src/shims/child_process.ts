@@ -2,6 +2,7 @@
  * Node's `child_process` for the browser: there is no operating system to start programs on, so a spawn runs a JavaScript implementation of the program over the in-memory file system. Provided: a small POSIX-style shell (`bash`, `sh`; see `child_process/shell.ts`), a ripgrep subset (`rg`), coreutils basics, and stubs for git, ps and tmux that report "not available" the way the real ones would. The programs live in `child_process/`.
  */
 import { Buffer } from "buffer";
+import path from "path-browserify";
 import EventEmitter from "./events.ts";
 import type { Listener } from "./events.ts";
 import { hostLog } from "./host-log.ts";
@@ -25,6 +26,8 @@ export interface SpawnOptions extends RunOptions {
   input?: string | undefined;
   /** An encoding name makes the results text; "buffer" or none leaves Buffers (`spawnSync`, `execFile`). */
   encoding?: string | null | undefined;
+  /** The name the program is started under (its `argv[0]`); the CLI's own executable started as `rg` is its embedded ripgrep. */
+  argv0?: string | undefined;
   /** Runs the command line through a shell, as Node does: `true` is `/bin/sh`, a string names the shell, and the command and its arguments are joined with spaces into the one line it is given with `-c`. Claude Code starts its hook commands this way. */
   shell?: boolean | string | undefined;
 }
@@ -213,6 +216,19 @@ function isArgumentList(value: unknown): value is readonly string[] {
 /** The shell Node runs a command line through when `shell` is `true`. */
 const DEFAULT_SHELL = "/bin/sh";
 
+/** The programs Claude Code's standalone executable carries inside itself, each run by starting the executable under the program's name: its ripgrep. Started so, the process's own executable runs the shims' program of that name. */
+const EMBEDDED_PROGRAMS: ReadonlySet<string> = new Set(["rg"]);
+
+/** The program a spawn in `cwd` runs: an embedded program when the process's own executable is started under that program's name, else the command as given. */
+function programOf(command: string, { argv0, cwd }: Readonly<SpawnOptions>): string {
+  const own =
+    argv0 !== undefined &&
+    EMBEDDED_PROGRAMS.has(argv0) &&
+    path.resolve(cwd ?? globalThis.process.cwd(), command) === globalThis.process.execPath;
+
+  return own ? argv0 : command;
+}
+
 /** Splits the arguments of a spawn call: the argument list is optional, and an options object may stand in its place. With a `shell` option the program is that shell, given the command and its arguments as one line after `-c`. */
 function normalise(
   command: string,
@@ -223,7 +239,9 @@ function normalise(
     ? { args, options: options ?? {} }
     : { args: [], options: args ?? {} };
   const { shell } = split.options;
-  if (shell === undefined || shell === false) return { command, ...split };
+  if (shell === undefined || shell === false) {
+    return { command: programOf(command, split.options), ...split };
+  }
 
   return {
     command: shell === true ? DEFAULT_SHELL : shell,

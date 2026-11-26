@@ -36,10 +36,15 @@ export interface SpawnOptions {
   readonly cmd?: readonly string[];
   readonly cwd?: string;
   readonly env?: Record<string, string | undefined>;
+  /** The name the program is started under, its `argv[0]`. */
+  readonly argv0?: string;
   readonly stdin?: StdioMode;
   readonly stdout?: StdioMode;
   readonly stderr?: StdioMode;
 }
+
+/** A standard stream of a process `Bun.spawn` started: a web stream with Bun's way of reading it whole. */
+export type SubprocessOutput = ReadableStream<Uint8Array> & { text: () => Promise<string> };
 
 /** A process started by `Bun.spawn`. */
 export interface Subprocess {
@@ -49,8 +54,8 @@ export interface Subprocess {
   /** The exit code, or null while the process runs. */
   readonly exitCode: number | null;
   kill: (signal?: NodeJS.Signals | number) => boolean;
-  readonly stdout: ReadableStream<Uint8Array> | null;
-  readonly stderr: ReadableStream<Uint8Array> | null;
+  readonly stdout: SubprocessOutput | null;
+  readonly stderr: SubprocessOutput | null;
   readonly stdin: { write: (data: string | Uint8Array) => boolean; end: () => void } | null;
 }
 
@@ -101,6 +106,8 @@ export interface BunApi {
     stringify: (value: unknown, replacer: unknown, indent?: number) => string;
   };
   readonly stdin: { stream: () => ReadableStream<Uint8Array>; text: () => Promise<string> };
+  /** The connection pool of Anthropic's own Bun build that a standalone CLI sends its requests through. */
+  readonly FetchSession: typeof FetchSession;
   readonly isStandaloneExecutable: boolean;
   readonly main: string | undefined;
 }
@@ -136,13 +143,20 @@ function hash(data: string | Uint8Array, seed = 0): bigint {
   return Buffer.from(digest).readBigUInt64LE(0);
 }
 
-/** A web stream over a Node readable, or null when the process did not pipe it. */
-function toWebStream(readable: Readable | null): ReadableStream<Uint8Array> | null {
+/** A web stream of a process's output that is also read whole by `text()`, as Bun's subprocess streams are. */
+class OutputStream extends ReadableStream<Uint8Array> {
+  async text(): Promise<string> {
+    return new Response(this).text();
+  }
+}
+
+/** The output stream over a Node readable, or null when the process did not pipe it. */
+function toWebStream(readable: Readable | null): SubprocessOutput | null {
   if (readable === null) {
     return null;
   }
 
-  return new ReadableStream<Uint8Array>({
+  return new OutputStream({
     start(controller) {
       readable.on("data", (chunk: Uint8Array) => {
         controller.enqueue(new Uint8Array(chunk));
@@ -175,6 +189,7 @@ function spawn(command: readonly string[] | SpawnOptions, options: SpawnOptions 
   const child = nodeSpawn(program, args, {
     cwd: merged.cwd,
     env: merged.env,
+    ...(merged.argv0 === undefined ? {} : { argv0: merged.argv0 }),
     stdio: [stdio(merged.stdin), stdio(merged.stdout), stdio(merged.stderr)],
   });
   const exited = new Promise<number>((resolve) => {
@@ -241,6 +256,13 @@ function exists(filePath: string): boolean {
   }
 }
 
+/**
+ * A `Bun.FetchSession`: the CLI makes one with the TLS options of its connections (its bundled root certificates) and sends each request through its `fetch`. The session's requests are the global `fetch`'s, read when each is made so a relay the runner installs carries them too; the browser makes the connections with its own certificate store, which no script can change, so the options are not read.
+ */
+class FetchSession {
+  readonly fetch: typeof fetch = async (input, init) => globalThis.fetch(input, init);
+}
+
 /** The implemented members. */
 function createImplementation(): BunApi {
   return {
@@ -275,7 +297,9 @@ function createImplementation(): BunApi {
       stream: () => webStream(process.stdin),
       text: async () => new Response(webStream(process.stdin)).text(),
     },
-    isStandaloneExecutable: false,
+    FetchSession,
+    // The bundle is the script of Claude Code's standalone executable, and the process presents itself as that executable (`process.execPath`), so the CLI takes the paths it takes there: its embedded ripgrep, its own HTTP sessions.
+    isStandaloneExecutable: true,
     main: process.argv[1],
   };
 }

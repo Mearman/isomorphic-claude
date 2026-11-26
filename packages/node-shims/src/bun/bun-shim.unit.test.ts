@@ -1,7 +1,7 @@
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { gunzipSync as nodeGunzip, gzipSync as nodeGzip } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createBunGlobal, webStream } from "./bun-shim.ts";
 
 const bun = createBunGlobal();
@@ -80,11 +80,40 @@ describe("the Bun global", () => {
     await expect(bun.file("/no/such/file").exists()).resolves.toBe(false);
   });
 
+  it("starts a process under the name it is given and reads its output as text, as Bun's streams do", async () => {
+    const child = bun.spawn([process.execPath, "-e", "process.stdout.write(process.argv0)"], {
+      argv0: "rg",
+    });
+
+    await expect(child.stdout?.text()).resolves.toBe("rg");
+    await expect(child.exited).resolves.toBe(0);
+  });
+
   it("spawns a process and reports its output and exit code", async () => {
     const child = bun.spawn([process.execPath, "-e", "process.stdout.write('hi')"]);
     const text = await new Response(child.stdout).text();
     await expect(child.exited).resolves.toBe(0);
     expect(text).toBe("hi");
+  });
+
+  it("presents the standalone executable, whose fetch sessions send through the global fetch of the moment", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${typeof input === "string" ? input : "a request"}`);
+
+      return Promise.resolve(new Response("relayed"));
+    });
+    try {
+      const reply = await new bun.FetchSession().fetch("https://api.example.com/v1/messages", {
+        method: "POST",
+      });
+
+      expect(bun.isStandaloneExecutable).toBe(true);
+      expect(await reply.text()).toBe("relayed");
+      expect(asked).toEqual(["POST https://api.example.com/v1/messages"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("makes every other member a function that throws an error naming it", () => {
