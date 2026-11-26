@@ -49,6 +49,7 @@
     "e2e:remote-effects": "node e2e/remote-effects.ts",
     "e2e:storage": "node e2e/storage.ts",
     "e2e:terminal": "node e2e/terminal.ts",
+    "e2e:terminal-effects": "node e2e/terminal-effects.ts",
     "e2e:versions": "node e2e/versions.ts",
     "preview": "vite preview",
     "start": "node src/cli/start-ui.ts",

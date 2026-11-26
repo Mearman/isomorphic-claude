@@ -11,6 +11,8 @@ import {
   selection,
   type Range,
 } from "../../e2e/effect-cases/slices.ts";
+import { TERMINAL_CASES } from "../../e2e/terminal-cases/cases.ts";
+import { TERMINAL_RUNS_PER_JOB, runsIn, terminalSlice } from "../../e2e/terminal-cases/slices.ts";
 
 const workflow = readFileSync(
   path.resolve(import.meta.dirname, "../../../../.github/workflows/ci.yml"),
@@ -84,5 +86,31 @@ describe("selection", () => {
   it("refuses both slices at once and a slice it cannot read", () => {
     expect(() => selection({ effects: "0:1", limits: "0:1" })).toThrow("not both");
     expect(() => selection({ limits: "8" })).toThrow("from:to");
+  });
+});
+
+describe("the CI matrix's terminal effects jobs", () => {
+  const jobs = [...workflow.matchAll(/^\s+terminal: "(\d+:\d*)",$/gmu)]
+    .map(([, text = ""]) => rangeOf(text))
+    .sort((a, b) => a.from - b.from);
+  const parts = jobs.map((range) =>
+    terminalSlice(
+      TERMINAL_CASES,
+      `${String(range.from)}:${range.to === Infinity ? "" : String(range.to)}`,
+    ),
+  );
+
+  it("run every case once", () => {
+    expect(parts.flat()).toEqual(TERMINAL_CASES);
+  });
+
+  it("end in an open slice, so a case added at the end is run", () => {
+    expect(jobs.at(-1)?.to).toBe(Infinity);
+  });
+
+  it("each make no more interactive runs than one job has time for", () => {
+    expect(
+      parts.filter((cases) => runsIn(cases) > TERMINAL_RUNS_PER_JOB || cases.length === 0),
+    ).toEqual([]);
   });
 });
