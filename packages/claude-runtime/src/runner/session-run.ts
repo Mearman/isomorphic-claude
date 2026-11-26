@@ -70,16 +70,24 @@ export async function startWorkerRun(
       post(message);
       if (message.type === "done") end();
     });
-    cli.addEventListener("error", (event: Event) => {
-      // An error the thread threw carries its text; a thread whose script could not be loaded gets a plain event with none.
+    /** Ends the run because a thread of it failed, with `failed` saying which. */
+    const lose = (failed: string, event: Event): void => {
+      // An error a thread threw carries its text; a thread whose script could not be loaded gets a plain event with none.
       const reason = event instanceof ErrorEvent ? event.message : "its script could not be loaded";
       post({
         type: "done",
         out: { stdout: "", stderr: "" },
         exit: null,
-        errors: [`runner: the process thread failed: ${reason}`],
+        errors: [`runner: ${failed} failed: ${reason}`],
       });
       end();
+    };
+    cli.addEventListener("error", (event) => {
+      lose("the process thread", event);
+    });
+    // The CLI thread waits on this one inside blocking calls, so without this it would report nothing until a call's own time limit.
+    files.addEventListener("error", (event) => {
+      lose("the thread that serves the files", event);
     });
     files.addEventListener("message", (event) => {
       const failed = serveFailedSchema.parse(event.data);

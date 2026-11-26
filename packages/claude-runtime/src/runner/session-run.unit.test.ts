@@ -24,8 +24,10 @@ class FakeWorker extends EventTarget {
     // The run under test never answers.
   }
 
+  terminated = false;
+
   terminate(): void {
-    // Nothing runs.
+    this.terminated = true;
   }
 }
 
@@ -40,8 +42,14 @@ const SCENARIO: Scenario = {
   assets: {},
 };
 
-/** What a run posts when its CLI thread fires `event`. */
-async function posted(event: Event): Promise<readonly FrameMessage[]> {
+/** The threads a run starts, by the order it starts them in. */
+const THREAD = { files: 0, cli: 1 } as const;
+
+/** What a run posts when the thread `failed` fires `event`. */
+async function posted(
+  event: Event,
+  failed: keyof typeof THREAD = "cli",
+): Promise<readonly FrameMessage[]> {
   vi.stubGlobal("Worker", FakeWorker);
   vi.stubGlobal("ErrorEvent", ThrownError);
   const messages: FrameMessage[] = [];
@@ -52,7 +60,7 @@ async function posted(event: Event): Promise<readonly FrameMessage[]> {
     },
     () => undefined,
   );
-  started.at(-1)?.dispatchEvent(event);
+  started[THREAD[failed]]?.dispatchEvent(event);
   await run;
 
   return messages;
@@ -78,6 +86,26 @@ describe("startWorkerRun when the CLI thread fails", () => {
         exit: null,
         errors: ["runner: the process thread failed: its script could not be loaded"],
       },
+    ]);
+  });
+});
+
+describe("startWorkerRun when the thread that serves the files fails", () => {
+  // The CLI thread waits on that thread inside a blocking call, so it can report nothing itself until the call's own time limit, minutes later.
+  it("ends the run at once and says that thread's script could not be loaded", async () => {
+    expect(await posted(new Event("error"), "files")).toMatchObject([
+      {
+        type: "done",
+        exit: null,
+        errors: ["runner: the thread that serves the files failed: its script could not be loaded"],
+      },
+    ]);
+    expect(started.map((worker) => worker.terminated)).toEqual([true, true]);
+  });
+
+  it("reports the text of an error that thread threw", async () => {
+    expect(await posted(new ThrownError(), "files")).toMatchObject([
+      { errors: ["runner: the thread that serves the files failed: boom"] },
     ]);
   });
 });
