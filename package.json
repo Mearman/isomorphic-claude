@@ -53,6 +53,7 @@
     "coverage:docs": "node packages/claude-runtime/src/docs-coverage/check-docs.ts",
     "dev": "pnpm --filter claude-browser run dev",
     "e2e": "pnpm --filter claude-browser run e2e",
+    "e2e:bundle-facts": "pnpm --filter claude-browser run e2e:bundle-facts",
     "e2e:calls": "pnpm --filter claude-browser run e2e:calls",
     "e2e:credentials": "pnpm --filter claude-browser run e2e:credentials",
     "e2e:effects": "pnpm --filter claude-browser run e2e:effects",

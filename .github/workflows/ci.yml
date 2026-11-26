@@ -146,6 +146,8 @@ jobs:
           - { script: "e2e:calls", bundle: true }
           - { script: "e2e:remote", bundle: true }
           - { script: "e2e:remote-effects", bundle: true, version: "2.1.332" }
+          # The facts about the CLI that recorded limits rest on, read from the bundle of the release the effects script opens the page on.
+          - { script: "e2e:bundle-facts", bundle: true, version: "2.1.332" }
     permissions:
       contents: read
     env:

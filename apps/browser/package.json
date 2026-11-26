@@ -41,6 +41,7 @@
     "build:storybook": "storybook build -o storybook-static",
     "dev": "vite",
     "e2e": "node e2e/run.ts",
+    "e2e:bundle-facts": "node e2e/bundle-facts.ts",
     "e2e:calls": "node e2e/calls.ts",
     "e2e:credentials": "node e2e/credentials.ts",
     "e2e:effects": "node e2e/effects.ts",
