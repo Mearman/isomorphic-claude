@@ -784,14 +784,17 @@ function transformOf(owner: Sink): Transform {
 }
 
 /**
- * The stream class `Class`, callable as Node's are without `new`: on an object that inherits from it (`Writable.call(this, options)` after `util.inherits`, as follow-redirects does) the call builds an instance, moves its own state onto that object and points its writable state at it; on anything else it returns a new instance, as Node's do. With `new`, or `extends`, it is the class itself.
+ * The stream class `Class`, callable as Node's are without `new`: on an object that inherits from it, or for Writable a duplex (`Writable.call(this, options)` after `util.inherits`, as follow-redirects does), the call builds an instance, moves its own state onto that object and points its writable state at it; on anything else it returns a new instance, as Node's do. With `new`, or `extends`, it is the class itself.
  */
 function callable<C extends new (...args: never[]) => Stream>(Class: C): C {
   return new Proxy(Class, {
     apply(target, self: unknown, args: readonly unknown[]): object | undefined {
       const made: unknown = Reflect.construct(target, args);
       if (!(made instanceof Stream)) throw new TypeError(`${target.name} built no stream`);
-      if (!(self instanceof target)) return made;
+      // As Node's Writable does, it also initialises a duplex, which inherits from Readable alone.
+      const initialises =
+        self instanceof target || (made instanceof Writable && self instanceof Duplex);
+      if (!initialises) return made;
       for (const key of Reflect.ownKeys(made)) {
         const descriptor = Reflect.getOwnPropertyDescriptor(made, key);
         if (descriptor !== undefined) Reflect.defineProperty(self, key, descriptor);
