@@ -352,11 +352,7 @@ export interface SmokeScenarioInput {
 /** The scenario that boots a candidate bundle once with `args`, in the same shim environment as a message, with the time the smoke test allows. */
 export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInput): Scenario {
   return {
-    args: [
-      ...asked,
-      ...(exact ? [] : pageArgs(options, sessionId, terminal !== undefined)),
-      ...options.flags,
-    ],
+    args: [...args],
     env: { ...BASE_ENV, DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1" },
     files: seedFiles(STARTING_FILES),
     cwd: "/work",
@@ -401,21 +397,14 @@ function pageDefaults(options: RunOptions): Record<string, string> {
 }
 
 /** The arguments the page adds after the first message in its default mode: the model (none when the field is empty), the tools it allows without asking, edits accepted, and the conversation to resume. */
-function pageArgs(
-  options: RunOptions,
-  sessionId: string | null,
-  interactive: boolean,
-): readonly string[] {
+function pageArgs(options: RunOptions, sessionId: string | null): readonly string[] {
   return [
     ...(options.model === "" ? [] : ["--model", options.model]),
     "--allowedTools",
     "Read Edit Write Grep Glob Bash",
     "--permission-mode",
     "acceptEdits",
-    // An interactive run is a conversation of its own: the printed messages' session is not resumed into it.
-    ...(interactive || sessionId === null || options.flags.some(CONTINUES)
-      ? []
-      : ["--resume", sessionId]),
+    ...(sessionId === null || options.flags.some(CONTINUES) ? [] : ["--resume", sessionId]),
   ];
 }
 
@@ -452,7 +441,7 @@ export function buildScenario({
         ];
 
   return {
-    args: [...asked, ...(exact ? [] : pageArgs(options, sessionId, terminal !== undefined)), ...options.flags],
+    args: [...asked, ...(exact ? [] : pageArgs(options, sessionId)), ...options.flags],
     env: {
       ...BASE_ENV,
       ...(terminal === undefined ? {} : { TERM: "xterm-256color" }),
