@@ -238,9 +238,9 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION": {
-      "reason": "the runner cannot honour it, found on trying: the region only enters the Bedrock host or the signature; with the mock as base URL and auth skipped no request field differs",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "ANTHROPIC_VERTEX_BASE_URL": {
       "evidence": "observed",
@@ -414,9 +414,9 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": {
-      "reason": "With the mock reporting 50000 input tokens, a window of 3000 and a Bash call so the CLI read that usage on a second request, the run made the same two requests and showed no compaction with the variable set and unset; unlike the percentage threshold, the window did not change when the CLI compacts here, so no effect could be shown.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
       "reason": "IDE integration needs a local socket to an editor, which no shape can open.",
@@ -434,9 +434,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_AWS_CHAIN_RESOLVE_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: with the container credentials endpoint held open by the mock the run ended with exit 1 in under 20 seconds with the variable at 3000 and without it (the default is 60000), so the AWS container credentials client's own timeout ends the wait before the variable's does",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
       "evidence": "observed",
@@ -666,9 +666,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
-      "reason": "the runner cannot honour it, found on trying: on the Bedrock route, an interactive run at the page's terminal whose first message is denied access to the model and whose second is answered made the same requests to the same model with it as without it, and a print run ended after the one denied request either way",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT": {
       "evidence": "observed",
@@ -697,9 +697,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": {
-      "reason": "the runner cannot honour it, found on trying: with the mock dropping the first connection, the CLI made the same two requests and succeeded with and without the variable, so the fallback it disables is not distinguished by request count or status",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": {
       "reason": "the runner cannot honour it, found on trying: it matters only to the PushNotification tool, which neither shape of run offers; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -717,9 +717,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_POLICY_SKILLS": {
-      "reason": "the runner cannot honour it, found on trying: a setup run wrote a skill under four candidate managed-skills directories; none loaded with or without the variable, so the runtime shows no managed-skills source",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY": {
       "reason": "the runner cannot honour it, found on trying: with the PowerShell tool on, a call to rmdir of the home directory was refused with 'Remove-Item on system path /home/user is blocked' with the variable at 1 and without it, so the variable does not change the check that fires on the page's Linux paths",
@@ -733,9 +733,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": {
-      "reason": "needs a safety classifier flagging a request; the mock model has no classifier and the mock cannot return one (documented as the behaviour switchModelsOnFlag controls)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION": {
       "reason": "the runner cannot honour it, found on trying: it asks the API for uncompressed responses by changing the request's accept-encoding header, and the page sends its requests through the browser's fetch, which sets that header itself and forbids a page to override it. A run on the 2.1.331 CLI that introduced the variable sent accept-encoding 'gzip, deflate, br, zstd' to the mock with the variable set and without it, so there is no difference to observe.",
@@ -1117,9 +1117,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES": {
-      "reason": "the runner cannot honour it, found on trying: retried with 8 s stalls: the CLI made no non-streaming fallback request, so there is no timeout retry to limit",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_NO_FLICKER": {
       "evidence": "observed",
@@ -1386,9 +1386,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_AWS_CRED_CACHE": {
-      "reason": "the runner cannot honour it, found on trying: on the Bedrock route with AWS keys in the environment every request was signed with the same key id with and without the variable, because the cached chain and the uncached chain resolve the same keys; the two differ only for a credential source that changes between requests, and the page has no AWS config files, credential process or container credentials endpoint it controls",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_SKIP_BEDROCK_AUTH": {
       "evidence": "observed",
@@ -1417,9 +1417,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
-      "reason": "the runner cannot honour it, found on trying: on the Bedrock route, an interactive run at the page's terminal whose first message is denied access to the model and whose second is answered made the same requests to the same model with it as without it, so no remembered denial changed a later request",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY": {
       "evidence": "observed",
@@ -1705,8 +1705,8 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "DISABLE_COST_WARNINGS": {
-      "reason": "the runner cannot honour it, found on trying: no cost warning shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_DOCTOR_COMMAND": {

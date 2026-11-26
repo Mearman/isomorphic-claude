@@ -1,15 +1,17 @@
 import type { Page } from "playwright-core";
 import { startMockMessages, type MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { chooseKind, setGateway, type Outcome } from "./driver.ts";
+import { chooseKind, setGateway, waitForPage, type Outcome } from "./driver.ts";
 import { TERMINAL_CASES } from "./terminal-cases/cases.ts";
 import { terminalFingerprint } from "./terminal-cases/fingerprint.ts";
 import { terminalSlice } from "./terminal-cases/slices.ts";
 import type { TerminalCase, TerminalConditions } from "./terminal-cases/types.ts";
+import { assertSetupRan, SETUP_PERMISSIONS } from "./effect-cases/types.ts";
 import { differences } from "./effect-cases/limit-fingerprint.ts";
 import {
   recordTerminalOutput,
   runAtTerminal,
+  SCREEN_TIMEOUT_MS,
   type TerminalStep,
   type TerminalView,
 } from "./terminal-run.ts";
@@ -88,6 +90,33 @@ async function setCredential(page: Page, firstParty: boolean): Promise<void> {
   if (firstParty) await page.fill("#credential", FIRST_PARTY_KEY);
 }
 
+/** Resets the page and sends one printed message under which the mock makes the tool calls `plan` scripts, then turns the terminal back on. */
+async function prepare(page: Page, plan: NonNullable<TerminalConditions["setup"]>): Promise<void> {
+  const mock = await startMockMessages({ script: "tools", plan });
+  try {
+    await page.click("#reset");
+    await page.click("#interactive");
+    await setGateway(page, mock.port);
+    await setCredential(page, false);
+    await page.fill("#flags", SETUP_PERMISSIONS);
+    await page.fill("#env", "");
+    await page.fill("#prompt", "prepare");
+    await page.click("#run");
+    await waitForPage(
+      page,
+      () =>
+        (document.querySelector("#status")?.textContent.trim() ?? "").startsWith("exit ") &&
+        (document.querySelector("#output")?.textContent ?? "").includes("scripted-tools-done"),
+      "the preparing message to end",
+      SCREEN_TIMEOUT_MS,
+    );
+    assertSetupRan(mock.toolResults());
+    await page.click("#interactive");
+  } finally {
+    await mock.close();
+  }
+}
+
 /** Makes one interactive run under `conditions`, on a mock of its own when they script tool calls. */
 async function runUnder(
   page: Page,
@@ -104,6 +133,7 @@ async function runUnder(
             : { script: "tools", plan: conditions.plan }),
         });
   const mock = own ?? text;
+  if (conditions.setup !== undefined) await prepare(page, conditions.setup);
   await setGateway(page, mock.port);
   await setCredential(page, conditions.firstParty === true);
   const address = `${new URL(page.url()).origin}/gw/${String(mock.port)}`;
@@ -117,6 +147,7 @@ async function runUnder(
         steps: conditions.steps ?? [MESSAGE],
         stopAt: conditions.stopAt,
         exits: conditions.exits,
+        keep: conditions.setup !== undefined,
       },
       false,
     );
@@ -140,13 +171,20 @@ async function runCase(
       WITHOUT
         ? {
             ...(terminalCase.plan === undefined ? {} : { plan: terminalCase.plan }),
+            ...(terminalCase.mock === undefined ? {} : { mock: terminalCase.mock }),
+            ...(terminalCase.setup === undefined ? {} : { setup: terminalCase.setup }),
             ...(terminalCase.steps === undefined ? {} : { steps: terminalCase.steps }),
             ...(terminalCase.firstParty === undefined
               ? {}
               : { firstParty: terminalCase.firstParty }),
+            flags: terminalCase.givenFlags ?? "",
             env: terminalCase.given ?? "",
           }
-        : { ...terminalCase, env: joined(terminalCase.given, terminalCase.env ?? "", "\n") },
+        : {
+            ...terminalCase,
+            env: joined(terminalCase.given, terminalCase.env ?? "", "\n"),
+            flags: joined(terminalCase.givenFlags, terminalCase.flags ?? "", " "),
+          },
     );
     const shown = terminalCase.shows(view);
     if (WITHOUT) {
