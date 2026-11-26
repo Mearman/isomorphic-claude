@@ -292,6 +292,27 @@ describe("installProcess", () => {
     ]);
   });
 
+  it("sends a body Bun's fetch would compress gzipped, as Bun does", async () => {
+    const sent: Request[] = [];
+    const page = fakePage();
+    page.fetch = async (input, init) => {
+      sent.push(new Request(input, init));
+
+      return Promise.resolve(new Response("ok"));
+    };
+    installProcess(page, createProcess({}, page));
+    const bunInit: RequestInit & { compress: string } = {
+      method: "POST",
+      body: "x".repeat(10_000),
+      compress: "gzip",
+    };
+    await page.fetch("https://example.com/a", bunInit);
+    const [request] = sent;
+
+    expect(request?.headers.get("content-encoding")).toBe("gzip");
+    expect((await request?.arrayBuffer())?.byteLength).toBeLessThan(10_000);
+  });
+
   it("returns Node-style timer objects that clear and convert to the browser's id", async () => {
     const page = fakePage();
     installProcess(page, createProcess({}, page));
