@@ -67,7 +67,8 @@
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION": {
       "reason": "The CLI treats the id as a known model for --model validation as well as a picker row, but with the id given to --model and the variable set or unset, an unknown id in this runner ended the same way both times (exit 1 with no request once the assumed window was small), so no change in what the CLI asks the model could be shown.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": {
       "reason": "It only describes a row of the interactive /model picker, which the -p stream-json run never shows.",
@@ -81,7 +82,8 @@
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES": {
       "reason": "ran custom model/pinned Opus alias with the capability list set to effort,thinking, effort, thinking, adaptive_thinking,interleaved_thinking and bogus, against the same runs without it, for claude-opus-4-1, claude-sonnet-4-5 and unknown model ids, with the effort level variable set: model, thinking, output_config, max_tokens and anthropic-beta were identical in every pair, so the list changes no field the CLI sends in a non-interactive run (it feeds the interactive /model and /effort pickers)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL": {
       "evidence": "observed",
@@ -90,7 +92,8 @@
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION": {
       "reason": "The description is also used as the CLI's own description of the Fable alias, but with and without it (the alias pointed at a custom model id and a marker in the description), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": {
       "reason": "It labels a row of the interactive /model picker, which needs a terminal UI the -p stream-json run never draws.",
@@ -119,7 +122,8 @@
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
       "reason": "It declares which capabilities the custom Haiku model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_MODEL": {
       "evidence": "observed",
@@ -133,7 +137,8 @@
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION": {
       "reason": "The description is also used as the model's own description of the Opus alias in the CLI, but with the alias pointed at a custom id and a marker in the description, the marker reached neither the request body nor any message in a run with the variable or without it, so no effect could be shown in a -p run.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME": {
       "reason": "It only labels a row of the interactive /model picker, which a -p stream-json run never renders.",
@@ -142,7 +147,8 @@
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
       "reason": "It declares which capabilities the custom Opus model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL": {
       "evidence": "observed",
@@ -151,7 +157,8 @@
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION": {
       "reason": "The description is also used as the CLI's own description of the Sonnet alias, but with and without it (the alias pointed at a custom model id and a marker in the description), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": {
       "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
@@ -165,7 +172,8 @@
     },
     "ANTHROPIC_FEDERATION_RULE_ID": {
       "reason": "The CLI picks the federation source whenever this and ANTHROPIC_ORGANIZATION_ID are set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN and a caller cannot omit them; a run with both federation variables set beside the page's key authenticated with that key, made no token exchange request and exited 0, so the exchange never runs here and the variable cannot change a request.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_FOUNDRY_API_KEY": {
       "evidence": "observed",
@@ -215,19 +223,23 @@
     },
     "ANTHROPIC_ORGANIZATION_ID": {
       "reason": "The page always injects an API key or OAuth token, which the CLI's documented authentication precedence ranks above federation (confirmed in https://code.claude.com/docs/en/authentication, Authentication precedence: ANTHROPIC_API_KEY is 3, CLAUDE_CODE_OAUTH_TOKEN is 5, profile and federation credentials are 6), so the federation exchange never runs.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_PROFILE": {
       "reason": "The page always injects an API key or OAuth token that takes precedence over a profile, and no step in either shape creates a profile on the home directory.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL": {
       "reason": "the runner cannot honour it, found on trying: a --model haiku run sent the same model with and without it, and a subagent run did too",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION": {
       "reason": "the runner cannot honour it, found on trying: the region only enters the Bedrock host or the signature; with the mock as base URL and auth skipped no request field differs",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_VERTEX_BASE_URL": {
       "evidence": "observed",
@@ -241,7 +253,8 @@
     },
     "ANTHROPIC_WORKSPACE_ID": {
       "reason": "Federation applies only when no API key or OAuth token is set; with the organisation, federation rule and workspace variables and an identity token set, the run's one request still carried x-api-key and no federation exchange happened, because buildScenario always sets an API key or token (and ANTHROPIC_BASE_URL) and a caller cannot omit them",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "API_FORCE_IDLE_TIMEOUT": {
       "reason": "Sets the body idle timeout the CLI hands its HTTP agent, and the runner has no HTTP agent: every request is the browser's fetch, which takes no such option. A reply held quiet mid-stream for 400 s was cut off and asked for again the same way with the variable set and unset (the stream idle watchdog the CLI runs on its own), so nothing the variable adds can be told apart.",
@@ -259,8 +272,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "BASH_DEFAULT_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: a Bash step of sleep 3 with the variable at 1000 still finished with its output: the in-browser shell's sleep is not cut short by the tool timeout, so no timeout shows",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "BASH_MAX_OUTPUT_LENGTH": {
       "evidence": "observed",
@@ -268,16 +282,19 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "BASH_MAX_TIMEOUT_MS": {
-      "reason": "the in-browser shell enforces no Bash timeout: a Bash with timeout 1000 and sleep 4 returned done identically with and without the variable, so no ceiling can be observed",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "BETA_TRACING_ENDPOINT": {
       "reason": "the runner cannot honour it: the OTLP exporter it feeds fails in this runtime before sending anything (a read of 'bind' of undefined), so nothing reaches the mock endpoint",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CCR_FORCE_BUNDLE": {
       "reason": "It is for `claude --cloud`, a claude.ai dispatch that does not produce a stream-json turn here.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": {
       "evidence": "observed",
@@ -286,7 +303,8 @@
     },
     "CLAUDE_AGENT_SDK_MCP_NO_PREFIX": {
       "reason": "It affects only in-process MCP servers an SDK client registers over the stream-json control channel, and the page runs plain -p with no SDK client.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS": {
       "evidence": "observed",
@@ -350,27 +368,33 @@
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
       "reason": "The CLI forces effort support on for models not on its unsupported list, but with --effort high on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku, claude-opus-4-1, claude-opus-4, claude-3-opus and an unknown gateway model id, output_config and thinking were identical with and without the variable in every pair.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
       "reason": "the runner cannot honour it, found on trying: paces an apiKeyHelper from a settings file; the scenario authenticates with the page's key so the helper never runs and no refresh shows",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": {
       "reason": "It stops the CLI opening a published artifact in a local browser, and artifact publishing needs a claude.ai connection and a desktop browser the runner does not have.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS": {
       "reason": "the runner cannot honour it: the artifact tool it configures is not offered in a -p run on this build: the tool list, init line and request are the same with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS_AUTOREACT": {
       "reason": "Artifact comments reach the CLI over a claude.ai connection, which the runner (gateway or API-key/setup-token relay) never opens.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ARTIFACT_PUBLISH_EDITS": {
       "reason": "the runner cannot honour it, found on trying: the Artifact tool is not in the CLI tool list in this runtime",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ATTRIBUTION_HEADER": {
       "evidence": "observed",
@@ -379,7 +403,8 @@
     },
     "CLAUDE_CODE_AUTOMOUNT_ROOTS": {
       "reason": "the runner cannot honour it: it tunes how long upward path lookups wait on an automounter, and the in-browser filesystem has none, so there is nothing for it to act on",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_AUTO_BACKGROUND_WORKER_CHECKIN_SECONDS": {
       "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
@@ -388,7 +413,8 @@
     },
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": {
       "reason": "With the mock reporting 50000 input tokens, a window of 3000 and a Bash call so the CLI read that usage on a second request, the run made the same two requests and showed no compaction with the variable set and unset; unlike the percentage threshold, the window did not change when the CLI compacts here, so no effect could be shown.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
       "reason": "IDE integration needs a local socket to an editor, which no shape can open.",
@@ -396,27 +422,33 @@
     },
     "CLAUDE_CODE_AUTO_MODE_MODEL": {
       "reason": "the runner cannot honour it, found on trying: auto mode reports its safety check unavailable; no classifier request is made",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_AUTO_MODE_SERVER": {
-      "reason": "Ran with --permission-mode auto and the variable at 0: the scripted Bash call completed, init permissionMode auto, and no classifier request reached the mock; the prior pass found the same with it unset. Auto mode needs the real server-side classifier.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_AWS_CHAIN_RESOLVE_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: with the container credentials endpoint held open by the mock the run ended with exit 1 in under 20 seconds with the variable at 3000 and without it (the default is 60000), so the AWS container credentials client's own timeout ends the wait before the variable's does",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
       "reason": "the diff is a TUI rendering: Bash that appends to a file gave an identical tool result and stream with the variable at 1, 0 and unset in print mode",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": {
       "reason": "ran a background subagent with a held reply, with the variable at 0 and unset, with CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1: both runs emitted session_state_changed running then idle in the same order; the host-status difference is on the remote-control channel the page does not have",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BRIDGE_SESSION_ID": {
       "reason": "The CLI sets it itself only under an active Remote Control connection, which needs a claude.ai session and the interactive or remote-control entry point; a page cannot usefully set it and nothing in the runner opens that connection.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BS_AS_CTRL_BACKSPACE": {
       "reason": "It decodes terminal key bytes, and a -p run reads no keyboard input.",
@@ -476,7 +508,8 @@
     },
     "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": {
       "reason": "the runner cannot honour it, found on trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_AGENT_VIEW": {
       "evidence": "observed",
@@ -490,7 +523,8 @@
     },
     "CLAUDE_CODE_DISABLE_ARTIFACT": {
       "reason": "the runner cannot honour it: the artifact tool it removes is not offered in a -p run on this build: it is absent from the init message with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_ATTACHMENTS": {
       "evidence": "observed",
@@ -523,7 +557,8 @@
     },
     "CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF": {
       "reason": "It concerns a background-session supervisor handing work to the session's next process, and the run is one foreground -p process.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP": {
       "reason": "The reap runs only on Bun's memoryPressure process event, which no shim (packages/node-shims/src/shims/process.ts) ever emits, so there is nothing for the variable to disable.",
@@ -531,7 +566,8 @@
     },
     "CLAUDE_CODE_DISABLE_BG_STABLE_PATH": {
       "reason": "It only changes which binary a macOS background-session PTY host re-executes, and there is no PTY host or installed binary here.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": {
       "evidence": "observed",
@@ -540,11 +576,13 @@
     },
     "CLAUDE_CODE_DISABLE_CFC_PROMPT": {
       "reason": "the runner cannot honour it: the Chrome integration section it removes is not in the system prompt of a -p run here: the prompt and tool list are the same with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS": {
-      "reason": "the runner cannot honour it, found on trying: retried with a setup run writing /work/CLAUDE.md: the file's text lands in a user message block the request summary cuts to 60 characters, so with and without cannot be told apart",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_CRON": {
       "evidence": "observed",
@@ -558,7 +596,8 @@
     },
     "CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME": {
       "reason": "the runner cannot honour it, found on trying: after a setup run that loaded a deferred tool, the resumed run offered the same tools and deferred list with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": {
       "evidence": "observed",
@@ -577,15 +616,18 @@
     },
     "CLAUDE_CODE_DISABLE_FEATURE_FLAGS": {
       "reason": "Stops the CLI downloading its feature flags from Anthropic and turns off what needs them, and the runner's fetch reaches only the page origin relays, never Anthropic's flag service, so the CLI has no flags to download with or without the variable: the request, init message and headers the model sees were the same in both.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
       "reason": "the runner cannot honour it, found on trying: no suggestion or survey events in non-interactive output; analytics disabled",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": {
       "reason": "checkpointing only backs files up for /rewind, an interactive command: after a Write and an Edit in a -p run no file-history directory exists under /home/user/.claude with or without the variable, and /rewind is not available to a run",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_FILE_MENTIONS": {
       "evidence": "observed",
@@ -609,11 +651,13 @@
     },
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": {
       "reason": "It governs automatic backgrounding of MCP calls in an interactive session, which a -p run is not.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
       "reason": "the runner cannot honour it, found on trying: on the Bedrock route a 403 with the access-denied message to an unpinned default model ended the run with exit 1 and one request, with and without the variable; the fallback moves a later request to another model and a -p run makes one turn, and a model the page pins never falls back",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT": {
       "evidence": "observed",
@@ -642,27 +686,33 @@
     },
     "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": {
       "reason": "the runner cannot honour it, found on trying: with the mock dropping the first connection, the CLI made the same two requests and succeeded with and without the variable, so the fallback it disables is not distinguished by request count or status",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": {
       "reason": "It only matters to the PushNotification tool, which the CLI does not offer in this run (absent from apps/browser/e2e/remote-flow.ts:TOOL_CLASSES, which fails on any unknown offered tool), and the check reads terminal keyboard focus that no TTY here provides.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": {
       "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS": {
       "reason": "It silences Notification hooks for can_use_tool requests sent to an SDK host, and the page owns the input format so no SDK host or control channel exists.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_POLICY_SKILLS": {
       "reason": "the runner cannot honour it, found on trying: a setup run wrote a skill under four candidate managed-skills directories; none loaded with or without the variable, so the runtime shows no managed-skills source",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY": {
       "reason": "the runner cannot honour it, found on trying: with the PowerShell tool on, a call to rmdir of the home directory was refused with 'Remove-Item on system path /home/user is blocked' with the variable at 1 and without it, so the variable does not change the check that fires on the page's Linux paths",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR": {
       "evidence": "observed",
@@ -672,23 +722,28 @@
     },
     "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": {
       "reason": "needs a safety classifier flagging a request; the mock model has no classifier and the mock cannot return one (documented as the behaviour switchModelsOnFlag controls)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION": {
       "reason": "the runner cannot honour it, found on trying: it asks the API for uncompressed responses by changing the request's accept-encoding header, and the page sends its requests through the browser's fetch, which sets that header itself and forbids a page to override it. A run on the 2.1.331 CLI that introduced the variable sent accept-encoding 'gzip, deflate, br, zstd' to the mock with the variable set and without it, so there is no difference to observe.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_SHELL_HEAD_START": {
       "reason": "It turns off a head start: the CLI runs the shell's start-up files while the model is still writing the session's first Bash command, so the command starts sooner once approved. In the CLI bundle the variable only makes the head-start check return \"switched_off\", and a run without it is the same except for timing: the command, its result and everything the model receives are unchanged. The runner's shell is a shim with no start-up files to run ahead.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_SHIP": {
       "reason": "It turns off the /ship and /steward commands, which the CLI offers only when a server-side feature flag switches them on; the runner's mock model serves no such flag, so the commands are off here with or without the variable. Found on trying with the 2.1.331 CLI that introduced it: a /ship prompt sent one model request and ended the same way with the CLI's own flag override set (CLAUDE_INTERNAL_FC_OVERRIDES enabling the command's flag) as without it, so no difference the variable could make was observable.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
       "reason": "the runner cannot honour it, found on trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT": {
       "evidence": "observed",
@@ -697,7 +752,8 @@
     },
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": {
       "reason": "the runner cannot honour it, found on trying: no title request is made in -p mode either way",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_THINKING": {
       "evidence": "observed",
@@ -706,11 +762,13 @@
     },
     "CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK": {
       "reason": "It only affects `claude ultrareview` and the /ultrareview command, which launch a cloud review from a terminal and are not a stream-json turn.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_ULTRATHINK": {
-      "reason": "ran the prompt 'ultrathink about this' with the variable at 1, 0 and unset, and 'think about this', on claude-sonnet-4-5, claude-sonnet-4-6, claude-opus-4-6, an unknown model and with MAX_THINKING_TOKENS=1024: thinking and output_config were identical in every run, so the keyword changes nothing a non-interactive run sends (it is a prompt-box highlight)",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": {
       "evidence": "observed",
@@ -752,7 +810,8 @@
     },
     "CLAUDE_CODE_ENABLE_AUTO_MODE": {
       "reason": "It enables the auto permission mode, but with and without it (--permission-mode auto in both runs), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
       "reason": "A session recap shown after idle time in an interactive session, never in a one-shot -p run.",
@@ -773,8 +832,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING": {
-      "reason": "With the mock recording every tool's declared input properties as well as the headers and body fields, a run with the variable set and one without sent the same anthropic-beta header and tool schemas, with no fine-grained or eager streaming property in either, so no effect could be shown.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": {
       "evidence": "observed",
@@ -788,11 +848,13 @@
     },
     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": {
       "reason": "the runner cannot honour it, found on trying: no suggestion or survey events in non-interactive output; analytics disabled",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
       "reason": "Affects only the /share slash command, and slash commands are not available in a -p run (README Limits).",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_TASKS": {
       "evidence": "observed",
@@ -801,7 +863,8 @@
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
       "reason": "It switches telemetry on, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": {
       "evidence": "observed",
@@ -815,15 +878,18 @@
     },
     "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY": {
       "reason": "the runner cannot honour it, found on trying: applies to SDK streaming-input sessions that stay idle after a query; the page runs -p, which exits at once, so the delay never runs",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": {
-      "reason": "It turns on the agent teams feature, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": {
       "reason": "the runner cannot honour it: the code mode it enables adds no tool, slash command or request change in a -p run on this build, with the variable set or unset",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_EXTRA_BODY": {
       "evidence": "observed",
@@ -831,12 +897,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": {
-      "reason": "the runner cannot honour it, found on trying: a Read of a 1500-line file returned the same full numbered text with the limit at 100 and unset, so no output limit is applied to the result the model sees here",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE": {
       "reason": "with CLAUDE_CODE_CHILD_SESSION=1 the transcript under /home/user/.claude/projects/-work is written with and without the variable, so the in-browser run is never treated as a nested session that skips persistence",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_FORCE_STRIKETHROUGH": {
       "reason": "It forces terminal strikethrough rendering, and a run with no pty renders nothing to a terminal.",
@@ -865,7 +933,8 @@
     },
     "CLAUDE_CODE_FULL_SIGN_IN_LINK": {
       "reason": "it changes the claude.ai login URL the CLI prints, and the runner signs in only with a key or token, never through a login flow",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GATEWAY_HINT_HEADERS": {
       "evidence": "observed",
@@ -874,31 +943,37 @@
     },
     "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS": {
       "reason": "With the mock holding every /v1/models answer back for 20 s and the timeout set to 500 ms, the run made no /v1/models request at all, with the variable set or unset, so the gateway model discovery this timeout bounds never runs against the page's gateway.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GIT_BASH_PATH": {
       "reason": "It is read only on native Windows to locate bash.exe; the browser shape presents Linux and the remote agent runs commands in bash on a POSIX host.",
       "status": "unsupported"
     },
     "CLAUDE_CODE_GLOB_HIDDEN": {
-      "reason": "the runner cannot honour it, found on trying: the Glob tool fails with and without it because ripgrep is a shim marker with no search program",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: with a hidden file, a .gitignore and an ignored file in the working directory, Glob and Grep returned the same results and the run made the same requests with the variable at 1 and without it",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GLOB_NO_IGNORE": {
-      "reason": "the runner cannot honour it, found on trying: the Glob tool fails because ripgrep is unavailable in the in-browser machine",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: with a hidden file, a .gitignore and an ignored file in the working directory, Glob and Grep returned the same results and the run made the same requests with the variable at 1 and without it",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS": {
-      "reason": "the runner cannot honour it, found on trying: Grep fails here with 'the search program (ripgrep) is not known' with or without the variable, so the search timeout is unreachable",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: Glob and Grep over the working directory returned the same results and the run made the same requests with the timeout at 1 second and without it",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": {
       "reason": "the runner cannot honour it, found on trying: with the value at 1 (its minimum), an active /goal and a background agent held for 100 s, no check-in message reached the model, and the page caps a run at 4 minutes",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
-      "reason": "the runner cannot honour it, found on trying: a 492323 byte request body reached the mock with no content-encoding header and the same content-length with the variable at 0 and without it, because the page reaches the model through its own relay, which the CLI treats as a proxy and so skips compression either way",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: after a Bash step that printed several hundred kilobytes, the next request reached the mock with the same headers and body with the variable at 1 and without it, because the page reaches the model through its own relay, which the CLI treats as a proxy and so skips compressing for",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_HIDE_CWD": {
       "reason": "It hides the working directory in the interactive startup logo, which a -p run never prints.",
@@ -919,11 +994,13 @@
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
       "reason": "it sets the context size at which Claude Code compacts a conversation the person has left idle (the docs: the idleCompaction setting, \"a conversation you leave idle\"), which is interactive-session behaviour; a -p run ends when the reply ends, so no conversation is ever left idle",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_LOOP_KEEPALIVE": {
       "reason": "it changes how an interactive self-paced /loop ends its iterations, and the runner only runs non-interactive -p turns",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": {
       "evidence": "observed",
@@ -987,7 +1064,8 @@
     },
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
       "reason": "the runner cannot honour it, found on trying: an MCP tool call held 20 seconds by the mock returned its text with the variable at 3000 and without it, so the variable did not end a call that was waiting on a reply",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
       "reason": "Claude Code sets it itself when it binds a local inbox socket, and the net shim cannot bind a real one (the CLI's net runs in the worker even in the remote shape).",
@@ -1009,11 +1087,13 @@
     },
     "CLAUDE_CODE_NONBLOCKING_STDOUT": {
       "reason": "It opens a second non-blocking descriptor for a terminal stdout, and the shimmed stdout is a plain buffer with no fd.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES": {
       "reason": "the runner cannot honour it, found on trying: retried with 8 s stalls: the CLI made no non-streaming fallback request, so there is no timeout retry to limit",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_NO_FLICKER": {
       "reason": "Only changes fullscreen TUI rendering, and the run is a -p stream-json run with no pty or TUI.",
@@ -1022,11 +1102,13 @@
     },
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN": {
       "reason": "It is only read by the `claude auth login` subcommand, which cannot run because every run's arguments start with -p and the prompt (scenario.ts buildScenario), and a -p run never exchanges it.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OAUTH_SCOPES": {
       "reason": "Documented as read only together with CLAUDE_CODE_OAUTH_REFRESH_TOKEN, which is read only by the claude auth login subcommand; the page passes its own fixed arguments so that subcommand cannot run, and it needs a real OAuth token exchange.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OAUTH_TOKEN": {
       "reason": "the page sets it itself, so it is refused as an extra variable",
@@ -1040,7 +1122,8 @@
     },
     "CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH": {
       "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OTEL_DIAG_STDERR": {
       "evidence": "observed",
@@ -1049,15 +1132,18 @@
     },
     "CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: with the OTLP exporters pointed at the mock the mock received no export request, so no flush is observable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS": {
       "reason": "The dynamic headers are only used by the OTLP exporter, which sends over node http and so cannot export in either shape; a helper refresh with nothing to send does nothing visible.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so a flush at shutdown cannot be observed",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS": {
       "evidence": "observed",
@@ -1071,7 +1157,8 @@
     },
     "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE": {
       "reason": "The updater only runs when the CLI's own binary path is a Homebrew or WinGet install, and the shimmed process is neither.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_PERFORCE_MODE": {
       "evidence": "observed",
@@ -1080,7 +1167,8 @@
     },
     "CLAUDE_CODE_PLUGIN_CACHE_DIR": {
       "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIRS": {
       "evidence": "observed",
@@ -1090,7 +1178,8 @@
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
       "reason": "the runner cannot honour it, found on trying: the page runs one -p prompt per process and the docs tie reloading to a session that takes more than one prompt, so no reload can happen inside a run; a skill added or edited mid-run was never picked up with the variable at 1, at 0 or unset (the old skill body was loaded every time)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no plugin marketplace can be cloned or refreshed and there is no git operation for the timeout to bound",
@@ -1106,7 +1195,8 @@
     },
     "CLAUDE_CODE_PLUGIN_SEED_DIR": {
       "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY": {
       "reason": "PowerShell tool commands exist only on a Windows host, and neither the presented Linux process nor the Linux sandbox-agent image provides one.",
@@ -1119,7 +1209,8 @@
     },
     "CLAUDE_CODE_PROCESS_WRAPPER": {
       "reason": "It prefixes launches of Claude Code's own binary (the agent-view background service), which a -p run in a worker or on a remote provider never starts.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_PROJECT_DIR_NAME": {
       "evidence": "observed",
@@ -1146,12 +1237,14 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_REMOTE": {
-      "reason": "the runner cannot honour it, found on trying: set only in cloud sessions; echoed empty in the Bash subprocess",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_REMOTE_SESSION_ID": {
-      "reason": "It is an output of Anthropic's cloud sessions, not an input: setting it only pretends to be a cloud session with no transcript behind the link.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_RESTRICTED": {
       "evidence": "observed",
@@ -1204,8 +1297,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SCRIPT_CAPS": {
-      "reason": "the runner cannot honour it, found on trying: needs CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which makes the CLI refuse to start without bubblewrap",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: the CLI reads it only once CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is on, and with the caps set alone a Bash step returned the same and the run made the same requests as without them",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
       "reason": "It scales mouse-wheel scrolling in the fullscreen terminal renderer, which never runs here.",
@@ -1214,19 +1308,23 @@
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
       "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools or request",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: hooks cannot spawn (ENOENT)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SESSION_ID": {
       "reason": "the runner cannot honour it, found on trying: an output variable the CLI sets for tool subprocesses: a Bash echo showed the CLI's own session id even when the page passed another value, so a case would pass without the setting",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SHELL": {
       "reason": "the runner cannot honour it, found on trying: a zsh path still ran bash in the shim",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SHELL_PREFIX": {
       "evidence": "observed",
@@ -1255,7 +1353,8 @@
     },
     "CLAUDE_CODE_SKIP_AWS_CRED_CACHE": {
       "reason": "the runner cannot honour it, found on trying: on the Bedrock route with AWS keys in the environment all three requests were signed with the same key id with and without the variable, because the cached chain and the uncached chain resolve the same keys; the two differ only for a credential source that changes between requests, and the page has no AWS config files, credential process or container credentials endpoint it controls",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SKIP_BEDROCK_AUTH": {
       "evidence": "observed",
@@ -1265,11 +1364,13 @@
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS": {
       "reason": "the runner cannot honour it, found on trying: acts on a failed fast-mode availability check to api.anthropic.com, which the page never makes (the model is the mock)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK": {
       "reason": "the runner cannot honour it, found on trying: fast mode is off (sdk_opt_in_required) and no fast-mode check request appears",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": {
       "evidence": "observed",
@@ -1283,7 +1384,8 @@
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
       "reason": "the runner cannot honour it, found on trying: on the Bedrock route with a model alias pinned, the mock received exactly one request, the turn's own, and no startup model check before it, so a -p run neither writes nor reads the memory of models the account cannot invoke that this variable turns off",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY": {
       "evidence": "observed",
@@ -1297,23 +1399,28 @@
     },
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": {
       "reason": "the runner cannot honour it, found on trying: three startup refusals tried (invalid permission mode, invalid session id, missing MCP config file) wrote the same stderr-only text and no result message with or without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": {
       "reason": "the runner cannot honour it, found on trying: hook commands fail to spawn in the browser worker (spawn ENOENT), so a Stop hook can never block",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
       "reason": "Ran four inline sh -c and bash -c forms (command substitution, eval, redirect, variable-built rm) with and without the variable, twice: identical tool results; no approval prompt surfaces in a -p run on the page, which is where the variable acts.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SUBAGENT_EFFORT": {
       "reason": "the runner cannot honour it, found on trying: with the default model and with an Opus model, with the main conversation at high effort, every request a spawned subagent made carried the main conversation's effort whatever this variable said",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SUBAGENT_HISTORY": {
       "reason": "It changes how a subagent's history is kept, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL": {
       "evidence": "observed",
@@ -1350,7 +1457,8 @@
     },
     "CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: applies only to Agent SDK apps that reload skills mid-session; a -p run never does",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS": {
       "reason": "Observed from interactive runs at the page's terminal on 2.1.331, with an API key and with an OAuth token: with CLAUDE_CODE_SYNC_SKILLS=1 and a 20000 ms wait timeout the CLI reached its prompt and answered, and asked for nothing but the model, as without them. The sync reads the account's claude.ai skills (in the 2.1.331 bundle it starts only for an interactive launch of a session whose account allows it), which neither credential of the page gives.",
@@ -1380,19 +1488,23 @@
     },
     "CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE": {
       "reason": "The CLI sets up the tool memory cgroup through fs reads and writes of /proc and /sys, which the node provider's root confinement refuses and the in-memory provider lacks, so the cap never activates and the exclusion list has nothing to act on.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_TOOL_MEMORY_LIMIT": {
       "reason": "The cap is built by writing a cgroup under /sys/fs/cgroup, which the machine provider's root confinement refuses and the in-browser file tree does not have.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_TRANSCRIPT_LOCAL_GC": {
       "reason": "the runner cannot honour it, found on trying: acts after a compaction once a transcript exceeds 5 MB, which a run of a few mock turns cannot reach",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
       "reason": "It bounds dialogs forwarded to a Remote Control or SDK host, and the run has no such client in either shape.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_USE_ANTHROPIC_AWS": {
       "evidence": "observed",
@@ -1435,19 +1547,23 @@
     },
     "CLAUDE_CODE_WARN_DISK_FREE_GIB": {
       "reason": "the runner cannot honour it, found on trying: no free-space reminder reached the request with the threshold set above any size",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WARN_MEMORY_FREE_GIB": {
       "reason": "With the threshold set at 100000 GiB, far above any machine's free memory, the full text of every message the model received (not a cut-down summary) carried no memory warning with the variable set or unset, so the check this variable tunes produced nothing observable in a -p run here.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS": {
       "reason": "the runner cannot honour it, found on trying: WebFetch is refused here ('requested permissions to use WebFetch') under the page's permission mode, so no fetch runs to be cached",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WEBFETCH_DEADLINE_MS": {
       "reason": "the runner cannot honour it, found on trying: the mock answers non-messages paths at once and WebFetch's domain check needs claude.ai, so no slow download can be made",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR": {
       "evidence": "observed",
@@ -1460,12 +1576,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS": {
-      "reason": "the Workflow tool cannot run a script in the worker: with bypassPermissions a one-agent, an agent plus Promise.all and an agent plus parallel() script each ended 'Dynamic workflow failed: h108 is not a function' and made no agent requests, with and without the variable",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: under bypassPermissions a Workflow call whose script starts two agents returned the same result and the run made the same requests with the variable at 1 and without it, so there is no agent concurrency to bound",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS": {
-      "reason": "a Workflow call in a non-interactive run returns 'Review dynamic workflow before running' (an interactive approval) and starts no agent, with or without the variable, so no sibling requests exist to space",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: under bypassPermissions a Workflow call whose script starts two agents returned the same result and the run made the same requests with the variable set and without it, so there are no sibling requests to space",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG": {
       "reason": "It prints a line above the interactive prompt, and a -p run has no prompt UI.",
@@ -1485,7 +1603,8 @@
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG": {
       "reason": "the runner cannot honour it, found on trying: with CLAUDE_STREAM_IDLE_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS at 1500 and the mock stalling 6 to 8 seconds, runs with the variable at 0, 1 and unset all made one request and succeeded; the stall is not cut short in this worker",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK": {
       "evidence": "observed",
@@ -1494,7 +1613,8 @@
     },
     "CLAUDE_ENABLE_STREAM_WATCHDOG": {
       "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_ENV_FILE": {
       "evidence": "observed",
@@ -1504,7 +1624,8 @@
     },
     "CLAUDE_JOB_DIR": {
       "reason": "the runner cannot honour it, found on trying: the value reaches Bash, and a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk; the bundle reads it only to write an exit-cause file when a background session ends for a named cause, which a -p run on the page never does, so no file appears under it",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_PID": {
       "evidence": "observed",
@@ -1513,11 +1634,13 @@
     },
     "CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX": {
       "reason": "Remote Control is started from an interactive claude.ai-logged-in session or its own command, never in a -p stream-json run, so no session name is generated.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_STREAM_IDLE_TIMEOUT_MS": {
       "reason": "the CLI raises a value below five minutes to five minutes where it times the stream, and ignores one of five minutes or less where it raises the gateway's body timeout, so showing it needs a stream held quiet for over five minutes, longer than the effects script lets a run last; with 1500 and an 8 s mid-stream stall the run completed identically",
@@ -1531,7 +1654,8 @@
     },
     "DISABLE_AUTOUPDATER": {
       "reason": "the runner cannot honour it, found on trying: the page already disables updates and print mode has no update path",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_AUTO_COMPACT": {
       "evidence": "observed",
@@ -1545,7 +1669,8 @@
     },
     "DISABLE_COST_WARNINGS": {
       "reason": "the runner cannot honour it, found on trying: cost warnings appear only in an interactive terminal UI",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_DOCTOR_COMMAND": {
       "evidence": "observed",
@@ -1554,7 +1679,8 @@
     },
     "DISABLE_ERROR_REPORTING": {
       "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools, headers or request",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
       "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
@@ -1563,15 +1689,18 @@
     },
     "DISABLE_FEEDBACK_COMMAND": {
       "reason": "the runner cannot honour it, found on trying: /feedback answered 'isn't available in this environment' with and without the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_GROWTHBOOK": {
       "reason": "the runner cannot honour it, found on trying: feature-flag fetching leaves no trace in the recorded requests or output",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_INSTALLATION_CHECKS": {
       "reason": "the runner cannot honour it, found on trying: no observable difference: the installation warning is a terminal-only notice",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
       "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
@@ -1590,7 +1719,8 @@
     },
     "DISABLE_LOGOUT_COMMAND": {
       "reason": "/logout answers \"/logout isn't available in this environment.\" with and without the variable and the init slash_commands list holds no logout either way: it is a terminal-interface command",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_PROMPT_CACHING": {
       "evidence": "observed",
@@ -1624,7 +1754,8 @@
     },
     "DISABLE_UPDATES": {
       "reason": "the runner cannot honour it, found on trying: the page already disables updates and print mode has no update path",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_UPGRADE_COMMAND": {
       "reason": "It hides an interactive slash command and the run has no slash-command UI.",
@@ -1633,15 +1764,18 @@
     },
     "DO_NOT_TRACK": {
       "reason": "the runner cannot honour it, found on trying: telemetry is already disabled by the page; no observable difference in init or request",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ENABLE_BETA_TRACING_DETAILED": {
       "reason": "Exports spans to an OTLP/HTTP collector, and the CLI's bundled OTLP exporter (0.208.0 sendWithHttp) POSTs through Node's http/https request function with hostname, port and agent, which throws in both shapes.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ENABLE_CLAUDEAI_MCP_SERVERS": {
       "reason": "the runner cannot honour it, found on trying: no claude.ai login, so no MCP servers either way",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ENABLE_PROMPT_CACHING_1H": {
       "evidence": "observed",
@@ -1714,23 +1848,28 @@
     },
     "MCP_CONNECT_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: with the mock's MCP server answering initialize after 20 seconds the server connected with the variable at 2000 and without it, so the variable does not bound the connection of an HTTP server in this client",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_DISCOVERY_CACHE": {
       "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_DISCOVERY_CACHE_MAX_STALE_S": {
       "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_DISCOVERY_CACHE_STRIKES": {
       "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_DISCOVERY_CACHE_TTL_S": {
       "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_OAUTH_CALLBACK_PORT": {
       "reason": "The OAuth redirect needs a real listening local socket and a browser; no shape provides a listener (the remote provider contract has fs, exec and process only: operations.ts:264-270).",
@@ -1768,19 +1907,23 @@
     },
     "NO_PROXY": {
       "reason": "the runner cannot honour it, found on trying: with HTTPS_PROXY and HTTP_PROXY pointing at a port nothing listens on, the run exits 1 with 'unreachable' and sends nothing to the mock, and it does so with NO_PROXY set to * as well, so the list of hosts to reach directly does not let the request past the proxy",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT": {
       "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_LOG_ASSISTANT_RESPONSES": {
       "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_LOG_MANAGED_SETTINGS": {
       "reason": "the runner cannot honour it, found on trying: with the OTLP logs exporter pointed at the mock the mock received no export request, so no event can be read",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_LOG_RAW_API_BODIES": {
       "evidence": "observed",
@@ -1789,43 +1932,53 @@
     },
     "OTEL_LOG_TOOL_CONTENT": {
       "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_LOG_TOOL_DETAILS": {
       "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/logs request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_LOG_USER_PROMPTS": {
       "reason": "the runner cannot honour it, found on trying: with OTEL_EXPORTER_OTLP_ENDPOINT pointed at the mock and logs and metrics exporters set to otlp, the mock received no export request (only the Messages request and a HEAD /api/hello), so no exported event can be read",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_ACCOUNT_UUID": {
       "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so attributes cannot be read",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_ENTRYPOINT": {
       "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_REPOSITORY": {
       "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no /v1/metrics request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES": {
       "reason": "the runner cannot honour it, found on trying: with the OTLP metrics exporter pointed at the mock the mock received no export request, so no datapoint can be read",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_SESSION_ID": {
       "reason": "the runner cannot honour it, found on trying: no OTLP export reaches the mock, so attributes cannot be read",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_METRICS_INCLUDE_VERSION": {
       "reason": "the runner cannot honour it, found on trying: with an OTLP endpoint on the mock, telemetry enabled and the page non-essential-traffic switch overridden, no export request reached the mock; only /v1/messages requests arrived",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "OTEL_RESOURCE_INCLUDE_HOST": {
       "reason": "the runner cannot honour it, found on trying: retried with the mock as OTLP endpoint: no export request arrived; the OTLP exporter fails in this runtime",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "SLASH_COMMAND_TOOL_CHAR_BUDGET": {
       "evidence": "observed",
@@ -1838,8 +1991,9 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "USE_BUILTIN_RIPGREP": {
-      "reason": "Ran Grep with the variable at 0: it fails with the generic search-failed error; the prior pass saw the same with it unset, because ripgrep in the worker is a shim marker with no search program, so system rg versus bundled rg cannot be told apart.",
-      "status": "unsupported"
+      "reason": "the runner cannot honour it, found on trying: Glob and Grep over the working directory returned the same results and the run made the same requests with the variable at 0 and without it, because the in-browser machine has one search program, so a system and a bundled ripgrep cannot be told apart",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
       "evidence": "observed",
@@ -1955,7 +2109,8 @@
     },
     "--advisor": {
       "reason": "the runner cannot honour it, found on trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--agent": {
       "evidence": "observed",
@@ -1969,7 +2124,8 @@
     },
     "--allow-dangerously-skip-permissions": {
       "reason": "It makes the bypass-permissions mode available to switch to, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--allowedTools": {
       "evidence": "observed",
@@ -2003,7 +2159,8 @@
     },
     "--ax-screen-reader": {
       "reason": "It changes terminal TUI rendering, and the run is -p stream-json with no pty.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--bare": {
       "evidence": "observed",
@@ -2037,7 +2194,8 @@
     },
     "--cloud": {
       "reason": "It creates or messages a claude.ai cloud session and exits with a session reference, not a stream-json turn, and needs claude.ai scopes the setup-token and gateway credentials do not carry.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--continue": {
       "evidence": "observed",
@@ -2046,12 +2204,14 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--correlation-id": {
-      "reason": "it only applies with --environment, which the runner does not support: It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",
-      "status": "unsupported"
+      "reason": "the CLI refuses it without --environment, which the runner does not support: a run with it ends with exit 1 and 'Error: --correlation-id requires --environment' before any request",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--dangerously-load-development-channels": {
       "reason": "The description says Claude Code ignores this flag with -p, and the runner is always -p.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--dangerously-skip-permissions": {
       "evidence": "observed",
@@ -2071,7 +2231,8 @@
     },
     "--desktop": {
       "reason": "Opens the Claude Desktop app and exits without a session, so no stream-json turn is produced, and there is no desktop.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--disable-slash-commands": {
       "evidence": "observed",
@@ -2090,11 +2251,13 @@
     },
     "--enable-auto-mode": {
       "reason": "the runner cannot honour it, found on trying: documented as removed in v2.1.111",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--environment": {
       "reason": "It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--exclude-dynamic-system-prompt-sections": {
       "evidence": "observed",
@@ -2122,7 +2285,8 @@
     },
     "--from-pr": {
       "reason": "It opens the session picker and resumes a session, which is interactive and which the page does itself by session id.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--ide": {
       "reason": "IDE connection uses local IDE lockfiles and sockets, which net/http stubs cannot open and a sandbox machine has no IDE for.",
@@ -2161,7 +2325,8 @@
     },
     "--maintenance": {
       "reason": "the runner cannot honour it, found on trying: Setup hooks cannot spawn (ENOENT)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--max-budget-usd": {
       "evidence": "observed",
@@ -2179,8 +2344,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--metadata": {
-      "reason": "it only applies with --environment, which the runner does not support: It dispatches to a self-hosted cloud environment via claude.ai and returns a session instead of a stream-json turn.",
-      "status": "unsupported"
+      "reason": "the CLI refuses it without --environment, which the runner does not support: a run with it ends with exit 1 and 'Error: --metadata requires --environment' before any request",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--model": {
       "evidence": "observed",
@@ -2194,11 +2360,13 @@
     },
     "--no-chrome": {
       "reason": "the runner cannot honour it: there is no Chrome integration in the runner for it to turn off: nothing differs with and without the flag",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--no-session-persistence": {
-      "reason": "the runner cannot honour it, found on trying: a listing of /home/user/.claude/projects from Bash showed the same project directory with and without the flag, and the shell cannot read the transcript files' presence reliably enough to assert a difference",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--output-format": {
       "reason": "the page sets it itself, so it is refused as an extra flag",
@@ -2217,7 +2385,8 @@
     },
     "--permission-prompts": {
       "reason": "the runner cannot honour it, found on trying: no permission prompt arises in the page run: Write outside the working directory succeeded with and without the flag",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--plugin-dir": {
       "evidence": "observed",
@@ -2237,23 +2406,28 @@
     },
     "--prompt-suggestions": {
       "reason": "the runner cannot honour it, found on trying: a one-turn run produced no prompt_suggestion message with or without the flag (very short conversations can produce none)",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--ref": {
-      "reason": "It only applies with --environment, which starts a cloud session from a terminal and is not a stream-json turn in either shape.",
-      "status": "unsupported"
+      "reason": "the CLI refuses it without --cloud or --environment, which the runner does not support: a run with it ends with exit 1 and 'Error: --ref sets the base branch for a cloud session; pass --cloud or --environment' before any request",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--remote": {
       "reason": "Starts a claude.ai cloud session and exits, so it produces no local stream-json turn.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--remote-control": {
       "reason": "It starts an interactive Remote Control session tied to claude.ai and a terminal, and the run is always -p stream-json with no pty.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--remote-control-session-name-prefix": {
       "reason": "It only names Remote Control sessions, which a -p run never starts.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--replay-user-messages": {
       "reason": "It requires --input-format stream-json, which the page owns and refuses, and standard input ends at once, so there are no stdin user messages to replay.",
@@ -2291,7 +2465,8 @@
     },
     "--strict-mcp-config": {
       "reason": "the runner cannot honour it, found on trying: a server declared in /home/user/.claude.json or /work/.mcp.json by a setup run did not connect with the flag or without it (writes to .mcp.json are refused as a sensitive file even with --dangerously-skip-permissions), so there is no second MCP source for the flag to exclude",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--system-prompt": {
       "evidence": "observed",
@@ -2316,11 +2491,13 @@
     },
     "--teleport": {
       "reason": "Resumes a claude.ai cloud session in an interactive terminal, which needs a TTY and exits before a stream-json turn.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--tmux": {
       "reason": "With --worktree it execs into an attached tmux session before any turn runs, which needs a pty and produces no stream-json turn, even though the machine provider has a real tmux.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--tools": {
       "evidence": "observed",

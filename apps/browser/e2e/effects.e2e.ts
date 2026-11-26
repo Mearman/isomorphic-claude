@@ -16,7 +16,7 @@ import { textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { IGNORED_CASES } from "./effect-cases/core.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
-import { LIMIT_CASES, type LimitCase } from "./effect-cases/limits.ts";
+import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
 import type { EffectCase, RunView } from "./effect-cases/types.ts";
 
 /** A narrowed run: `EFFECT_ONLY` keeps the cases that cover a name containing it (a development aid, which skips the checks that need every case), and `EFFECT_SLICE=from:to` keeps the cases at those positions of the full list, so CI runs the suite in parts: the manifest check always runs, and the session-flag cases run in the part that starts at 0. Both are read from the environment: `EFFECT_ONLY` keeps the cases that cover a name containing it, and `EFFECT_SLICE=from:to` keeps the cases at those positions of the full list, so a long suite can be run in parts. */
@@ -44,12 +44,16 @@ function runsSessionCases(): boolean {
   return ONLY === undefined && (SLICE_FROM ?? 0) === 0;
 }
 
-/** Whether this run drives the limit cases: the part of the suite that starts at the first case, or a narrowed run whose `EFFECT_ONLY` is `limit`. */
-function runsLimitCases(): boolean {
-  return runsSessionCases() || ONLY === "limit";
+/** The limit cases this run drives: every one in the part of the suite that starts at the first case or in a run whose `EFFECT_ONLY` is `limit`, and those whose title contains the text after the colon in a run whose `EFFECT_ONLY` is `limit:<text>`, a development aid for working on one case. */
+function chosenLimits(): readonly LimitCase[] {
+  if (runsSessionCases() || ONLY === "limit") return LIMIT_CASES;
+  if (ONLY?.startsWith("limit:") !== true) return [];
+  const part = ONLY.slice("limit:".length);
+
+  return LIMIT_CASES.filter((limit) => limit.title.includes(part));
 }
 
-/** The assertion that a limit case's two runs showed the same. */
+/** The assertion that a limit case's recorded reason still holds. */
 function limitName(limit: Readonly<LimitCase>): string {
   return `[limit] ${limit.title}: the run shows nothing of them`;
 }
@@ -61,7 +65,7 @@ export const ASSERTIONS: readonly string[] = [
   ...(ONLY === undefined
     ? ["the manifest marks exactly the names these cases cover as observed"]
     : []),
-  ...(runsLimitCases() ? LIMIT_CASES.map(limitName) : []),
+  ...chosenLimits().map(limitName),
   ...(runsSessionCases()
     ? [
         "[effect:--continue] a continued run carries the earlier turn in the same session",
@@ -278,33 +282,92 @@ async function runCase(
   }
 }
 
-/** Runs a limit case: a first run that leaves behind what any run leaves on the page, one without the case's settings and one with them. The outcome fails when the last two showed anything different. */
+/** The words typed into the flags field for a limit case's flags under test. */
+function flagText(flags: Readonly<Record<string, string>>): string {
+  return Object.entries(flags)
+    .map(([name, value]) => (value === "" ? name : `${name} ${value}`))
+    .join(" ");
+}
+
+/** The lines typed into the variables field for a limit case's variables under test. */
+function envText(env: Readonly<Record<string, string>>): string {
+  return Object.entries(env)
+    .map(([name, value]) => `${name}=${value}`)
+    .join("\n");
+}
+
+/** How much of each text a failed limit case prints around the first place two parts differ. */
+const DIFF_CONTEXT = 150;
+
+/** Two parts of two runs, each shown from a little before the first character at which they differ. */
+function whereTheyDiffer(without: string | undefined, given: string | undefined): string {
+  const one = without ?? "(absent)";
+  const other = given ?? "(absent)";
+  // Compared by UTF-16 unit, as `slice` counts, so a character outside the basic plane does not shift the place found.
+  const at = Array.from({ length: one.length }, (_, index) => index).find(
+    (index) => one.charCodeAt(index) !== other.charCodeAt(index),
+  );
+  const from = Math.max(0, (at ?? one.length) - DIFF_CONTEXT);
+
+  return `${one.slice(from, from + 4 * DIFF_CONTEXT)} => ${other.slice(from, from + 4 * DIFF_CONTEXT)}`;
+}
+
+/** Two texts for one field, joined with `separator` when both are given. */
+function joined(first: string | undefined, second: string, separator: string): string {
+  return [first ?? "", second].filter((part) => part !== "").join(separator);
+}
+
+/** Runs a limit case under the conditions its reason states: a first run that leaves behind what any run leaves on the page, one without the case's settings and one with them. The outcome fails when the last two showed anything different, when the run without them did not end as the reason says, or when the run with them shows what the reason says it cannot. A case whose reason says the run never reaches a turn makes one run with the settings, which fails the outcome unless it ended having sent no request. */
 async function runLimit(
   page: Page,
   text: MockMessages,
   limit: Readonly<LimitCase>,
   loaded: boolean,
 ): Promise<Outcome> {
-  const names = Object.keys(limit.env);
-  const arm = async (env: string, alreadyLoaded: boolean): Promise<RunView> =>
+  const names = limitNames(limit);
+  const given = limit.given ?? {};
+  const arm = async (
+    settings: Readonly<{ flags: string; env: string }>,
+    alreadyLoaded: boolean,
+  ): Promise<RunView> =>
     runCase(
       page,
       text,
-      { covers: names, env, prompt: "probe a recorded limit", shows: () => undefined },
+      {
+        ...given,
+        covers: names,
+        flags: joined(given.flags, settings.flags, " "),
+        env: joined(given.env, settings.env, "\n"),
+        prompt: given.prompt ?? "probe a recorded limit",
+        shows: () => undefined,
+      },
       alreadyLoaded,
     );
-  await arm("", loaded);
-  const without = fingerprint(await arm("", true));
-  const given = fingerprint(
-    await arm(
-      Object.entries(limit.env)
-        .map(([name, value]) => `${name}=${value}`)
-        .join("\n"),
-      true,
-    ),
-  );
-  const differ = differences(without, given);
-  const ok = differ.length === 0 && without["status"] === "exit 0";
+  const none = { flags: "", env: "" };
+  const settings = { flags: flagText(limit.flags ?? {}), env: envText(limit.env ?? {}) };
+  if (limit.refused === true) {
+    const refused = await arm(settings, loaded);
+    const ok = refused.status.startsWith("exit ") && refused.requests.length === 0;
+    console.log(`CASE ${ok ? "ok" : "FAIL"} ${limitName(limit)}`);
+
+    return {
+      name: limitName(limit),
+      ok,
+      detail: `status "${refused.status}", ${String(refused.requests.length)} requests; output tail ${JSON.stringify(refused.raw.slice(-300))}`,
+    };
+  }
+  await arm(none, loaded);
+  const stream = { stream: limit.stream === true };
+  const without = fingerprint(await arm(none, true), stream);
+  const givenView = await arm(settings, true);
+  const withThem = fingerprint(givenView, stream);
+  const differ = differences(without, withThem);
+  const status = limit.status ?? "exit 0";
+  const contradiction = limit.contradicts?.(givenView);
+  const ok =
+    differ.length === 0 &&
+    without["status"]?.startsWith(status) === true &&
+    contradiction === undefined;
   console.log(`CASE ${ok ? "ok" : "FAIL"} ${limitName(limit)}`);
 
   return {
@@ -312,7 +375,7 @@ async function runLimit(
     ok,
     detail: ok
       ? `${String(names.length)} settings, ${String(Object.keys(without).length)} parts of the run identical`
-      : `status "${String(without["status"])}"; differs on ${differ.map((key) => `${key}: ${String(without[key]).slice(0, 300)} => ${String(given[key]).slice(0, 300)}`).join(" | ")}`,
+      : `status "${String(without["status"])}" (expected "${status}"); ${contradiction ?? "nothing it cannot show"}; differs on ${differ.map((key) => `${key}: ${whereTheyDiffer(without[key], withThem[key])}`).join(" | ")}`,
   };
 }
 
@@ -430,9 +493,9 @@ export async function runEffects(): Promise<Outcome[]> {
       await runGroup(group, BROWSER_ATTEMPTS);
     }, Promise.resolve());
 
-    if (runsLimitCases()) {
+    if (chosenLimits().length > 0) {
       await withPage(harness, async (page) => {
-        await LIMIT_CASES.reduce(async (earlier, limit, index) => {
+        await chosenLimits().reduce(async (earlier, limit, index) => {
           await earlier;
           outcomes.push(await runLimit(page, mock, limit, index > 0));
         }, Promise.resolve());

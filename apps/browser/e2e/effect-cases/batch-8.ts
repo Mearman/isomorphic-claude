@@ -1,5 +1,5 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
-import { initMessage, type EffectCase, type RunView } from "./types.ts";
+import { header, initMessage, type EffectCase, type RunView } from "./types.ts";
 
 /** Loads the MCP server's echo tool through ToolSearch when it is deferred, then calls it once. */
 const MCP_ECHO_PLAN = ({
@@ -565,6 +565,147 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     shows: ({ raw }: Readonly<RunView>): string | undefined =>
       initMessage(raw)?.["product_feedback_disabled"] === false
         ? "the init line reports product feedback enabled"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_REMOTE_SESSION_ID"],
+    // The CLI names the cloud session it is in to the model API with a header of its own; without the variable the header is absent.
+    env: "CLAUDE_CODE_REMOTE_SESSION_ID=probe-remote-session",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      header(request, "x-claude-remote-session-id") === "probe-remote-session"
+        ? "the request named the remote session"
+        : undefined,
+  },
+  {
+    covers: ["BASH_DEFAULT_TIMEOUT_MS"],
+    // The Bash tool's description tells the model the default timeout, which the variable sets.
+    env: "BASH_DEFAULT_TIMEOUT_MS=4321",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.toolDescriptions["Bash"]?.includes("4321") === true
+        ? "the Bash description gave the default timeout"
+        : undefined,
+  },
+  {
+    covers: ["BASH_MAX_TIMEOUT_MS"],
+    // The Bash tool's description tells the model the longest timeout it may ask for, which the variable raises.
+    env: "BASH_MAX_TIMEOUT_MS=987654",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.toolDescriptions["Bash"]?.includes("987654") === true
+        ? "the Bash description gave the longest timeout"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"],
+    // With agent teams on, the Agent tool takes a teammate's name and team; without it the tool has no such inputs.
+    env: "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request?.toolInputs["Agent"]?.includes("team_name") === true
+        ? "the Agent tool took a team name"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_ULTRATHINK"],
+    // A prompt with the keyword gets a reminder asking for deeper reasoning; with the keyword switched off the reminder is left out.
+    env: "CLAUDE_CODE_DISABLE_ULTRATHINK=1",
+    prompt: "ultrathink about this",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request !== undefined &&
+      request.messageText.includes("ultrathink about this") &&
+      !request.messageText.includes("requesting deeper reasoning")
+        ? "the keyword added no reasoning reminder"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"],
+    // With an output limit set, a Read of a long file makes the CLI count the file's tokens with the API before it answers; without one it sends no count.
+    env: "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=100",
+    plan: ({ results }) =>
+      [
+        { tool: "Bash", input: { command: "seq 1 1500 > /work/long.txt", description: "probe" } },
+        { tool: "Read", input: { file_path: "/work/long.txt" } },
+      ][results.length],
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.some(({ url }) => url.startsWith("/v1/messages/count_tokens"))
+        ? "the Read counted the file's tokens"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_CLAUDE_MDS"],
+    // A CLAUDE.md the setup run wrote is in the conversation unless the variable switches the instruction files off.
+    env: "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
+    setup: {
+      plan: ({ results }) =>
+        results.length === 0
+          ? {
+              tool: "Write",
+              input: { file_path: "/work/CLAUDE.md", content: "DISABLE-MDS-MARKER-314\n" },
+            }
+          : undefined,
+    },
+    shows: ({ request, files }: Readonly<RunView>): string | undefined =>
+      files.includes("DISABLE-MDS-MARKER-314") &&
+      request !== undefined &&
+      !request.messageText.includes("DISABLE-MDS-MARKER-314")
+        ? "the CLAUDE.md on disk was left out of the conversation"
+        : undefined,
+  },
+  {
+    covers: ["--no-session-persistence"],
+    // Without the flag the run writes its transcript into the project directory; with it the directory holds none.
+    flags: "--no-session-persistence",
+    plan: ({ results }) =>
+      results.length === 0
+        ? {
+            tool: "Bash",
+            input: {
+              command: "ls /home/user/.claude/projects/-work; echo LISTED",
+              description: "probe",
+            },
+          }
+        : undefined,
+    shows: ({ toolResults }: Readonly<RunView>): string | undefined => {
+      const [listing] = toolResults;
+
+      return listing !== undefined &&
+        listing.text.includes("LISTED") &&
+        !listing.text.includes(".jsonl")
+        ? "no transcript was written"
+        : undefined;
+    },
+  },
+  {
+    covers: ["CLAUDE_CODE_REMOTE"],
+    // A run that takes itself for a cloud session keeps no auto memory, so its init line names no memory directory.
+    env: "CLAUDE_CODE_REMOTE=1",
+    shows: ({ raw }: Readonly<RunView>): string | undefined => {
+      const init = initMessage(raw);
+
+      return init !== undefined && !("memory_paths" in init)
+        ? "the init line named no memory directory"
+        : undefined;
+    },
+  },
+  {
+    covers: ["CLAUDE_CODE_AUTO_MODE_SERVER"],
+    // In auto mode the CLI asks for the server-side safety check with a beta; with the variable at 0 the beta is left out.
+    flags: "--permission-mode auto",
+    env: "CLAUDE_CODE_AUTO_MODE_SERVER=0",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      header(request, "anthropic-beta").includes("afk-mode") &&
+      !header(request, "anthropic-beta").includes("dangerous-tool-use")
+        ? "auto mode ran without the server check's beta"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING"],
+    // The variable marks every offered tool for eager input streaming; without it no tool carries the field.
+    env: "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING=1",
+    shows: ({ request }: Readonly<RunView>): string | undefined =>
+      request !== undefined &&
+      Object.values(request.toolOptions).some(
+        (options) => options["eager_input_streaming"] === true,
+      )
+        ? "the tools were marked for eager input streaming"
         : undefined,
   },
 ];
