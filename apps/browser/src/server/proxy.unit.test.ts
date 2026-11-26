@@ -13,16 +13,21 @@ import { startSandboxAgent } from "sandbox-agent/src/agent.ts";
 import {
   AGENT_REFUSAL,
   agentTarget,
-  anthropicPath,
+  DEFAULT_RELAY_POLICY,
   gatewayTarget,
+  handleRelay,
   handleUpgrade,
   isAgentUrl,
-  isAnthropicUrl,
   isGatewayUrl,
+  isRelayed,
+  isRelayUrl,
   isSameOrigin,
-  proxyToAnthropic,
   proxyToGateway,
   refuse,
+  relayedLocation,
+  relayPolicyFrom,
+  relayTarget,
+  type RelayPolicy,
 } from "./proxy.ts";
 
 const open: http.Server[] = [];
@@ -254,37 +259,127 @@ describe("proxyToGateway", () => {
   });
 });
 
-describe("the Anthropic relay", () => {
-  /** A front server that relays every `/anthropic` request to the server on `upstreamPort`. */
-  async function anthropicFront(upstreamPort: number): Promise<number> {
+describe("relayTarget", () => {
+  it("reads the scheme, the host, the port and the path with its query", () => {
+    expect(relayTarget("/relay/https/api.anthropic.com/v1/messages?beta=true")).toEqual({
+      scheme: "https",
+      host: "api.anthropic.com",
+      port: undefined,
+      path: "/v1/messages?beta=true",
+    });
+    expect(relayTarget("/relay/http/127.0.0.1:8080")).toEqual({
+      scheme: "http",
+      host: "127.0.0.1",
+      port: 8080,
+      path: "/",
+    });
+    expect(relayTarget("/relay/http/[::1]:8080?x=1")).toMatchObject({
+      host: "[::1]",
+      path: "/?x=1",
+    });
+  });
+
+  it("refuses another scheme, a user name or password, an empty host and a malformed port", () => {
+    for (const url of [
+      "/relay/ftp/example.com/x",
+      "/relay/https/user:pass@example.com/x",
+      "/relay/https/user@example.com/x",
+      "/relay/https//x",
+      "/relay/https/example.com:99999/x",
+      "/relay/https",
+      "/relay",
+    ]) {
+      expect(relayTarget(url)).toBeUndefined();
+    }
+  });
+
+  it("names its own urls, so a malformed one is refused and never served as a file", () => {
+    expect(isRelayUrl("/relay")).toBe(true);
+    expect(isRelayUrl("/relay/https/x")).toBe(true);
+    expect(isRelayUrl("/relayed")).toBe(false);
+  });
+});
+
+describe("isRelayed", () => {
+  const target = (url: string) => {
+    const read = relayTarget(url);
+    if (read === undefined) throw new Error(`not a relay url: ${url}`);
+
+    return read;
+  };
+
+  it("reaches Anthropic's hosts over https and loopback ports from 1024 to 65535 by default", () => {
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/https/api.anthropic.com/v1"))).toBe(true);
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/https/platform.claude.com/v1"))).toBe(
+      true,
+    );
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/http/127.0.0.1:41234/mcp"))).toBe(true);
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/http/localhost:1024/"))).toBe(true);
+  });
+
+  it("refuses by default any other host, Anthropic's over plain http, and a privileged loopback port", () => {
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/https/example.com/"))).toBe(false);
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/https/anthropic.com.example.com/"))).toBe(
+      false,
+    );
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/http/api.anthropic.com/"))).toBe(false);
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/http/127.0.0.1/"))).toBe(false);
+    expect(isRelayed(DEFAULT_RELAY_POLICY, target("/relay/http/127.0.0.1:22/"))).toBe(false);
+  });
+
+  it("reaches the hosts the server's configuration lists, and with anyHost every host", () => {
+    const listed: RelayPolicy = { hosts: ["gateway.example.com"], anyHost: false };
+
+    expect(isRelayed(listed, target("/relay/https/gateway.example.com/v1"))).toBe(true);
+    expect(isRelayed(listed, target("/relay/http/eu.gateway.example.com/v1"))).toBe(true);
+    expect(isRelayed(listed, target("/relay/https/example.com/"))).toBe(false);
+    expect(isRelayed({ hosts: [], anyHost: true }, target("/relay/https/example.com/"))).toBe(true);
+  });
+
+  it("is read from the server's environment and from nothing else", () => {
+    expect(relayPolicyFrom({})).toEqual(DEFAULT_RELAY_POLICY);
+    expect(
+      relayPolicyFrom({ RELAY_HOSTS: " a.example, ,b.example ", RELAY_ANY_HOST: "0" }),
+    ).toEqual({ hosts: ["a.example", "b.example"], anyHost: false });
+    expect(relayPolicyFrom({ RELAY_ANY_HOST: "1" }).anyHost).toBe(true);
+    expect(() => relayPolicyFrom({ RELAY_ANY_HOST: "yes" })).toThrow();
+  });
+});
+
+describe("relayedLocation", () => {
+  const target = {
+    scheme: "https",
+    host: "platform.claude.com",
+    port: undefined,
+    path: "/a/b",
+  } as const;
+
+  it("keeps a redirect on the relay, read against the address that was asked for", () => {
+    expect(relayedLocation("https://claude.ai/login?x=1", target)).toBe(
+      "/relay/https/claude.ai/login?x=1",
+    );
+    expect(relayedLocation("/c", target)).toBe("/relay/https/platform.claude.com/c");
+    expect(relayedLocation("d", target)).toBe("/relay/https/platform.claude.com/a/d");
+  });
+
+  it("leaves an address the relay cannot carry as it is", () => {
+    expect(relayedLocation("mailto:someone@example.com", target)).toBe(
+      "mailto:someone@example.com",
+    );
+  });
+});
+
+describe("handleRelay", () => {
+  /** A front server that relays every `/relay` request under `policy`, sending each to the server on `upstreamPort`. */
+  async function relayFront(upstreamPort: number, policy: Readonly<RelayPolicy>): Promise<number> {
     const { port } = await listen((request, response) => {
-      const path = anthropicPath(request.url ?? "");
-      if (path === undefined) refuse(response);
-      else {
-        proxyToAnthropic(
-          request,
-          response,
-          new URL(`http://127.0.0.1:${String(upstreamPort)}`),
-          path,
-        );
-      }
+      handleRelay(request, response, policy, () => `http://127.0.0.1:${String(upstreamPort)}`);
     });
 
     return port;
   }
 
-  it("names its own urls and the path to ask for", () => {
-    expect(isAnthropicUrl("/anthropic/v1/messages")).toBe(true);
-    expect(isAnthropicUrl("/anthropic")).toBe(true);
-    expect(isAnthropicUrl("/anthropic?x=1")).toBe(true);
-    expect(isAnthropicUrl("/anthropic-evil/v1")).toBe(false);
-    expect(isAnthropicUrl("/gw/8080")).toBe(false);
-    expect(anthropicPath("/anthropic/v1/messages?beta=true")).toBe("/v1/messages?beta=true");
-    expect(anthropicPath("/anthropic?x=1")).toBe("/?x=1");
-    expect(anthropicPath("/anthropic")).toBeUndefined();
-  });
-
-  it("passes the key and the body on, drops the browser's origin, referer, cookie and sec headers, and always asks the fixed upstream", async () => {
+  it("passes the key and the body on, drops the browser's origin, referer, cookie and sec headers, and names the target's host", async () => {
     let seen: IncomingHttpHeaders = {};
     let seenUrl = "";
     let seenBody = "";
@@ -293,53 +388,89 @@ describe("the Anthropic relay", () => {
       seenUrl = request.url ?? "";
       void text(request).then((body) => {
         seenBody = body;
-        response.writeHead(200, { "content-type": "text/plain" });
+        response.writeHead(200, { "content-type": "text/plain", "set-cookie": "s=1" });
         response.end("ok");
       });
     });
-    const port = await anthropicFront(upstream.port);
-    const reply = await new Promise<string>((resolve, reject) => {
-      const outgoing = http.request(
-        {
-          host: "127.0.0.1",
-          port,
-          path: "/anthropic/v1/messages",
-          method: "POST",
-          headers: {
-            "x-api-key": "canary-key",
-            authorization: "Bearer canary-token",
-            origin: "http://127.0.0.1:5173",
-            referer: "http://127.0.0.1:5173/",
-            cookie: "a=b",
-            "sec-fetch-mode": "cors",
-            "x-forwarded-for": "1.2.3.4",
+    const port = await relayFront(upstream.port, DEFAULT_RELAY_POLICY);
+    const reply = await new Promise<{ body: string; headers: IncomingHttpHeaders }>(
+      (resolve, reject) => {
+        const outgoing = http.request(
+          {
+            host: "127.0.0.1",
+            port,
+            path: "/relay/https/api.anthropic.com/v1/messages",
+            method: "POST",
+            headers: {
+              "x-api-key": "canary-key",
+              authorization: "Bearer canary-token",
+              origin: "http://127.0.0.1:5173",
+              referer: "http://127.0.0.1:5173/",
+              cookie: "a=b",
+              "sec-fetch-mode": "cors",
+              "x-forwarded-for": "1.2.3.4",
+            },
           },
-        },
-        (incoming) => {
-          void text(incoming).then(resolve, reject);
-        },
-      );
-      outgoing.on("error", reject);
-      outgoing.end('{"model":"m"}');
-    });
+          (incoming) => {
+            void text(incoming).then((body) => {
+              resolve({ body, headers: incoming.headers });
+            }, reject);
+          },
+        );
+        outgoing.on("error", reject);
+        outgoing.end('{"model":"m"}');
+      },
+    );
 
-    expect(reply).toBe("ok");
+    expect(reply.body).toBe("ok");
+    expect(reply.headers["set-cookie"]).toBeUndefined();
     expect(seenUrl).toBe("/v1/messages");
     expect(seenBody).toBe('{"model":"m"}');
     expect(seen["x-api-key"]).toBe("canary-key");
     expect(seen.authorization).toBe("Bearer canary-token");
-    expect(seen.host).toBe(`127.0.0.1:${String(upstream.port)}`);
+    expect(seen.host).toBe("api.anthropic.com");
     for (const name of ["origin", "referer", "cookie", "sec-fetch-mode", "x-forwarded-for"]) {
       expect(seen[name]).toBeUndefined();
     }
+  });
+
+  it("rewrites a redirect to stay on the relay", async () => {
+    const upstream = await listen((_request, response) => {
+      response.writeHead(302, { location: "https://claude.ai/next" });
+      response.end();
+    });
+    const port = await relayFront(upstream.port, DEFAULT_RELAY_POLICY);
+    const reply = await call({ port, path: "/relay/https/platform.claude.com/start" });
+
+    expect(reply.status).toBe(302);
+    expect(reply.headers.location).toBe("/relay/https/claude.ai/next");
+  });
+
+  it("refuses with 403, before connecting anywhere, a host the policy does not admit and a malformed address", async () => {
+    let reached = 0;
+    const upstream = await listen((_request, response) => {
+      reached += 1;
+      response.end("reached");
+    });
+    const port = await relayFront(upstream.port, DEFAULT_RELAY_POLICY);
+
+    const refused = await Promise.all(
+      ["/relay/https/example.com/", "/relay/ftp/example.com/", "/relay"].map(async (path) =>
+        call({ port, path }),
+      ),
+    );
+
+    expect(refused.map((reply) => reply.status)).toEqual([403, 403, 403]);
+    expect(refused.every((reply) => reply.body.includes("refused"))).toBe(true);
+    expect(reached).toBe(0);
   });
 
   it("answers 502 with the reason when the upstream cannot be reached", async () => {
     const dead = await listen(() => undefined);
     const deadPort = dead.port;
     await closeServer(dead.server);
-    const port = await anthropicFront(deadPort);
-    const reply = await call({ port, path: "/anthropic/v1/messages" });
+    const port = await relayFront(deadPort, DEFAULT_RELAY_POLICY);
+    const reply = await call({ port, path: "/relay/https/api.anthropic.com/v1/messages" });
 
     expect(reply.status).toBe(502);
     expect(reply.body).toContain("unreachable");

@@ -5,7 +5,14 @@ import net from "node:net";
 import type { Duplex } from "node:stream";
 import { z } from "zod";
 import { AGENT_PREFIX } from "claude-runtime/host/machine.ts";
-import { ANTHROPIC_PREFIX, PLATFORM_HELLO_PATH } from "claude-runtime/host/scenario.ts";
+import {
+  isAnthropicHost,
+  isLoopbackName,
+  isUnder,
+  RELAY_PREFIX,
+  RELAY_SCHEMES,
+  type RelayScheme,
+} from "claude-runtime/host/relay.ts";
 import { isIsolationHeader } from "./isolation.ts";
 
 /** The path prefix under which the server relays to a gateway on this machine. */
@@ -248,51 +255,150 @@ export function handleUpgrade(request: IncomingMessage, socket: Duplex, head: Bu
   else proxyAgentUpgrade(request, socket, head, target);
 }
 
-/** The one host the Anthropic relay connects to unless a test names another. */
-export const ANTHROPIC_UPSTREAM = "https://api.anthropic.com";
-
-/** Whether a request URL belongs to the Anthropic relay, so a malformed one is refused and not served as a file. */
-export function isAnthropicUrl(url: string): boolean {
-  return (
-    url === ANTHROPIC_PREFIX ||
-    url.startsWith(`${ANTHROPIC_PREFIX}/`) ||
-    url.startsWith(`${ANTHROPIC_PREFIX}?`)
-  );
+/** What the host relay may reach: Anthropic's hosts over https and this machine's loopback ports from 1024 to 65535 always, the hosts the server's own configuration lists, and with `anyHost` every host. A page cannot change it: it is the server's setting, read when the server starts. */
+export interface RelayPolicy {
+  /** Hosts, by name, that the relay reaches besides Anthropic's and the loopback ones; a name stands for itself and every name under it. */
+  readonly hosts: readonly string[];
+  /** Whether the relay reaches every host. */
+  readonly anyHost: boolean;
 }
 
-/** The path and query to ask the Anthropic upstream for, or `undefined` for a URL that is only the prefix. */
-export function anthropicPath(url: string): string | undefined {
-  const rest = url.slice(ANTHROPIC_PREFIX.length);
-  if (rest === "") return undefined;
+/** The relay's reach when the server's configuration names nothing more: Anthropic's hosts and the loopback ports. */
+export const DEFAULT_RELAY_POLICY: RelayPolicy = { hosts: [], anyHost: false };
 
-  return rest.startsWith("?") ? `/${rest}` : rest;
+/** The settings that widen the relay, as the server's environment holds them: `RELAY_HOSTS`, host names separated by commas, and `RELAY_ANY_HOST=1` for every host. */
+export const relayEnvironmentSchema = z.object({
+  RELAY_HOSTS: z
+    .string()
+    .default("")
+    .transform((hosts) =>
+      hosts.split(",").flatMap((host) => (host.trim() === "" ? [] : [host.trim()])),
+    ),
+  RELAY_ANY_HOST: z.enum(["", "0", "1"]).default(""),
+});
+
+/** The relay policy the server's environment sets (see `relayEnvironmentSchema`); throws on a `RELAY_ANY_HOST` other than empty, `0` or `1`. */
+export function relayPolicyFrom(
+  environment: Readonly<Record<string, string | undefined>>,
+): RelayPolicy {
+  const settings = relayEnvironmentSchema.parse({
+    RELAY_HOSTS: environment["RELAY_HOSTS"],
+    RELAY_ANY_HOST: environment["RELAY_ANY_HOST"],
+  });
+
+  return { hosts: settings.RELAY_HOSTS, anyHost: settings.RELAY_ANY_HOST === "1" };
 }
 
-/** The host of the sign-in service whose connectivity address Claude Code asks on its first interactive start. */
-export const PLATFORM_UPSTREAM = "https://platform.claude.com";
+/** Where a host relay request goes: the scheme, the host and port, and the path with any query. */
+export interface RelayTarget {
+  readonly scheme: RelayScheme;
+  /** The host as an address's hostname spells it, with brackets around an IPv6 address. */
+  readonly host: string;
+  /** The port, or undefined for the scheme's own. */
+  readonly port: number | undefined;
+  readonly path: string;
+}
 
-/** The one path the relay asks that service for. */
-const PLATFORM_HELLO_UPSTREAM_PATH = "/v1/oauth/hello";
+/** A relay request: the scheme, the authority, then an optional path or query. */
+const RELAY_URL = new RegExp(`^${RELAY_PREFIX}/(https?)/([^/?#]+)([/?].*)?$`, "u");
 
-/** Whether a request URL names the relay of the sign-in service's connectivity address. */
-export function isPlatformHelloUrl(url: string): boolean {
-  return url.split("?", 1)[0] === PLATFORM_HELLO_PATH;
+/** Whether a request URL belongs to the host relay, so a malformed one is refused and not served as a file. */
+export function isRelayUrl(url: string): boolean {
+  return url === RELAY_PREFIX || url.startsWith(`${RELAY_PREFIX}/`);
 }
 
 /**
- * Relays a `GET` or `HEAD` for the connectivity address of the sign-in service at `upstream`; any other method is refused with 403. The upstream path is fixed, whatever the request's query, so the relay reaches nothing else of that service.
+ * The target of a request URL of the form `/relay/<scheme>/<authority><path>`, or `undefined` when it is not one: an authority must be a host with an optional port and nothing else (no user name, password or path), as a URL parser reads it back.
  */
-export function proxyPlatformHello(
+export function relayTarget(url: string): RelayTarget | undefined {
+  const match = RELAY_URL.exec(url);
+  const [, scheme, authority, rest] = match ?? [];
+  if (scheme === undefined || authority === undefined) return undefined;
+  const carried = RELAY_SCHEMES.find((known) => known === scheme);
+  if (carried === undefined) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(`${carried}://${authority}`);
+  } catch {
+    return undefined;
+  }
+  if (parsed.host !== authority.toLowerCase() || parsed.hostname === "") return undefined;
+  const path = rest ?? "/";
+
+  return {
+    scheme: carried,
+    host: parsed.hostname,
+    port: parsed.port === "" ? undefined : Number(parsed.port),
+    path: path.startsWith("?") ? `/${path}` : path,
+  };
+}
+
+/** The port an `http` address means when it names none. */
+const HTTP_PORT = 80;
+/** The port an `https` address means when it names none. */
+const HTTPS_PORT = 443;
+
+/** Whether the policy lets the relay reach `target`: a loopback port from 1024 to 65535 by either scheme, an Anthropic host over https, a listed host, or any host when the policy says so. */
+export function isRelayed(policy: Readonly<RelayPolicy>, target: Readonly<RelayTarget>): boolean {
+  if (policy.anyHost) return true;
+  if (isLoopbackName(target.host)) {
+    const port = target.port ?? (target.scheme === "https" ? HTTPS_PORT : HTTP_PORT);
+
+    return port >= MIN_GATEWAY_PORT && port <= MAX_GATEWAY_PORT;
+  }
+  if (target.scheme === "https" && isAnthropicHost(target.host)) return true;
+
+  return policy.hosts.some((host) => isUnder(target.host, host));
+}
+
+/** The message a refused host relay request is answered with. */
+export const RELAY_REFUSAL = `refused: ${RELAY_PREFIX}/<scheme>/<host> reaches Anthropic's hosts over https, loopback ports from ${String(MIN_GATEWAY_PORT)} to ${String(MAX_GATEWAY_PORT)}, and the hosts the page server was started with`;
+
+/** Replies 403 with the reason a host relay request was refused. */
+export function refuseRelay(response: ServerResponse): void {
+  response.writeHead(FORBIDDEN, { "content-type": "text/plain; charset=utf-8" });
+  response.end(RELAY_REFUSAL);
+}
+
+/** The origin a target names, such as `https://api.anthropic.com` or `http://127.0.0.1:8080`. */
+export function originOf(target: Readonly<RelayTarget>): string {
+  return `${target.scheme}://${target.host}${target.port === undefined ? "" : `:${String(target.port)}`}`;
+}
+
+/**
+ * Serves a host relay request: refuses one the URL or the policy does not admit, and relays the rest to the target's origin, or to the origin `upstreamOf` names in its place (a test's mock).
+ */
+export function handleRelay(
   request: IncomingMessage,
   response: ServerResponse,
-  upstream: Readonly<URL>,
+  policy: Readonly<RelayPolicy>,
+  upstreamOf: (target: Readonly<RelayTarget>) => string = originOf,
 ): void {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    refuse(response);
+  const target = relayTarget(request.url ?? "/");
+  if (target === undefined || !isRelayed(policy, target)) {
+    refuseRelay(response);
 
     return;
   }
-  proxyToAnthropic(request, response, upstream, PLATFORM_HELLO_UPSTREAM_PATH);
+  proxyToUpstream(request, response, new URL(upstreamOf(target)), target);
+}
+
+/**
+ * A reply's `location` as the page must follow it: an address the relay carries is rewritten to its relay path, read against the address that was asked for, so a redirect stays on the page's origin; any other is left as it is.
+ */
+export function relayedLocation(location: string, target: Readonly<RelayTarget>): string {
+  const asked = new URL(target.path, originOf(target));
+  let next: URL;
+  try {
+    next = new URL(location, asked);
+  } catch {
+    return location;
+  }
+  const scheme = next.protocol.slice(0, -1);
+
+  return RELAY_SCHEMES.some((carried) => carried === scheme)
+    ? `${RELAY_PREFIX}/${scheme}/${next.host}${next.pathname}${next.search}`
+    : location;
 }
 
 /** Request headers the relay never forwards: the page's own origin and storage (the API refuses a browser origin it has not been told to allow), hop-by-hop headers and anything the browser adds about where the request came from. */
@@ -308,36 +414,46 @@ function isBrowserHeader(name: string): boolean {
   );
 }
 
+/** Reply headers the relay never passes back: the isolation headers, which the server owns, and cookies, which would be set on the page's own origin. */
+function isDroppedReplyHeader(name: string): boolean {
+  return isIsolationHeader(name) || name === "set-cookie";
+}
+
 /**
- * Relays `request` to an Anthropic service at `upstream` and streams the reply back unbuffered.
- * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
+ * Relays `request` to `upstream` (the target's own origin, or a test's mock in its place) and streams the reply back unbuffered.
+ * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten to the target's. A reply's cookies are dropped and its `location` is rewritten to the relay (see `relayedLocation`). An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
  */
-export function proxyToAnthropic(
+export function proxyToUpstream(
   request: IncomingMessage,
   response: ServerResponse,
   upstream: Readonly<URL>,
-  path: string,
+  target: Readonly<RelayTarget>,
 ): void {
   const send = upstream.protocol === "https:" ? https.request : http.request;
   const outgoing = send(
     {
       host: upstream.hostname,
       port: upstream.port === "" ? undefined : Number(upstream.port),
-      path,
+      path: target.path,
       method: request.method,
       headers: {
         ...Object.fromEntries(
           Object.entries(request.headers).filter(([name]) => !isBrowserHeader(name)),
         ),
-        host: upstream.host,
+        host: new URL(originOf(target)).host,
       },
     },
     (reply) => {
-      response.writeHead(
-        reply.statusCode ?? BAD_GATEWAY,
-        reply.statusMessage,
-        withoutIsolation(reply.headers),
+      const headers = Object.fromEntries(
+        Object.entries(reply.headers).flatMap(([name, value]): [string, typeof value][] => {
+          if (isDroppedReplyHeader(name)) return [];
+          if (name === "location" && typeof value === "string")
+            return [[name, relayedLocation(value, target)]];
+
+          return [[name, value]];
+        }),
       );
+      response.writeHead(reply.statusCode ?? BAD_GATEWAY, reply.statusMessage, headers);
       response.flushHeaders();
       reply.on("error", () => {
         response.destroy();
@@ -352,7 +468,7 @@ export function proxyToAnthropic(
       return;
     }
     response.writeHead(BAD_GATEWAY, { "content-type": "text/plain; charset=utf-8" });
-    response.end(`${upstream.host} unreachable: ${error.message}`);
+    response.end(`${new URL(originOf(target)).host} unreachable: ${error.message}`);
   });
   response.on("close", () => {
     outgoing.destroy();
