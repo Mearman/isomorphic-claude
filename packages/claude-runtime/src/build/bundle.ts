@@ -64,6 +64,8 @@ export const SHIM_ALIASES: Readonly<Record<string, string>> = {
   buffer: "buffer.ts",
   stream: "stream.ts",
   events: "events.ts",
+  readline: "readline.ts#readline",
+  "readline/promises": "readline.ts#readlinePromises",
   http: "netstubs.ts#http",
   https: "netstubs.ts#https",
   net: "netstubs.ts#net",
@@ -88,7 +90,6 @@ const MISC_ALIASES: ReadonlySet<string> = new Set([
   "async_hooks",
   "vm",
   "module",
-  "readline",
 ]);
 
 /** The name `misc.ts` exports for a built-in whose own name is not a valid identifier. */

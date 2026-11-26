@@ -162,33 +162,3 @@ export const module_ = {
   builtinModules: [],
   isBuiltin: (name: unknown): boolean => Boolean(registered(String(name))),
 };
-
-/** A readline interface that reads nothing and prompts nowhere. */
-class Interface extends EventEmitter {
-  close = (): void => undefined;
-
-  question = (): void => undefined;
-
-  setPrompt = (): void => undefined;
-
-  prompt = (): void => undefined;
-
-  [Symbol.asyncIterator](): AsyncIterableIterator<string> {
-    const iterator: AsyncIterableIterator<string> = {
-      next: async () => Promise.resolve({ value: undefined, done: true }),
-      return: async () => Promise.resolve({ value: undefined, done: true }),
-      [Symbol.asyncIterator]: () => iterator,
-    };
-
-    return iterator;
-  }
-}
-
-/** `readline`: an interface with no input, and terminal helpers that do nothing. */
-export const readline = {
-  createInterface: (): Interface => new Interface(),
-  emitKeypressEvents: (): void => undefined,
-  clearLine: (): void => undefined,
-  cursorTo: (): void => undefined,
-  moveCursor: (): void => undefined,
-};
