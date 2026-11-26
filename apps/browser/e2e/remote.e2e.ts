@@ -29,6 +29,9 @@ import {
   WRITTEN,
   flow,
   indexOf,
+  MONITORED,
+  TIMEOUT_ENV,
+  timeoutFlow,
 } from "./remote-flow.ts";
 
 /** The assertion of each tool that touches the agent's machine. The tag in square brackets is how a reader of the run's output finds a tool; `[mcp-stdio]` marks the one that needs a program that stays up and is talked to. */
@@ -45,6 +48,8 @@ const TOOL_ASSERTIONS: Readonly<Record<string, string>> = {
   EnterWorktree: "[tool-EnterWorktree] the EnterWorktree tool made a real git worktree",
   ExitWorktree:
     "[tool-ExitWorktree] the ExitWorktree tool left the real git worktree and kept its work on disk",
+  Monitor:
+    "[tool-Monitor] the Monitor tool ran its command on the agent's machine, which wrote the real file",
   mcp__e2e__echo:
     "[tool-mcp__e2e__echo][mcp-stdio] a stdio MCP server the CLI started on the agent's machine answered a tool call",
 };
@@ -242,7 +247,7 @@ function prepare(
 /** The CLI's arguments for the run: the scenario's, with the tools the flow calls allowed and the MCP configuration added. */
 function argumentsFor(scenarioArgs: readonly string[], config: string): string[] {
   const allowed = ["Read", "Edit", "Write", "Grep", "Glob", "Bash", "NotebookEdit", "TaskStop"]
-    .concat(["Skill", "EnterWorktree", "ExitWorktree", "mcp__e2e__echo"])
+    .concat(["Skill", "EnterWorktree", "ExitWorktree", "Monitor", "mcp__e2e__echo"])
     .join(" ");
   const index = scenarioArgs.indexOf("--allowedTools");
 
@@ -304,26 +309,46 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
       sessionId: null,
       origin: `http://127.0.0.1:${String(mock.port)}`,
     });
-    const done = await runCli({
-      bundleUrl: pathToFileURL(path.join(DIST, "cli.browser.mjs")).href,
-      assetsPath: path.join(DIST, "assets.json"),
-      url: `ws://127.0.0.1:${String(agent.port)}`,
-      token: TOKEN,
-      args: argumentsFor(scenario.args, config),
-      env: {
-        ...scenario.env,
-        PATH: `${ripgrepDirectory(root)}${path.delimiter}${process.env["PATH"] ?? scenario.env["PATH"] ?? ""}`,
-        ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(mock.port)}`,
-        HOME: path.join(root, "home"),
-        TMPDIR: path.join(root, ".tmp"),
-        CLAUDE_CODE_TMPDIR: path.join(root, ".tmp"),
-        E2E_PROBE: "held",
-        ...options.env,
-      },
-      cwd: work,
-      timeoutMs: TIMEOUT_MS,
-      recordCalls: options.onCalls !== undefined,
+    /** Runs the CLI against the agent with the mock on `port` as its model, and `extra` on top of the run's environment. */
+    const runAgainst = async (port: number, extra: Readonly<Record<string, string>>) =>
+      runCli({
+        bundleUrl: pathToFileURL(path.join(DIST, "cli.browser.mjs")).href,
+        assetsPath: path.join(DIST, "assets.json"),
+        url: `ws://127.0.0.1:${String(agent.port)}`,
+        token: TOKEN,
+        args: argumentsFor(scenario.args, config),
+        env: {
+          ...scenario.env,
+          PATH: `${ripgrepDirectory(root)}${path.delimiter}${process.env["PATH"] ?? scenario.env["PATH"] ?? ""}`,
+          ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(port)}`,
+          HOME: path.join(root, "home"),
+          TMPDIR: path.join(root, ".tmp"),
+          CLAUDE_CODE_TMPDIR: path.join(root, ".tmp"),
+          E2E_PROBE: "held",
+          ...options.env,
+          ...extra,
+        },
+        cwd: work,
+        timeoutMs: TIMEOUT_MS,
+        recordCalls: options.onCalls !== undefined,
+      });
+    const done = await runAgainst(mock.port, {});
+    const timeoutStages = timeoutFlow();
+    const timeoutMock = await startMockMessages({
+      script: "tools",
+      workDir: work,
+      plan: (context) => timeoutStages[context.results.length]?.step(context),
     });
+    let timedOut: Awaited<ReturnType<typeof runAgainst>>;
+    try {
+      timedOut = await runAgainst(timeoutMock.port, TIMEOUT_ENV);
+    } finally {
+      await timeoutMock.close();
+    }
+    const timeoutResults = timeoutMock.toolResults();
+    const timeoutResult = (stage: string): string =>
+      timeoutResults[indexOf(timeoutStages, stage)]?.text ??
+      `<no result: the timeout run did not reach ${stage}>`;
     options.onCalls?.(done.calls);
     check(
       "the CLI runs its scripted tool turns through the remote provider and exits 0",
@@ -370,6 +395,7 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
     const edited = readOrMissing(path.join(work, "a.txt"));
     const written = readOrMissing(path.join(work, FILES.note));
     const shell = readOrMissing(path.join(work, FILES.shell)).trim();
+    const monitored = readOrMissing(path.join(work, FILES.monitor)).trim();
     const notebook = readOrMissing(path.join(work, FILES.notebook));
     const worktrees = path.join(work, ".claude", "worktrees", WORKTREE);
     const listed = spawnSync("git", ["worktree", "list", "--porcelain"], {
@@ -397,6 +423,10 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
       ExitWorktree: [
         ok("exit-worktree") && existsSync(path.join(worktrees, ".git")) && listsWorktree,
         showing("exit-worktree"),
+      ],
+      Monitor: [
+        ok("monitor") && monitored === MONITORED && result("wait-monitor").text.includes(MONITORED),
+        `${showing("monitor")}; file ${JSON.stringify(monitored)}`,
       ],
       mcp__e2e__echo: [result("mcp").text.includes("pong:ping") && ok("mcp"), showing("mcp")],
     };
@@ -428,8 +458,10 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
     );
     check(
       TIMEOUT_ASSERTION,
-      /timed out/i.test(result("timeout").text) && result("check-timeout").text.trim() === "0",
-      `${showing("timeout")}; left ${showing("check-timeout")}`,
+      timedOut.exit === 0 &&
+        /timed out/i.test(timeoutResult("timeout")) &&
+        timeoutResult("check-timeout").trim() === "0",
+      `exit ${String(timedOut.exit)}; ${JSON.stringify(timeoutResult("timeout").slice(0, SNIPPET))}; left ${JSON.stringify(timeoutResult("check-timeout"))}`,
     );
     check(
       STOP_ASSERTION,

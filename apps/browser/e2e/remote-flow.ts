@@ -35,6 +35,7 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = {
   Skill: machine,
   EnterWorktree: machine,
   ExitWorktree: machine,
+  Monitor: machine,
   mcp__e2e__echo: machine,
   Agent: none("starts a subagent that runs the same tools in the CLI's own process"),
   ListAgents: none("lists the subagents the CLI process holds"),
@@ -79,7 +80,11 @@ export const FILES = {
   notebook: "n.ipynb",
   background: "bg.txt",
   shell: "b.txt",
+  monitor: "m.txt",
 } as const;
+
+/** What the Monitor tool's command writes to its file and prints as its one event. */
+export const MONITORED = "monitor-ran-on-the-agent";
 
 /** The text the Write tool is asked to store. */
 export const WRITTEN = "written-by-the-write-tool\n";
@@ -188,6 +193,27 @@ export function flow(work: string): readonly Stage[] {
       }),
     },
     {
+      name: "monitor",
+      step: () => ({
+        tool: "Monitor",
+        input: {
+          command: `echo ${MONITORED} > ${at(FILES.monitor)}; echo ${MONITORED}`,
+          description: "write m.txt and report it",
+          timeout_ms: 30_000,
+        },
+      }),
+    },
+    {
+      name: "wait-monitor",
+      step: () => ({
+        tool: "Bash",
+        input: {
+          command: `n=0; while [ ! -s ${at(FILES.monitor)} ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done; cat ${at(FILES.monitor)}`,
+          description: "wait for the monitor's command",
+        },
+      }),
+    },
+    {
       name: "large-output",
       step: () => ({
         tool: "Bash",
@@ -196,21 +222,6 @@ export function flow(work: string): readonly Stage[] {
           description: "write more output than the provider keeps unread",
         },
       }),
-    },
-    {
-      name: "timeout",
-      step: () => ({
-        tool: "Bash",
-        input: {
-          command: MARKERS.timeout,
-          description: "outlive the timeout",
-          timeout: 2000,
-        },
-      }),
-    },
-    {
-      name: "check-timeout",
-      step: () => counting(MARKERS.timeout),
     },
     {
       name: "start-stop",
@@ -245,6 +256,35 @@ export function flow(work: string): readonly Stage[] {
 
   return stages;
 }
+
+/**
+ * The stages of the timeout run: a foreground Bash command that outlives its timeout, then a count of what is left of it. They run in a CLI process of their own with background tasks turned off (`TIMEOUT_ENV`): a release that can move a command that outlives its timeout to the background does so, and the command then keeps running by design, so only with background tasks off does the CLI end it on its timeout, which is what the stage shows.
+ */
+export function timeoutFlow(): readonly Stage[] {
+  return [
+    {
+      name: "timeout",
+      step: () => ({
+        tool: "Bash",
+        input: {
+          // A command that is only a sleep is refused by releases that send waits to Monitor, before it runs; one that does something first is a command the shell runs, which then outlives its timeout.
+          command: `echo outliving-the-timeout; ${MARKERS.timeout}`,
+          description: "outlive the timeout",
+          timeout: 2000,
+        },
+      }),
+    },
+    {
+      name: "check-timeout",
+      step: () => counting(MARKERS.timeout),
+    },
+  ];
+}
+
+/** What the timeout run is given besides the main run's environment. */
+export const TIMEOUT_ENV: Readonly<Record<string, string>> = {
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+};
 
 /** The index of the stage called `name`. */
 export function indexOf(stages: readonly Stage[], name: string): number {
