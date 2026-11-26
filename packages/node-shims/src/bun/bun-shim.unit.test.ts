@@ -48,6 +48,15 @@ describe("the Bun global", () => {
     expect(bun.which("no-such-command-here", { PATH: path.dirname(process.execPath) })).toBeNull();
   });
 
+  it("checks a command given as a path where it is, without searching PATH", () => {
+    expect(bun.which(process.execPath, { PATH: "/nowhere" })).toBe(process.execPath);
+    expect(
+      bun.which(path.join(path.dirname(process.execPath), "no-such-command-here"), {
+        PATH: path.dirname(process.execPath),
+      }),
+    ).toBeNull();
+  });
+
   it("compares deeply", () => {
     expect(bun.deepEquals({ a: [1] }, { a: [1] })).toBe(true);
     expect(bun.deepEquals({ a: [1] }, { a: [2] })).toBe(false);
