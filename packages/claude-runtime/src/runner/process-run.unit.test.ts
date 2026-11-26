@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrameMessage, Scenario, TerminalInput } from "../host/protocol.ts";
 import { connectInput, nodeHttpFetch, relayedFetch, runProcess } from "./process-run.ts";
 
-
 const RELAY = "http://127.0.0.1:5173/relay";
 
 /** A `fetch` that records the address and method of each request it is asked to make. */
