@@ -17,6 +17,8 @@ import {
   isLoopbackName,
   isUnder,
   RELAY_PREFIX,
+  RELAY_REDIRECT,
+  RELAYED_LOCATION,
   RELAY_SCHEMES,
   type RelayScheme,
 } from "claude-runtime/host/relay.ts";
@@ -527,6 +529,7 @@ function isBrowserHeader(name: string): boolean {
     name === "cookie" ||
     name === "host" ||
     name === "connection" ||
+    name === RELAY_REDIRECT ||
     name.startsWith("sec-") ||
     name.startsWith("x-forwarded-")
   );
@@ -539,7 +542,7 @@ function isDroppedReplyHeader(name: string): boolean {
 
 /**
  * Relays `request` to `upstream` (the target's own origin, or a test's mock in its place) and streams the reply back unbuffered.
- * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten to the target's. A reply's cookies are dropped and its `location` is rewritten to the relay (see `relayedLocation`). An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
+ * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten to the target's. A reply's cookies are dropped and its `location` is rewritten to the relay (see `relayedLocation`), or, for a request that asked for `RELAY_REDIRECT: manual`, sent back as it came in `RELAYED_LOCATION`, so the redirect reaches the client unfollowed. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
  */
 export function proxyToUpstream(
   request: IncomingMessage,
@@ -547,6 +550,7 @@ export function proxyToUpstream(
   upstream: Readonly<URL>,
   target: Readonly<RelayTarget>,
 ): void {
+  const manual = request.headers[RELAY_REDIRECT] === "manual";
   const send = upstream.protocol === "https:" ? https.request : http.request;
   const outgoing = send(
     {
@@ -565,8 +569,9 @@ export function proxyToUpstream(
       const headers = Object.fromEntries(
         Object.entries(reply.headers).flatMap(([name, value]): [string, typeof value][] => {
           if (isDroppedReplyHeader(name)) return [];
-          if (name === "location" && typeof value === "string")
-            return [[name, relayedLocation(value, target)]];
+          if (name === "location" && typeof value === "string") {
+            return manual ? [[RELAYED_LOCATION, value]] : [[name, relayedLocation(value, target)]];
+          }
 
           return [[name, value]];
         }),

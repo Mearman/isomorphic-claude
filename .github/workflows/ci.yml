@@ -221,7 +221,21 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              limits: "40:",
+              limits: "40:48",
+              version: "2.1.332",
+            }
+          - {
+              script: "e2e:effects",
+              browser: true,
+              bundle: true,
+              limits: "48:56",
+              version: "2.1.332",
+            }
+          - {
+              script: "e2e:effects",
+              browser: true,
+              bundle: true,
+              limits: "56:",
               version: "2.1.332",
             }
           # The cases that wait on the CLI's own floors and timings, some for over five minutes, in a job of their own so they fit inside the script's watchdog.

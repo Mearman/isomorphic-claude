@@ -474,6 +474,26 @@ describe("handleRelay", () => {
     expect(reply.headers.location).toBe("/relay/https/claude.ai/next");
   });
 
+  it("hands a redirect back unfollowed, its location as sent, to a client that asks for it, and forwards none of the asking", async () => {
+    let asked: string | undefined = "";
+    const upstream = await listen((request, response) => {
+      asked = request.headers["x-relay-redirect"]?.toString();
+      response.writeHead(302, { location: "/elsewhere" });
+      response.end();
+    });
+    const port = await relayFront(upstream.port, DEFAULT_RELAY_POLICY);
+    const reply = await call({
+      port,
+      path: "/relay/https/platform.claude.com/start",
+      headers: { "x-relay-redirect": "manual" },
+    });
+
+    expect(reply.status).toBe(302);
+    expect(reply.headers.location).toBeUndefined();
+    expect(reply.headers["x-relayed-location"]).toBe("/elsewhere");
+    expect(asked).toBeUndefined();
+  });
+
   it("refuses with 403, before connecting anywhere, a host the policy does not admit and a malformed address", async () => {
     let reached = 0;
     const upstream = await listen((_request, response) => {

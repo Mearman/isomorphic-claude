@@ -5,7 +5,7 @@ import {
   toBase64,
   type BridgeMessage,
 } from "../host/loopback-bridge.ts";
-import { relayAddress } from "../host/relay.ts";
+import { RELAY_REDIRECT, RELAYED_LOCATION, relayAddress } from "../host/relay.ts";
 import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
 
 declare global {
@@ -55,6 +55,29 @@ export function relayedFetch(fetcher: typeof fetch, relay: string): typeof fetch
     if (address === undefined) return fetcher(input, init);
 
     return fetcher(input instanceof Request ? new Request(address, input) : address, init);
+  };
+}
+
+/**
+ * The `fetch` that Node's http and https client of the shims sends with: `fetcher` (the run's relayed fetch), asking the relay for a redirect as a reply of its own and putting its location back, because Node's client must see a redirect unfollowed and the browser's fetch would follow one.
+ * @param fetcher - The `fetch` the requests are made with, the run's relay already applied.
+ */
+export function nodeHttpFetch(fetcher: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const headers = new Headers(input instanceof Request ? input.headers : init?.headers);
+    headers.set(RELAY_REDIRECT, "manual");
+    const response = await fetcher(input, { ...init, headers });
+    const location = response.headers.get(RELAYED_LOCATION);
+    if (location === null) return response;
+    const restored = new Headers(response.headers);
+    restored.delete(RELAYED_LOCATION);
+    restored.set("location", location);
+
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: restored,
+    });
   };
 }
 
@@ -162,6 +185,7 @@ export async function runProcess({
   const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
   if (scenario.relay !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
+    globalThis.__NODE_HTTP_FETCH = nodeHttpFetch(globalThis.fetch);
   }
   if (scenario.loopback !== undefined) {
     const base = scenario.loopback;
