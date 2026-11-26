@@ -3,7 +3,8 @@
  */
 import path from "path-browserify";
 import * as fs from "../fs-port.ts";
-import { SHIM_MARKER, programs } from "../coreutils.ts";
+import { programs } from "../coreutils.ts";
+import { SHIM_MARKER } from "../../shim-program.ts";
 import { findOnPath } from "../path-lookup.ts";
 import type { Environment, Program, ProgramContext } from "../types.ts";
 import { evaluateArithmetic } from "./arith.ts";
