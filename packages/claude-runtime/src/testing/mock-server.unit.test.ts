@@ -596,3 +596,68 @@ describe("startMockMessages", () => {
     expect(running.requests[0]?.receivedAt).toBeGreaterThanOrEqual(before);
   });
 });
+
+describe("the Anthropic API paths a first-party run asks besides the model", () => {
+  it("allows every domain WebFetch asks about, naming it", async () => {
+    const running = await mock({});
+    const answer = await call({
+      port: running.port,
+      path: "/api/web/domain_info?domain=example.com",
+    });
+    expect(JSON.parse(answer.body)).toEqual({ domain: "example.com", can_fetch: true });
+  });
+
+  it("answers the policy limits and metrics opt-out checks with no restriction", async () => {
+    const running = await mock({});
+    const limits = await call({ port: running.port, path: "/api/claude_code/policy_limits" });
+    expect(JSON.parse(limits.body)).toEqual({ restrictions: {} });
+    const metrics = await call({
+      port: running.port,
+      path: "/api/claude_code/organizations/metrics_enabled",
+    });
+    expect(JSON.parse(metrics.body)).toEqual({ metrics_logging_enabled: false });
+  });
+
+  it("records the body of a request that is not to the model as text", async () => {
+    const running = await mock({});
+    await call({
+      port: running.port,
+      path: "/v1/logs",
+      method: "POST",
+      body: '{"resourceLogs":[]}',
+    });
+    expect(running.requests.at(-1)?.text).toBe('{"resourceLogs":[]}');
+  });
+
+  it("holds a request for a held path until it is closed, and answers the rest", async () => {
+    const running = await mock({ holdPaths: ["/slow"] });
+    let answered = false;
+    void call({ port: running.port, path: "/slow?x=1" }).then(
+      () => {
+        answered = true;
+      },
+      () => {
+        answered = true;
+      },
+    );
+    const other = await call({ port: running.port, path: "/fast" });
+    expect(other.status).toBe(200);
+    await setTimeout(CLOSE_GRACE_MS);
+    expect(answered).toBe(false);
+    expect(running.requests.map((request) => request.url)).toContain("/slow?x=1");
+  });
+
+  it("gives a plan the mock's own origin", async () => {
+    const origins: string[] = [];
+    const running = await mock({
+      script: "tools",
+      plan: (context) => {
+        origins.push(context.origin);
+
+        return undefined;
+      },
+    });
+    await ask(running.port, [{ role: "user", content: "go" }]);
+    expect(origins).toEqual([`http://127.0.0.1:${String(running.port)}`]);
+  });
+});

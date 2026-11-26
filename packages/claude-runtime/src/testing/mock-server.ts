@@ -4,6 +4,7 @@ import { text } from "node:stream/consumers";
 import { createGunzip } from "node:zlib";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
+import { serviceAnswer } from "./service-answers.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
@@ -38,6 +39,10 @@ export interface MockOptions {
   mcp?: Readonly<McpServer>;
   /** Serves a plugin archive at `/plugin.zip`: a ZIP of these files, by path. Unset: that path gets the same empty JSON reply as any other. */
   pluginZip?: Readonly<Record<string, string>>;
+  /** Paths, without their query, whose requests the mock holds unanswered until it is closed, so a client's own deadline for them is what ends the wait. Unset: every path is answered. */
+  holdPaths?: readonly string[];
+  /** Feature flags the mock serves at `/api/eval/<client key>`, where Claude Code downloads its feature flags, by name with the value each takes. Unset: that path gets the same empty JSON reply as any other, and every flag keeps its built-in default. */
+  features?: Readonly<Record<string, unknown>>;
 }
 
 /** One tool the mock's MCP server offers. */
@@ -86,6 +91,8 @@ export interface StepContext {
   readonly deferredToolNames: readonly string[];
   /** The results of the tool calls made so far, in order, each in full. */
   readonly results: readonly ToolResult[];
+  /** The mock's own origin, such as `http://127.0.0.1:41234`, for a step whose input names an address the mock serves. */
+  readonly origin: string;
 }
 
 /** One scripted tool call. */
@@ -118,6 +125,8 @@ export interface RequestSummary extends ToolSummary {
   receivedAt: number;
   /** Every header the request carried that had one value, by lower-case name. */
   headers: Readonly<Record<string, string>>;
+  /** The body as text, decoded from gzip when it came compressed, for a request that is not to the messages endpoint (an OTLP export, a check the CLI makes); empty for a model request, whose fields are in `body`. */
+  text: string;
   /** The fields of the request body that a test of a flag or variable reads: what the CLI asked the model for. */
   body: {
     readonly model?: string;
@@ -354,7 +363,7 @@ function summarise(
   url: string,
   request: MessagesRequest,
   headers: IncomingHttpHeaders,
-): RequestSummary {
+): Omit<RequestSummary, "text"> {
   const messages = request.messages ?? [];
   const shape = messages
     .slice(-SHAPE_MESSAGES)
@@ -683,6 +692,8 @@ export async function startMockMessages(
 ): Promise<MockMessages> {
   const script = options.script ?? "text";
   const steps = stepsIn(options.workDir ?? "/work");
+  /** The port the mock listens on, known once it is listening and before any request arrives. */
+  const listening = { port: 0 };
   const requests: RequestSummary[] = [];
   const timers = new Set<NodeJS.Timeout>();
   let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
@@ -729,6 +740,7 @@ export async function startMockMessages(
             toolNames: summariseTools(request.tools ?? []).toolNames,
             deferredToolNames: deferredToolNamesOf(request),
             results: toolResultsOf(request),
+            origin: `http://${LOOPBACK}:${String(listening.port)}`,
           }) ?? (options.plan === undefined ? steps[done] : undefined))
         : undefined;
     if (step !== undefined) {
@@ -786,7 +798,10 @@ export async function startMockMessages(
       request.headers["content-encoding"] === "gzip" ? request.pipe(createGunzip()) : request,
     );
     const sent = parseRequest(raw);
-    const summary = summarise(method, url, sent, request.headers);
+    const summary = {
+      ...summarise(method, url, sent, request.headers),
+      text: url.startsWith("/v1/messages") ? "" : raw,
+    };
     const rpc =
       options.mcp !== undefined && url.split("?")[0] === MCP_PATH
         ? rpcSchema.safeParse(safeJson(raw))
@@ -834,6 +849,17 @@ export async function startMockMessages(
     if ((body.tools?.length ?? 0) > 0) latestResults = toolResultsOf(body);
     if (url.startsWith("/v1/messages/count_tokens")) {
       sendJson(response, { input_tokens: INPUT_TOKENS });
+
+      return;
+    }
+    const pathOnly = url.split("?")[0] ?? url;
+    if (options.holdPaths?.includes(pathOnly) === true) {
+      // The reply is never sent: the held request stays open until the server is closed.
+      return;
+    }
+    const service = serviceAnswer(url, options.features);
+    if (service !== undefined) {
+      sendJson(response, service);
 
       return;
     }
@@ -917,6 +943,7 @@ export async function startMockMessages(
   if (address === null || typeof address === "string") {
     throw new Error("the mock server has no TCP address");
   }
+  listening.port = address.port;
 
   return {
     port: address.port,
