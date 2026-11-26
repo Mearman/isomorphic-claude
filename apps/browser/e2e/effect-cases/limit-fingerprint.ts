@@ -1,7 +1,11 @@
 import { initMessage, type RunView } from "./types.ts";
 
-/** Parts of a run's text that differ between two identical runs: identifiers, the billing header's content hash, and dates and times. */
+/** Parts of a run's text that differ between two identical runs: identifiers, the billing header's content hash, dates and times, the port of the mock a case starts for itself, the names of saved tool output, subagent identifiers and how long a subagent took. */
 const VOLATILE: readonly (readonly [pattern: RegExp, stand: string])[] = [
+  [/127\.0\.0\.1:\d+/gu, "127.0.0.1:<port>"],
+  [/\/tool-results\/[A-Za-z0-9]+/gu, "/tool-results/<id>"],
+  [/\ba[0-9a-f]{16}\b/gu, "<agent id>"],
+  [/<duration_ms>\d+<\/duration_ms>/gu, "<duration_ms><ms></duration_ms>"],
   [/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu, "<uuid>"],
   [/\bcch=[0-9a-f]+/giu, "cch=<hash>"],
   [/\b(msg|toolu|req)_[A-Za-z0-9_]+/gu, "$1_<id>"],
@@ -16,6 +20,20 @@ function steady(text: string): string {
   return VOLATILE.reduce((all, [pattern, stand]) => all.replace(pattern, stand), text);
 }
 
+/** The subtypes of the run's `system` stream lines, in order, with each `session_state_changed` line's state: what a run reports of itself between its turns. */
+function systemSubtypes(raw: string): string {
+  return raw
+    .split("\n")
+    .filter((line) => line.startsWith('{"type":"system"'))
+    .map((line) => {
+      const subtype = /"subtype":"([^"]+)"/u.exec(line)?.[1] ?? "";
+      const state = /"state":"([^"]+)"/u.exec(line)?.[1];
+
+      return state === undefined ? subtype : `${subtype} ${state}`;
+    })
+    .join(", ");
+}
+
 /** The text of the run's final `result` line, or an empty string. */
 function replyOf(raw: string): string {
   return raw.split("\n").find((line) => line.startsWith('{"type":"result"')) === undefined
@@ -24,10 +42,13 @@ function replyOf(raw: string): string {
 }
 
 /**
- * Everything a run shows that a flag or variable could change, as named texts: the status, what each of the CLI's own turns asked the model for, which endpoints it called, what its init line listed and what it answered.
+ * Everything a run shows that a flag or variable could change, as named texts: the status, what each of the CLI's own turns asked the model for and with which headers, which endpoints it called, what its init line listed, what its scripted tool calls returned, the files it left and what it answered; with `stream`, also the system messages it reported between turns.
  * Parts that differ between identical runs are replaced, so two fingerprints differ only when the runs did different things.
  */
-export function fingerprint(view: Readonly<RunView>): Readonly<Record<string, string>> {
+export function fingerprint(
+  view: Readonly<RunView>,
+  { stream = false }: Readonly<{ stream?: boolean }> = {},
+): Readonly<Record<string, string>> {
   const turns = view.requests.filter(
     (request) => request.toolCount > 0 && request.url.startsWith("/v1/messages"),
   );
@@ -37,12 +58,15 @@ export function fingerprint(view: Readonly<RunView>): Readonly<Record<string, st
     const parts: Readonly<Record<string, unknown>> = {
       ...request.body,
       toolNames: request.toolNames,
-      toolDescriptionLengths: request.toolDescriptionLengths,
+      toolInputs: request.toolInputs,
+      toolDescriptions: request.toolDescriptions,
+      toolOptions: request.toolOptions,
       deferredToolNames: request.deferredToolNames,
       messageText: request.messageText,
       headerNames: Object.keys(request.headers).sort(),
-      beta: request.headers["anthropic-beta"],
-      userAgent: request.headers["user-agent"],
+      ...Object.fromEntries(
+        Object.entries(request.headers).map(([name, value]) => [`header ${name}`, value]),
+      ),
     };
 
     return Object.entries(parts).map(
@@ -52,9 +76,12 @@ export function fingerprint(view: Readonly<RunView>): Readonly<Record<string, st
   });
 
   return Object.fromEntries([
-    ["status", view.status],
+    ["status", steady(view.status)],
     ["endpoints", steady(endpoints.join(", "))],
     ["reply", steady(replyOf(view.raw))],
+    ["tool results", steady(JSON.stringify(view.toolResults))],
+    ["files", steady(view.files)],
+    ...(stream ? [["system messages", systemSubtypes(view.raw)] as const] : []),
     ...init.map(([key, value]) => [`init ${key}`, steady(JSON.stringify(value ?? null))] as const),
     ...perTurn,
   ]);

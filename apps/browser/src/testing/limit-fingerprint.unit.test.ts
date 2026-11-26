@@ -11,6 +11,8 @@ function view(system: string, session: string, beta: string): RunView {
     toolNames: ["Bash"],
     toolInputs: {},
     toolDescriptionLengths: { Bash: 1 },
+    toolDescriptions: { Bash: "b" },
+    toolOptions: { Bash: {} },
     deferredToolNames: [],
     messageCount: 1,
     shape: "user",
@@ -36,8 +38,12 @@ const SECOND = "22222222-2222-4222-8222-222222222222";
 
 describe("fingerprint", () => {
   it("is the same for two runs that differ only in identifiers, hashes and dates", () => {
-    const one = fingerprint(view(`cch=abc12; today 2026-01-01; ${FIRST}`, FIRST, "a"));
-    const other = fingerprint(view(`cch=def34; today 2026-01-02; ${SECOND}`, SECOND, "a"));
+    const one = fingerprint(
+      view(`cch=abc12; today 2026-01-01; ${FIRST}; http://127.0.0.1:41000`, FIRST, "a"),
+    );
+    const other = fingerprint(
+      view(`cch=def34; today 2026-01-02; ${SECOND}; http://127.0.0.1:52000`, SECOND, "a"),
+    );
 
     expect(differences(one, other)).toEqual([]);
   });
@@ -46,7 +52,7 @@ describe("fingerprint", () => {
     const one = fingerprint(view("prompt", FIRST, "a"));
     const other = fingerprint(view("another prompt", FIRST, "b"));
 
-    expect(differences(one, other)).toEqual(["turn 0 beta", "turn 0 system"]);
+    expect(differences(one, other)).toEqual(["turn 0 header anthropic-beta", "turn 0 system"]);
   });
 
   it("tells a run that called another endpoint apart", () => {
@@ -58,5 +64,24 @@ describe("fingerprint", () => {
     expect(
       differences(fingerprint(plain), fingerprint({ ...plain, requests: [listing, turn] })),
     ).toEqual(["endpoints"]);
+  });
+
+  it("tells apart runs whose tool descriptions, tool results or files differ", () => {
+    const plain = view("prompt", FIRST, "a");
+    const [turn] = plain.requests;
+    if (turn === undefined) throw new Error("the view has no turn");
+    const described = { ...turn, toolDescriptions: { Bash: "c" } };
+
+    expect(
+      differences(
+        fingerprint(plain),
+        fingerprint({
+          ...plain,
+          requests: [described],
+          toolResults: [{ text: "out", isError: false }],
+          files: "/work/a.txt",
+        }),
+      ),
+    ).toEqual(["files", "tool results", "turn 0 toolDescriptions"]);
   });
 });
