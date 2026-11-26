@@ -129,26 +129,6 @@ export function autoBackgroundDelays(bundle: string, name: string): readonly num
   });
 }
 
-/** How far before the error tracker's exports its module assigns the address it posts reports to. */
-const ERROR_TRACKER_WINDOW = 2000;
-
-/**
- * The hosts of the addresses the module of the CLI's error tracker assigns, read from the quoted `https://` addresses in the `ERROR_TRACKER_WINDOW` characters before its `enqueueErrorLog` export, in order; undefined when there is no such export.
- */
-export function errorTrackerHosts(bundle: string): readonly string[] | undefined {
-  const at = bundle.indexOf("enqueueErrorLog: () =>");
-  if (at === -1) return undefined;
-
-  return [
-    ...bundle
-      .slice(Math.max(0, at - ERROR_TRACKER_WINDOW), at)
-      .matchAll(/"https:\/\/([^/"]+)[^"]*"/gu),
-  ].map((match) => match[1] ?? "");
-}
-
-/** The one host family the error tracker posts to: Datadog's log intake, a third-party service the page server does not relay to. */
-const DATADOG = /(^|[.-])datadoghq\.com$/u;
-
 /** The names the CLI lists as known and reads nowhere: removed upstream and documented as no-ops. */
 const UNREAD = [
   "CLAUDE_CODE_AUTO_BACKGROUND_WORKER_CHECKIN_SECONDS",
@@ -173,18 +153,6 @@ const PROMPT_WINDOW = 200;
 
 /** The bundle facts the bundle-facts script checks. */
 export const BUNDLE_FACTS: readonly BundleFact[] = [
-  {
-    title: "the error tracker posts its reports to Datadog's log intake alone",
-    names: ["DISABLE_ERROR_REPORTING"],
-    holds: (bundle: string): string | undefined => {
-      const hosts = errorTrackerHosts(bundle);
-      if (hosts === undefined) return "no enqueueErrorLog export";
-
-      return hosts.length > 0 && hosts.every((host) => DATADOG.test(host))
-        ? undefined
-        : `${String(hosts.length)} addresses, ${String(hosts.filter((host) => !DATADOG.test(host)).length)} not Datadog's`;
-    },
-  },
   {
     title: "the CLI reads the removed names nowhere: they occur only in its lists of known names",
     names: UNREAD,

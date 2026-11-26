@@ -1706,9 +1706,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "DISABLE_ERROR_REPORTING": {
-      "reason": "the runner cannot honour it: Claude Code sends error reports only to Datadog's log intake (browser-intake-us5-datadoghq.com), a third-party host the page server does not relay to (it relays Anthropic's hosts alone), and only on the Anthropic route with its error-reporting feature flag served on, so with or without the variable no report reaches anything the page can observe",
+      "reason": "the runner cannot honour it yet: Claude Code posts error reports to Datadog's log intake through its own HTTP client, which sends only through Node's https, and the shims make no request through Node's http or https, so no report leaves the run with or without the variable. An http and https client in the shims built on fetch would let a report reach a relay mapping the intake to the test mock",
       "status": "unsupported",
-      "test": "apps/browser/e2e/bundle-facts/facts.ts"
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
       "reason": "the runner cannot honour it, found on trying: /extra-usage is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",

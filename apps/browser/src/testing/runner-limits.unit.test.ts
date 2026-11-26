@@ -114,11 +114,12 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
   },
   {
     fact: "the shims make no request through Node's http or https, so no HTTP agent carries a request",
-    // Claude Code's own HTTP client, which WebFetch's domain check uses, sends through Node's https alone, so the check fails before any download a deadline could time.
+    // Claude Code's own HTTP client sends through Node's https alone: WebFetch's domain check fails before any download a deadline could time, and no error report is posted.
     names: [
       "API_FORCE_IDLE_TIMEOUT",
       "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
       "CLAUDE_CODE_WEBFETCH_DEADLINE_MS",
+      "DISABLE_ERROR_REPORTING",
     ],
     check: () => {
       expect(() => http.request()).toThrow("use fetch");
