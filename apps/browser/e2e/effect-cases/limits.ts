@@ -1,5 +1,6 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 import { initMessage, type EffectCase, type RunView } from "./types.ts";
+import { EXCHANGED, PROFILE_DIR, writeProfile } from "./sign-in.ts";
 
 /** The conditions a recorded reason states, given to both runs of a limit case: what the page, the mock model and the scripted tool calls do whether or not the settings under test are given. */
 export type LimitConditions = Omit<EffectCase, "covers" | "shows">;
@@ -169,6 +170,18 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
       CLAUDE_CODE_TRANSCRIPT_LOCAL_GC: "1",
     },
+  },
+  {
+    // A federation profile written as the Workload Identity Federation reference lays it out, named by ANTHROPIC_PROFILE under Claude Code's own sign-in, is read (the run's init changes) but signs nothing in: the run ends not logged in having made no request, no token exchange among them.
+    title: "a named Anthropic profile",
+    given: {
+      signIn: true,
+      oauthToken: EXCHANGED,
+      setup: { plan: writeProfile },
+      env: `ANTHROPIC_CONFIG_DIR=${PROFILE_DIR}`,
+    },
+    env: { ANTHROPIC_PROFILE: "probe-profile" },
+    refused: true,
   },
   {
     // Each of these acts on an account service or a package manager update the page's runs never reach: the run authenticates with the page's own key and reaches only the mock.

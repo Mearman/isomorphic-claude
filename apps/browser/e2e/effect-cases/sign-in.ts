@@ -8,14 +8,14 @@ const TYPED_KEY = "sk-ant-api03-typed-probe-key";
 const TYPED_TOKEN = "typed-probe-bearer-token";
 
 /** The access token the mock's token endpoint hands out for an exchange it accepts. */
-const EXCHANGED = "mock-federated-access-token";
+export const EXCHANGED = "mock-federated-access-token";
 
 /** What a federation exchange is given: the rule and organisation that name it, and the identity token it trades. */
 const FEDERATION =
   "ANTHROPIC_FEDERATION_RULE_ID=probe-rule\nANTHROPIC_ORGANIZATION_ID=probe-org\nANTHROPIC_IDENTITY_TOKEN=probe.identity.jwt";
 
-/** The Anthropic configuration directory the profile case writes, under the working directory the page keeps. */
-const PROFILE_DIR = "/work/probe-anthropic";
+/** The Anthropic configuration directory the profile limit writes, under the working directory the page keeps. */
+export const PROFILE_DIR = "/work/probe-anthropic";
 
 /** A federation profile, as the Workload Identity Federation reference lays one out (`configs/<profile>.json`), whose identity token is a file beside it. */
 const PROFILE = JSON.stringify({
@@ -29,7 +29,7 @@ const PROFILE = JSON.stringify({
 });
 
 /** A setup run's plan that writes the profile and its identity token. */
-function writeProfile({ results }: Readonly<StepContext>): Step | undefined {
+export function writeProfile({ results }: Readonly<StepContext>): Step | undefined {
   return results.length === 0
     ? {
         tool: "Bash",
@@ -131,18 +131,6 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
         Object.values(request.form ?? {}).includes("probe-workspace"),
       )
         ? "the exchange named the workspace"
-        : undefined,
-  },
-  {
-    covers: ["ANTHROPIC_PROFILE"],
-    signIn: true,
-    oauthToken: EXCHANGED,
-    setup: { plan: writeProfile },
-    // With no profile named, no active_config file and no profile called `default`, the CLI has nothing to sign in with.
-    env: `ANTHROPIC_CONFIG_DIR=${PROFILE_DIR}\nANTHROPIC_PROFILE=probe-profile`,
-    shows: (view) =>
-      exchanges(view).length > 0 && bearing(view, EXCHANGED).length > 0
-        ? "the named profile's identity token was exchanged and the model called with the exchanged token"
         : undefined,
   },
   {
