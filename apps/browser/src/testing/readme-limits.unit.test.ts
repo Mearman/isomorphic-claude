@@ -9,6 +9,7 @@ import { bundleBrowser } from "claude-runtime/build/bundle.ts";
 import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
 import { StageError } from "claude-runtime/latest/errors.ts";
 import { loadClaudeCode, type LoadSteps } from "claude-runtime/latest/orchestrator.ts";
+import { resolveFrom } from "providers-contract/paths.ts";
 import { BUNDLE_FACTS } from "../../e2e/bundle-facts/facts.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -208,6 +209,14 @@ const README_LIMITS: readonly ReadmeLimit[] = [
         .filter((file) => MACHINE_MANAGER.test(readFileSync(file, "utf8")));
 
       expect(managing).toEqual([]);
+    },
+  },
+  {
+    statement: "The sandbox is never a Windows machine",
+    because: "a rule of the project: Windows is left unsupported by decision",
+    check: () => {
+      // A path that begins with a drive is read as a relative one, so no path on such a machine can be told to a provider.
+      expect(resolveFrom("/work", "C:\\a.txt")).toBe("/work/C:\\a.txt");
     },
   },
   {
