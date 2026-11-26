@@ -12,6 +12,7 @@ import { registry as netRegistry } from "./netstubs.ts";
 import * as os from "./os.ts";
 import path, { win32 } from "./path.ts";
 import * as promises from "./promises.ts";
+import { readline, readlinePromises } from "./readline.ts";
 import * as stream from "./stream.ts";
 import * as tty from "./tty.ts";
 import * as url from "./url.ts";
@@ -45,7 +46,8 @@ export interface NodeModules {
   async_hooks: typeof misc.async_hooks;
   vm: typeof misc.vm;
   module: typeof misc.module_;
-  readline: typeof misc.readline;
+  readline: typeof readline;
+  "readline/promises": typeof readlinePromises;
   "stream/promises": typeof promises.streamPromises;
   "timers/promises": typeof promises.timersPromises;
   "stream/web": typeof promises.streamWeb;
@@ -108,7 +110,8 @@ const modules: NodeModules = {
   async_hooks: misc.async_hooks,
   vm: misc.vm,
   module: misc.module_,
-  readline: misc.readline,
+  readline,
+  "readline/promises": readlinePromises,
   "stream/promises": promises.streamPromises,
   "timers/promises": promises.timersPromises,
   "stream/web": promises.streamWeb,
