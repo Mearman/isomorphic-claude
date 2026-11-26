@@ -51,6 +51,18 @@ export type SetupRun = SetupSettings &
       }
   );
 
+/** How the page hosts a run as an Agent SDK host: the prompt and each later message go to the run's open standard input, and the page answers its control requests. */
+export interface HostedRun {
+  /** Messages sent to the same process after the prompt, each once the CLI has answered the one before (or has written nothing for a while). */
+  readonly followUps?: readonly string[];
+  /** How the person answers each permission request the CLI sends the page; `"none"` leaves every one waiting. Defaults to `"allow"`. */
+  readonly permissions?: "allow" | "deny" | "none";
+  /** How long each permission request waits in the page before the person answers it, in milliseconds; at once when not given. */
+  readonly answerAfterMs?: number;
+  /** Leaves standard input open after the last message, so the run ends only when the CLI exits by itself or at the page's time limit; otherwise the input is ended once the last message has been answered. */
+  readonly holdInput?: true;
+}
+
 /** A flag or variable the page passes to the CLI, and what the run shows when the CLI acted on it. */
 export interface EffectCase {
   /** The manifest names this case shows taking effect: every one must be a supported entry, and the case must fail if the CLI stopped acting on any of them. */
@@ -65,6 +77,8 @@ export interface EffectCase {
   readonly model?: string;
   /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, and the page server relays it to the case's mock. */
   readonly firstParty?: true;
+  /** Runs with the page as the run's Agent SDK host (its SDK host toggle on): see `HostedRun`. In exact mode the flags must ask for stream-json input. */
+  readonly host?: HostedRun;
   /** The prompt sent. Defaults to a line naming the case. */
   readonly prompt?: string;
   /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */
@@ -73,6 +87,8 @@ export interface EffectCase {
   readonly fault?: MockOptions["fault"];
   /** The input token count every reply of the mock reports, so a case can make the CLI see a full context window. */
   readonly inputTokens?: number;
+  /** The prompt-cache read every reply of the mock reports in its usage, so the CLI takes its cache to be warm. */
+  readonly cacheReadTokens?: number;
   /** Makes the mock answer a Bedrock streaming request in AWS event-stream framing, so a Bedrock client gets a reply it accepts; `"untyped"` leaves the content type header out of that reply. */
   readonly bedrockStream?: "eventstream" | "untyped";
   /** Makes the mock serve an MCP server over HTTP at `{mock}/mcp` with these tools, so `--mcp-config` can declare a server that connects. */
