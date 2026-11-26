@@ -53,7 +53,7 @@ export const scenarioSchema = z.object({
   relay: z.string().optional(),
   /** The page server's loopback bridge (`ws://<origin>/loopback`, see `loopback-bridge.ts`): each port the process listens on is opened there as `<loopback>/<port>`, so connections to that port on the server's machine reach it. Absent means a port the process listens on is reached only from inside the process. */
   loopback: z.string().optional(),
-  /** The CLI's sign-in files the page holds (see `held.ts`), by name in the CLI's configuration directory: the run has them in memory only, never written to the session's store or to a sandbox agent, and hands them back in its `done` message. Absent means none. */
+  /** The credentials the CLI wrote for itself that the page holds (see `held.ts`), by held name: the run has them in memory only, never written to the session's store or to a sandbox agent, and hands them back in its `done` message. Absent means none. */
   held: filesSchema.optional(),
   /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's (see `onMachine` in `machine.ts`). Absent means the machine in memory. */
   machine: remoteMachineSchema.optional(),
@@ -77,7 +77,7 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     out: outputSchema,
     exit: z.number().nullable(),
     files: filesSchema.optional(),
-    /** The sign-in files the run held when it ended, by name (see `held.ts`); absent from a run that held none, such as a smoke test. */
+    /** The credentials the run held when it ended, by held name (see `held.ts`); absent from a run that held none, such as a smoke test. */
     held: filesSchema.optional(),
     errors: z.array(z.string()),
   }),

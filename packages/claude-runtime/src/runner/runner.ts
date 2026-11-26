@@ -6,7 +6,7 @@ import {
   type Scenario,
   type TerminalInput,
 } from "../host/protocol.ts";
-import { configDirOf, isHeldPath } from "../host/held.ts";
+import { heldAt, heldLocations, heldPath } from "../host/held.ts";
 import { describeError, keptFiles, keptText } from "./dump.ts";
 import { runProcess } from "./process-run.ts";
 import { startWorkerRun } from "./session-run.ts";
@@ -37,13 +37,17 @@ function input(deliver: (message: TerminalInput) => void): void {
   });
 }
 
-/** Runs the CLI of `scenario` on a file system in this frame's memory, seeded from the scenario's files and the sign-in files the page holds. */
+/** Runs the CLI of `scenario` on a file system in this frame's memory, seeded from the scenario's files and the credentials the page holds. */
 async function runInMemory(scenario: Readonly<Scenario>): Promise<void> {
-  const configDir = configDirOf(scenario.env["CLAUDE_CONFIG_DIR"], scenario.env["HOME"] ?? "/");
+  const locations = heldLocations(scenario.env, scenario.env["HOME"] ?? "/");
   window.__VFS = {
     ...scenario.files,
     ...Object.fromEntries(
-      Object.entries(scenario.held ?? {}).map(([name, text]) => [`${configDir}/${name}`, text]),
+      Object.entries(scenario.held ?? {}).flatMap(([key, text]) => {
+        const path = heldPath(key, locations);
+
+        return path === undefined ? [] : [[path, text]];
+      }),
     ),
   };
   const dump = (): Record<string, Uint8Array> =>
@@ -57,11 +61,11 @@ async function runInMemory(scenario: Readonly<Scenario>): Promise<void> {
       const decoder = new TextDecoder();
 
       return Object.fromEntries(
-        Object.entries(dump()).flatMap(([path, bytes]) =>
-          isHeldPath(path, configDir)
-            ? [[path.slice(configDir.length + 1), decoder.decode(bytes)]]
-            : [],
-        ),
+        Object.entries(dump()).flatMap(([path, bytes]) => {
+          const at = heldAt(path, locations);
+
+          return at === undefined ? [] : [[at.key, decoder.decode(bytes)]];
+        }),
       );
     },
   });
