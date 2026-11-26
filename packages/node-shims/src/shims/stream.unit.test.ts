@@ -483,6 +483,16 @@ describe("a stream initialised in Node's older way", () => {
     });
   });
 
+  it("lets Writable initialise a duplex it is called on, as Node's does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const Writable = stream === shim ? shim.nodeStreams.Writable : stream.Writable;
+      const duplex = new stream.Duplex({ read: () => undefined });
+      log.push(Reflect.apply(Writable, duplex, []) === undefined);
+      log.push(duplex instanceof stream.Duplex);
+      await settle();
+    });
+  });
+
   it("returns a new stream when called on no stream, as Node's does", async () => {
     await expectSameAsNode(async (stream, log) => {
       const made: unknown = Reflect.apply(
