@@ -10,6 +10,7 @@ import { BATCH_6_CASES } from "./batch-6.ts";
 import { BATCH_7_CASES } from "./batch-7.ts";
 import { BATCH_8_CASES } from "./batch-8.ts";
 import { CORE_CASES } from "./core.ts";
+import { EXACT_MODE_CASES } from "./exact-mode.ts";
 import { TERMINAL_CASES } from "../terminal-cases/cases.ts";
 import type { EffectCase } from "./types.ts";
 
@@ -25,6 +26,7 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...BATCH_8_CASES,
   ...BATCH_6_CASES,
   ...BATCH_5_CASES,
+  ...EXACT_MODE_CASES,
 ];
 
 /** The names the end-to-end scripts show taking effect with checks of their own, which are not cases: two runs in one session, a run on the remote machine provider, or an interactive run at the page's terminal. */

@@ -81,7 +81,7 @@ export const defaultOptions: Options = {
   env: "",
 };
 
-/** The flags the page owns: the run is non-interactive with streamed JSON output, which the page parses, and the page resumes the conversation itself. */
+/** The flags the page owns in its default mode: the run is non-interactive with streamed JSON output, which the page parses, and the page resumes the conversation itself. In exact mode the person may type any of them. */
 export const RESERVED_FLAGS: ReadonlySet<string> = new Set([
   "-p",
   "--print",
@@ -133,11 +133,13 @@ function flagName(word: string): string {
   return word.split("=", 1)[0] ?? word;
 }
 
-/** The extra flags the page may add: words that do not set a flag the page owns. A value word after a flag is not a flag name. */
-function checkFlags(text: string): readonly string[] | string {
+/** The extra flags the page may add: in the default mode, words that do not set a flag the page owns (a value word after a flag is not a flag name); in exact mode, any words. */
+function checkFlags(text: string, exact: boolean): readonly string[] | string {
   const words = splitWords(text);
   if (typeof words === "string") return words;
-  const owned = words.find((word) => word.startsWith("-") && RESERVED_FLAGS.has(flagName(word)));
+  const owned = exact
+    ? undefined
+    : words.find((word) => word.startsWith("-") && RESERVED_FLAGS.has(flagName(word)));
 
   return owned === undefined
     ? words
@@ -235,14 +237,20 @@ function authOf(options: Options, credential: Credential): Auth | string {
   return { kind: "gateway", port };
 }
 
-/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an unusable limit means fifteen minutes. */
+/** What the options are checked with besides the typed fields: the credential (the gateway when not given) and whether the run is in exact mode. */
+export interface ValidationContext {
+  readonly credential?: Credential;
+  readonly exact?: boolean;
+}
+
+/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an unusable limit means fifteen minutes. In exact mode the flags the page owns in its default mode may be typed too. */
 export function validateOptions(
   options: Options,
-  credential: Credential = noCredential,
+  { credential = noCredential, exact = false }: ValidationContext = {},
 ): Validation {
   const auth = authOf(options, credential);
   if (typeof auth === "string") return { ok: false, message: auth };
-  const flags = checkFlags(options.flags);
+  const flags = checkFlags(options.flags, exact);
   if (typeof flags === "string") return { ok: false, message: flags };
   const env = checkEnv(options.env);
   if (typeof env === "string") return { ok: false, message: env };
@@ -276,6 +284,8 @@ export interface ScenarioInput {
   readonly terminal?: TerminalSize;
   /** The page's own origin, which proxies the gateway at `/gw/<port>` and the Anthropic API at `/anthropic`. */
   readonly origin: string;
+  /** Exact mode: the prompt (when there is one) and the typed flags are the CLI's whole argument list, and the shim environment, the typed variables and the credential its whole environment, with none of the page's own options, defaults or resumption. */
+  readonly exact?: boolean;
 }
 
 /** The files the CLI starts with: the shim programs it expects to find, and `files` on top. */
@@ -352,10 +362,42 @@ function authEnv(auth: Auth, origin: string): Record<string, string> {
     : { ...base, CLAUDE_CODE_OAUTH_TOKEN: auth.secret };
 }
 
+/** The variables the page sets in its default mode: the model field's model (none when the field is empty, so the CLI's own choice or a typed `ANTHROPIC_MODEL` stands), the effort, no updates and no telemetry or nonessential traffic. A typed variable replaces any of them; exact mode sets none. */
+function pageDefaults(options: RunOptions): Record<string, string> {
+  return {
+    ...(options.model === ""
+      ? {}
+      : { ANTHROPIC_MODEL: options.model, ANTHROPIC_SMALL_FAST_MODEL: options.model }),
+    CLAUDE_CODE_EFFORT_LEVEL: options.effort,
+    DISABLE_AUTOUPDATER: "1",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    DISABLE_TELEMETRY: "1",
+  };
+}
+
+/** The arguments the page adds after the first message in its default mode: the model (none when the field is empty), the tools it allows without asking, edits accepted, and the conversation to resume. */
+function pageArgs(
+  options: RunOptions,
+  sessionId: string | null,
+  interactive: boolean,
+): readonly string[] {
+  return [
+    ...(options.model === "" ? [] : ["--model", options.model]),
+    "--allowedTools",
+    "Read Edit Write Grep Glob Bash",
+    "--permission-mode",
+    "acceptEdits",
+    // An interactive run is a conversation of its own: the printed messages' session is not resumed into it.
+    ...(interactive || sessionId === null || options.flags.some(CONTINUES)
+      ? []
+      : ["--resume", sessionId]),
+  ];
+}
+
 /** A scenario before the page has said which bundle runs it: the page adds the bundle's URL and assets when it hosts the frame. */
 export type RunScenario = Omit<Scenario, "bundleUrl" | "assets">;
 
-/** The scenario for one message: the CLI arguments and environment of the earlier plain page, resuming `sessionId` when there is one. */
+/** The scenario for one message: the CLI arguments and environment of the earlier plain page, resuming `sessionId` when there is one; in exact mode, only the prompt and flags the person typed, the shim environment, the typed variables and the credential. */
 export function buildScenario({
   prompt,
   options,
@@ -363,39 +405,25 @@ export function buildScenario({
   sessionId,
   origin,
   terminal,
+  exact = false,
 }: ScenarioInput): RunScenario {
+  const first = prompt === "" ? [] : [prompt];
   // The first message goes before the options: `--allowedTools` takes every word that follows it.
   const asked =
-    terminal === undefined
-      ? ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
-      : prompt === ""
-        ? []
-        : [prompt];
+    exact || terminal !== undefined
+      ? first
+      : ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
 
   return {
     args: [
       ...asked,
-      "--model",
-      options.model,
-      "--allowedTools",
-      "Read Edit Write Grep Glob Bash",
-      "--permission-mode",
-      "acceptEdits",
-      // An interactive run is a conversation of its own: the printed messages' session is not resumed into it.
-      ...(terminal !== undefined || sessionId === null || options.flags.some(CONTINUES)
-        ? []
-        : ["--resume", sessionId]),
+      ...(exact ? [] : pageArgs(options, sessionId, terminal !== undefined)),
       ...options.flags,
     ],
     env: {
       ...BASE_ENV,
       ...(terminal === undefined ? {} : { TERM: "xterm-256color" }),
-      ANTHROPIC_MODEL: options.model,
-      ANTHROPIC_SMALL_FAST_MODEL: options.model,
-      CLAUDE_CODE_EFFORT_LEVEL: options.effort,
-      DISABLE_AUTOUPDATER: "1",
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-      DISABLE_TELEMETRY: "1",
+      ...(exact ? {} : pageDefaults(options)),
       ...options.env,
       ...authEnv(options.auth, origin),
     },

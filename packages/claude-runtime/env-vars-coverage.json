@@ -218,9 +218,9 @@
       "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "ANTHROPIC_MODEL": {
-      "reason": "the runner cannot honour it, found on trying: the page always passes --model, which wins; --model default ignored the variable",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "ANTHROPIC_ORGANIZATION_ID": {
       "reason": "The page always injects an API key or OAuth token, which the CLI's documented authentication precedence ranks above federation (confirmed in https://code.claude.com/docs/en/authentication, Authentication precedence: ANTHROPIC_API_KEY is 3, CLAUDE_CODE_OAUTH_TOKEN is 5, profile and federation credentials are 6), so the federation exchange never runs.",
@@ -233,9 +233,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL": {
-      "reason": "the runner cannot honour it, found on trying: a --model haiku run sent the same model with and without it, and a subagent run did too",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION": {
       "reason": "the runner cannot honour it, found on trying: the region only enters the Bedrock host or the signature; with the mock as base URL and auth skipped no request field differs",
@@ -369,9 +369,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
-      "reason": "The CLI forces effort support on for models not on its unsupported list, but with --effort high on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku, claude-opus-4-1, claude-opus-4, claude-3-opus and an unknown gateway model id, output_config and thinking were identical with and without the variable in every pair.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
       "reason": "the runner cannot honour it, found on trying: paces an apiKeyHelper from a settings file; the scenario authenticates with the page's key so the helper never runs and no refresh shows",
@@ -515,9 +515,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": {
-      "reason": "the runner cannot honour it, found on trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "CLAUDE_CODE_DISABLE_AGENT_VIEW": {
       "evidence": "observed",
@@ -752,9 +752,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
-      "reason": "the runner cannot honour it, found on trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT": {
       "evidence": "observed",
@@ -1439,9 +1439,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SUBAGENT_EFFORT": {
-      "reason": "the runner cannot honour it, found on trying: with the default model and with an Opus model, with the main conversation at high effort, every request a spawned subagent made carried the main conversation's effort whatever this variable said",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "CLAUDE_CODE_SUBAGENT_HISTORY": {
       "reason": "the runner cannot honour it, found on trying: a print run's request and init line and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -1681,9 +1681,9 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "DISABLE_AUTOUPDATER": {
-      "reason": "the runner cannot honour it, found on trying: the page already disables updates; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "DISABLE_AUTO_COMPACT": {
       "evidence": "observed",
@@ -1781,9 +1781,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_UPDATES": {
-      "reason": "the runner cannot honour it, found on trying: the page already disables updates; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "DISABLE_UPGRADE_COMMAND": {
       "reason": "the runner cannot honour it, found on trying: /upgrade is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
@@ -1791,9 +1791,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DO_NOT_TRACK": {
-      "reason": "the runner cannot honour it, found on trying: telemetry is already disabled by the page; no observable difference in init or request",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "ENABLE_BETA_TRACING_DETAILED": {
       "reason": "Exports spans to an OTLP/HTTP collector, and the CLI's bundled OTLP exporter (0.208.0 sendWithHttp) POSTs through Node's http/https request function with hostname, port and agent, which throws in both shapes.",
@@ -2138,9 +2138,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--advisor": {
-      "reason": "the runner cannot honour it, found on trying: no advisor tool or init field appears with or without the flag (tried sonnet and opus models)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--agent": {
       "evidence": "observed",
@@ -2198,9 +2198,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--betas": {
-      "reason": "observed: the CLI in the page ignores --betas, sending only its own betas and none of the ones named (use ANTHROPIC_BETAS)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effects.e2e.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--bg": {
       "reason": "It cannot be combined with the -p a printed run passes, and it hands the session to a local supervisor process over a socket, and in the page a local socket never connects and a local server never accepts.",
@@ -2335,9 +2335,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "--include-partial-messages": {
-      "reason": "the page sets it itself, so it is refused as an extra flag",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--init": {
       "evidence": "observed",
@@ -2406,9 +2406,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--output-format": {
-      "reason": "the page sets it itself, so it is refused as an extra flag",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--permission-mode": {
       "evidence": "observed",
@@ -2437,9 +2437,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--print": {
-      "reason": "the page sets it itself, so it is refused as an extra flag",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--prompt-suggestions": {
       "reason": "the runner cannot honour it, found on trying: a one-turn run produced no prompt_suggestion message with or without the flag (very short conversations can produce none)",
@@ -2477,9 +2477,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--resume": {
-      "reason": "the page sets it itself, so it is refused as an extra flag",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--safe-mode": {
       "evidence": "observed",
@@ -2543,9 +2543,9 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--verbose": {
-      "reason": "the page sets it itself, so it is refused as an extra flag",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--version": {
       "evidence": "observed",

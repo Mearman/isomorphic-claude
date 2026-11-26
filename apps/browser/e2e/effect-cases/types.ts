@@ -31,6 +31,10 @@ export interface EffectCase {
   readonly flags?: string;
   /** The extra environment variables typed into the page, one `NAME=value` per line. `{mock}` and `{mockPort}` are replaced as in `flags`. */
   readonly env?: string;
+  /** Runs in the page's exact mode: the prompt and `flags` are the whole argument list and `env` the only variables, with none of the page's own options or defaults, so `flags` must ask for a print run (`-p`) and, for `raw` to hold stream-json lines, for `--output-format stream-json --verbose`. */
+  readonly exact?: true;
+  /** What the page's model field holds for the run; an empty string leaves the page's model out. Defaults to the page's own model. */
+  readonly model?: string;
   /** The prompt sent. Defaults to a line naming the case. */
   readonly prompt?: string;
   /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */

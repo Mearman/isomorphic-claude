@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EFFECT_CASES } from "../../e2e/effect-cases/all-cases.ts";
-import { IGNORED_CASES } from "../../e2e/effect-cases/core.ts";
 import { LIMIT_CASES } from "../../e2e/effect-cases/limits.ts";
 import {
   EFFECTS_PER_JOB,
@@ -34,7 +33,7 @@ function positions(ranges: readonly Range[], total: number): readonly number[][]
 }
 
 describe.each([
-  ["effect", "slice", EFFECT_CASES.length + IGNORED_CASES.length, EFFECTS_PER_JOB],
+  ["effect", "slice", EFFECT_CASES.length, EFFECTS_PER_JOB],
   ["limit", "limits", LIMIT_CASES.length, LIMITS_PER_JOB],
 ] as const)("the CI matrix's %s jobs", (_kind, key, total, bound) => {
   const jobs = positions(matrixRanges(key), total);

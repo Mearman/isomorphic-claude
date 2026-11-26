@@ -183,7 +183,10 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
           dispatch({ type: "send", origin, session: session.id });
         });
     };
-    if (!needsCode(state) || !validateOptions(state.options, state.credential).ok) {
+    if (
+      !needsCode(state) ||
+      !validateOptions(state.options, { credential: state.credential, exact: state.exact }).ok
+    ) {
       dispatchSend();
 
       return;
@@ -256,6 +259,16 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
                 }}
               >
                 Terminal
+              </Toggle>
+              <Toggle
+                id="exact"
+                isDisabled={running}
+                isSelected={state.exact}
+                onChange={(value) => {
+                  dispatch({ type: "exact", value });
+                }}
+              >
+                Exact arguments
               </Toggle>
               <Stop running={running} onStop={onStop} escape={terminal === undefined} />
             </>

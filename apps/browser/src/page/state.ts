@@ -69,6 +69,8 @@ export interface State {
   readonly run: Run | null;
   /** Whether the next message starts Claude Code interactive, in a terminal, in place of printing one answer. */
   readonly interactive: boolean;
+  /** Whether the next message runs in exact mode: the prompt and the typed flags are the CLI's whole argument list and the typed variables its only settings, with none of the page's own options, defaults or resumption. */
+  readonly exact: boolean;
   /** The newest run that had a terminal, whose screen the page keeps until a new conversation; null when there is none. */
   readonly terminalRun: number | null;
   /** While an interactive run's conversation is still being read from its session records: the turns before the run and the records that were there; null otherwise. */
@@ -95,6 +97,7 @@ export type Action =
   | { readonly type: "files"; readonly files: Files }
   | { readonly type: "stop" }
   | { readonly type: "interactive"; readonly value: boolean }
+  | { readonly type: "exact"; readonly value: boolean }
   | { readonly type: "reset" }
   | { readonly type: "restore"; readonly snapshot: Snapshot };
 
@@ -120,6 +123,7 @@ export function initialState(code: CodeChoice = defaultCode): State {
     failed: null,
     run: null,
     interactive: false,
+    exact: false,
     terminalRun: null,
     recording: null,
     runs: 0,
@@ -147,9 +151,12 @@ function finalStatus(exit: number | null, errors: readonly string[]): string {
 function send(state: State, origin: string, session: string | undefined): State {
   const prompt = state.draft.trim();
   if (state.run !== null || state.loading !== null) return state;
-  // An interactive run needs no first message: the person types at its terminal.
-  if (prompt === "" && !state.interactive) return state;
-  const checked = validateOptions(state.options, state.credential);
+  // An interactive run needs no first message: the person types at its terminal. In exact mode the typed flags may be the whole command, such as `--version`.
+  if (prompt === "" && !state.interactive && !state.exact) return state;
+  const checked = validateOptions(state.options, {
+    credential: state.credential,
+    exact: state.exact,
+  });
   if (!checked.ok) return { ...state, status: checked.message };
   const bundle = state.chosen;
   if (bundle === null) return state;
@@ -175,6 +182,7 @@ function send(state: State, origin: string, session: string | undefined): State 
           files: state.files,
           sessionId: state.sessionId,
           origin,
+          exact: state.exact,
           ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),
         }),
         ...(session === undefined ? {} : { session }),
@@ -345,6 +353,10 @@ export function reduce(state: State, action: Action): State {
       return state.run !== null || state.loading !== null
         ? state
         : { ...state, interactive: action.value };
+    case "exact":
+      return state.run !== null || state.loading !== null
+        ? state
+        : { ...state, exact: action.value };
     case "reset":
       return reset(state);
     case "restore":

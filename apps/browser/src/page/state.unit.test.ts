@@ -319,3 +319,43 @@ describe("an interactive run", () => {
     expect(state.sessionId).toBeNull();
   });
 });
+
+describe("exact mode", () => {
+  const exact = (flags: string, draft: string): State =>
+    apply(
+      loaded(),
+      { type: "exact", value: true },
+      { type: "option", key: "flags", value: flags },
+      { type: "draft", value: draft },
+      send,
+    );
+
+  it("sends the prompt and the typed flags as the whole argument list, the page's own flags included", () => {
+    const state = exact("-p --output-format json --verbose", "hi");
+
+    expect(state.run?.scenario.args).toEqual(["hi", "-p", "--output-format", "json", "--verbose"]);
+    expect(state.run?.scenario.env["DISABLE_TELEMETRY"]).toBeUndefined();
+  });
+
+  it("sends a run with no prompt, whose typed flags are the whole command", () => {
+    expect(exact("--version", "").run?.scenario.args).toEqual(["--version"]);
+  });
+
+  it("is left as it was while a run is in flight", () => {
+    const running = exact("-p", "hi");
+
+    expect(reduce(running, { type: "exact", value: false }).exact).toBe(true);
+  });
+
+  it("refuses the page's own flags again once it is off", () => {
+    const state = apply(
+      loaded(),
+      { type: "option", key: "flags", value: "--verbose" },
+      { type: "draft", value: "hi" },
+      send,
+    );
+
+    expect(state.run).toBeNull();
+    expect(state.status).toBe("--verbose is set by the page, so it cannot be an extra flag");
+  });
+});

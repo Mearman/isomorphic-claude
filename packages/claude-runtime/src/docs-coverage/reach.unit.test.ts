@@ -16,9 +16,13 @@ const manifest = manifestSchema.parse(
   JSON.parse(readFileSync(path.join(PACKAGE_ROOT, "env-vars-coverage.json"), "utf8")),
 );
 
-/** The scenario a message builds when the person adds `flags` and `env`. */
-function scenarioWith(flags: string, env: string): ReturnType<typeof buildScenario> {
-  const checked = validateOptions({ ...defaultOptions, flags, env });
+/** The scenario a message builds when the person adds `flags` and `env`, in the page's default mode or, with `exact`, in exact mode. */
+function scenarioWith(
+  flags: string,
+  env: string,
+  { exact = false }: Readonly<{ exact?: boolean }> = {},
+): ReturnType<typeof buildScenario> {
+  const checked = validateOptions({ ...defaultOptions, flags, env }, { exact });
   if (!checked.ok) throw new Error(checked.message);
 
   return buildScenario({
@@ -27,6 +31,7 @@ function scenarioWith(flags: string, env: string): ReturnType<typeof buildScenar
     files: {},
     sessionId: null,
     origin: "http://127.0.0.1:5173",
+    exact,
   });
 }
 
@@ -48,9 +53,9 @@ describe("environment variables the manifest says are supported", () => {
 
 describe("flags the manifest says are supported", () => {
   it.each(supportedFlags.map(([name]) => name))(
-    "%s reaches the CLI's arguments as given",
+    "%s reaches the CLI's arguments as given, in exact mode when the default mode owns it",
     (name) => {
-      const { args } = scenarioWith(name, "");
+      const { args } = scenarioWith(name, "", { exact: RESERVED_FLAGS.has(name) });
 
       expect(args.at(-1)).toBe(name);
     },
@@ -65,11 +70,11 @@ describe("the run the runner starts", () => {
 });
 
 describe("names the page owns", () => {
-  it.each([...RESERVED_FLAGS].filter((name) => name.startsWith("--")))(
-    "%s is refused as an extra flag and the manifest records it unsupported",
+  it.each([...RESERVED_FLAGS])(
+    "%s is refused as an extra flag in the default mode and reaches the arguments as given in exact mode",
     (name) => {
       expect(validateOptions({ ...defaultOptions, flags: name }).ok).toBe(false);
-      if (name in manifest.flags) expect(manifest.flags[name]?.status).toBe("unsupported");
+      expect(scenarioWith(name, "", { exact: true }).args).toEqual(["hi", name]);
     },
   );
 

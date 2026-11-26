@@ -60,16 +60,3 @@ export const CORE_CASES: readonly EffectCase[] = [
       header(request, "anthropic-beta").includes("probe-beta-env") ? "anthropic-beta" : undefined,
   },
 ];
-
-/** Flags observed not to take effect, each with the request evidence that the run ignored it, which is what the manifest's reason for them rests on: when the CLI starts honouring one, its case fails and the manifest entry is reclassified. */
-export const IGNORED_CASES: readonly EffectCase[] = [
-  {
-    covers: ["--betas"],
-    flags: "--betas files-api-2025-04-14",
-    shows: ({ request }) =>
-      header(request, "anthropic-beta") !== "" &&
-      !header(request, "anthropic-beta").includes("files-api-2025-04-14")
-        ? "the beta was not sent"
-        : undefined,
-  },
-];
