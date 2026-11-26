@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -12,12 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Worker } from "node:worker_threads";
-import { z } from "zod";
 import { buildScenario, STARTING_FILES } from "claude-runtime/host/scenario.ts";
 import { startMockMessages, TOOLS_DONE_REPLY } from "claude-runtime/testing/mock-server.ts";
 import { pause, pollUntil } from "providers-contract/polling.ts";
 import type { Outcome } from "./driver.ts";
+import { DIST, TOKEN, runCli, startAgent } from "./remote-agent.ts";
 import {
   FILES,
   LARGE_OUTPUT_BYTES,
@@ -96,16 +95,8 @@ export const ASSERTIONS: readonly string[] = [
   "the CLI raised no uncaught error",
 ];
 
-const TOKEN = "remote-e2e-throwaway-token";
 const TIMEOUT_MS = 240_000;
 const MS_PER_MINUTE = 60_000;
-const REPOSITORY = path.resolve(import.meta.dirname, "..");
-const DIST = path.join(REPOSITORY, "dist");
-const AGENT_MAIN = path.join(
-  path.dirname(path.resolve(REPOSITORY, "../sandbox-agent/package.json")),
-  "src",
-  "main.ts",
-);
 const MCP_SERVER = path.join(import.meta.dirname, "mcp-echo-server.ts");
 const NOTHING = 0;
 const SINGLE_SERVER = 1;
@@ -113,69 +104,6 @@ const POLLS = 200;
 const POLL_MS = 50;
 const SNIPPET = 160;
 const ERROR_TAIL = 700;
-
-/** A sandbox agent started as its own process, and how to stop it. */
-interface Agent {
-  readonly port: number;
-  stop: () => Promise<void>;
-}
-
-/** Starts the sandbox agent as a separate process confined to `root`, with the token in its environment, and reads its port from the line it prints. */
-async function startAgent(root: string): Promise<Agent> {
-  const child = spawn(process.execPath, [AGENT_MAIN, "--root", root, "--allow-exec"], {
-    env: { ...process.env, SANDBOX_AGENT_TOKEN: TOKEN },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const port = await new Promise<number>((resolve, reject) => {
-    child.stdout.once("data", (chunk: Buffer) => {
-      resolve(z.object({ port: z.number() }).parse(JSON.parse(chunk.toString())).port);
-    });
-    child.once("error", reject);
-    child.once("exit", (code) => {
-      reject(new Error(`the sandbox agent exited with ${String(code)} before it listened`));
-    });
-  });
-
-  return {
-    port,
-    stop: async () => {
-      child.removeAllListeners("exit");
-      child.kill("SIGTERM");
-      await new Promise<void>((resolve) => {
-        child.once("exit", () => {
-          resolve();
-        });
-      });
-    },
-  };
-}
-
-/** What the CLI worker reports when it ends. */
-const doneSchema = z.object({
-  exit: z.number().nullable(),
-  out: z.object({ stdout: z.string(), stderr: z.string() }),
-  errors: z.array(z.string()),
-  calls: z.array(z.string()),
-  watch: z.object({ heard: z.boolean(), detail: z.string() }),
-});
-
-/** Runs the CLI bundle in a worker against the agent and resolves with how it ended. */
-async function runCli(
-  settings: Readonly<Record<string, unknown>>,
-): Promise<z.infer<typeof doneSchema>> {
-  const worker = new Worker(new URL("./remote-cli.worker.ts", import.meta.url), {
-    workerData: settings,
-  });
-
-  return new Promise<z.infer<typeof doneSchema>>((resolve, reject) => {
-    worker.once("message", (message: unknown) => {
-      resolve(doneSchema.parse(message));
-    });
-    worker.once("error", reject);
-  }).finally(() => {
-    void worker.terminate();
-  });
-}
 
 /** The text of a file, or `<missing>` when it does not exist, so a failed assertion can say what it found. */
 function readOrMissing(file: string): string {
