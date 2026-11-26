@@ -1,5 +1,6 @@
 import { spawnSync as nodeSpawnSync } from "node:child_process";
 import { afterAll, describe, expect, it } from "vitest";
+import { SHIM_MARKER } from "provider-memory/exec/coreutils.ts";
 import {
   ChildProcess,
   exec,
@@ -275,6 +276,24 @@ describe("coreutils, git, ps and tmux stubs", () => {
   it("runs grep as ripgrep", () => {
     const base = vfsDirectory({ "f.txt": "needle\nhay\n" });
     expect(run("grep", ["needle", "f.txt"], base).stdout).toBe("needle\n");
+  });
+
+  it("runs a file holding the shim marker as the built-in program of its name, by path", () => {
+    const base = vfsDirectory({
+      "bin/rg": SHIM_MARKER,
+      "bin/no-such-program": SHIM_MARKER,
+      "f.txt": "needle\nhay\n",
+    });
+    const direct = run(`${base}/bin/rg`, ["needle", "f.txt"], base);
+    const typed = shell(`${base}/bin/rg needle f.txt`, base);
+    const unknown = shell(`${base}/bin/no-such-program`, base);
+
+    expect([direct.status, direct.stdout, direct.stderr]).toEqual([0, "needle\n", ""]);
+    expect([typed.status, typed.stdout]).toEqual([0, "needle\n"]);
+    expect([unknown.status, unknown.stderr]).toEqual([
+      126,
+      `bash: ${base}/bin/no-such-program: shim: bad interpreter: No such file or directory\n`,
+    ]);
   });
 });
 
