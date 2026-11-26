@@ -41,6 +41,8 @@ export interface MockOptions {
   fault?: (attempt: number, request: Readonly<RequestSummary>) => Fault | undefined;
   /** The input token count every reply reports as its usage, where the CLI reads how full the conversation is (what drives compaction). Defaults to a small fixed count. */
   inputTokens?: number;
+  /** The prompt-cache read count every reply reports in its usage (`cache_read_input_tokens`), as a reply that read the conversation from the prompt cache does: what the CLI reads to know its cache is warm. Unset: the usage names no cache read. */
+  cacheReadTokens?: number;
   /** Answers Bedrock model requests: a streaming one (`/model/<id>/invoke-with-response-stream`) with the reply in AWS event-stream framing, the body a Bedrock client expects (`"eventstream"` names that framing in the `content-type` header and `"untyped"` leaves the header out), and a plain one (`/model/<id>/invoke`) with a JSON message; `fault` sees both. Unset: those paths get an empty JSON reply, which a Bedrock client rejects on its content type when it asked to stream. */
   bedrockStream?: "eventstream" | "untyped";
   /** Serves an MCP server over HTTP at `/mcp` (JSON-RPC in the Streamable HTTP transport, one JSON reply per request), offering these tools, so a run that declares it with `--mcp-config` connects and can call them. Unset: `/mcp` gets the same empty JSON reply as any other path. */
@@ -414,12 +416,17 @@ function summarise(
   };
 }
 
+/** The usage field of a prompt-cache read, or none. */
+function cacheRead(tokens: number | undefined): { cache_read_input_tokens?: number } {
+  return tokens === undefined ? {} : { cache_read_input_tokens: tokens };
+}
+
 /** One server-sent event of a streamed reply. */
 type StreamEvent = readonly [name: string, data: object];
 
 /** The events of a streamed reply that holds `blocks`. */
 function streamEvents(id: string, model: string, reply: Reply): readonly StreamEvent[] {
-  const { blocks, stopReason, stopDetails, inputTokens } = reply;
+  const { blocks, stopReason, stopDetails, inputTokens, cacheReadTokens } = reply;
   const events: StreamEvent[] = [
     [
       "message_start",
@@ -432,7 +439,7 @@ function streamEvents(id: string, model: string, reply: Reply): readonly StreamE
           model,
           content: [],
           stop_reason: null,
-          usage: { input_tokens: inputTokens, output_tokens: 1 },
+          usage: { input_tokens: inputTokens, output_tokens: 1, ...cacheRead(cacheReadTokens) },
         },
       },
     ],
@@ -506,6 +513,8 @@ interface Reply {
   /** The `stop_details` the reply carries, as a refusal does. */
   stopDetails?: object;
   inputTokens: number;
+  /** The prompt-cache read the usage reports, when the mock was given one. */
+  cacheReadTokens?: number;
   /** An error that ends a streamed reply after its first event, in place of the rest. */
   streamError?: { readonly type: string; readonly message: string };
 }
@@ -525,7 +534,7 @@ function sendMessage(
   reply: Reply,
   stall?: Stall,
 ): void {
-  const { id, blocks, stopReason, stopDetails, inputTokens, streamError } = reply;
+  const { id, blocks, stopReason, stopDetails, inputTokens, cacheReadTokens, streamError } = reply;
   const model = request.model ?? "mock";
   if (request.stream === true) {
     response.writeHead(OK, {
@@ -583,7 +592,11 @@ function sendMessage(
       stop_reason: stopReason,
       stop_sequence: null,
       ...(stopDetails === undefined ? {} : { stop_details: stopDetails }),
-      usage: { input_tokens: inputTokens, output_tokens: OUTPUT_TOKENS },
+      usage: {
+        input_tokens: inputTokens,
+        output_tokens: OUTPUT_TOKENS,
+        ...cacheRead(cacheReadTokens),
+      },
     }),
   );
 }
@@ -632,6 +645,9 @@ export async function startMockMessages(
     const common = {
       id,
       inputTokens: options.inputTokens ?? INPUT_TOKENS,
+      ...(options.cacheReadTokens === undefined
+        ? {}
+        : { cacheReadTokens: options.cacheReadTokens }),
       ...(streamError === undefined ? {} : { streamError }),
     };
     if (refusal !== undefined) {
