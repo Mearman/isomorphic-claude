@@ -1623,12 +1623,12 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS": {
-      "reason": "a workflow's script runs in a vm context, which the shims do not provide: the CLI runs in a Web Worker, which can create no second JavaScript realm synchronously, so a Workflow run fails on the missing function before it starts an agent and there is no concurrency to bound",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/workflow.ts"
     },
     "CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS": {
-      "reason": "a workflow's script runs in a vm context, which the shims do not provide: the CLI runs in a Web Worker, which can create no second JavaScript realm synchronously, so a Workflow run fails on the missing function before it starts an agent and there are no sibling requests to space",
+      "reason": "the stagger spaces a workflow's sibling agents behind a leader that warms their shared prompt prefix, and the page's runs never enter that warming: with the first agent's reply held, on the gateway and on the first-party route with a recognised model, the second agent sent its request at once with the stagger as without it",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },

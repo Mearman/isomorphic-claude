@@ -74,6 +74,7 @@ export const SHIM_ALIASES: Readonly<Record<string, string>> = {
   dns: "netstubs.ts#dns",
   http2: "netstubs.ts#http2",
   v8: "netstubs.ts#v8",
+  vm: "vm.ts#vm",
 };
 
 /** Built-in modules provided by npm packages: the specifier to resolve from `packageDir` (a trailing slash keeps esbuild from treating it as the built-in). */
@@ -88,7 +89,6 @@ const MISC_ALIASES: ReadonlySet<string> = new Set([
   "perf_hooks",
   "worker_threads",
   "async_hooks",
-  "vm",
   "module",
 ]);
 

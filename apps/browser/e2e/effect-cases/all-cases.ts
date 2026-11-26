@@ -19,6 +19,7 @@ import { NODE_HTTP_CASES } from "./node-http.ts";
 import { TELEMETRY_CASES } from "./telemetry.ts";
 import { SDK_HOST_CASES } from "./sdk-host.ts";
 import { TRIGGER_CASES } from "./triggers.ts";
+import { WORKFLOW_CASES } from "./workflow.ts";
 import { TERMINAL_CASES } from "../terminal-cases/cases.ts";
 import type { EffectCase } from "./types.ts";
 
@@ -42,6 +43,7 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...TELEMETRY_CASES,
   ...SDK_HOST_CASES,
   ...TRIGGER_CASES,
+  ...WORKFLOW_CASES,
 ];
 
 /** The names the end-to-end scripts show taking effect with checks of their own, which are not cases: two runs in one session, a run on the remote machine provider, or an interactive run at the page's terminal. */
