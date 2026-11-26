@@ -321,9 +321,18 @@ jobs:
         if: matrix.browser || matrix.bundle
         run: |
           printf 'DPkg::Lock::Timeout "600";\nAcquire::Retries "5";\n' | sudo -n tee /etc/apt/apt.conf.d/99-ci >/dev/null
-          sudo -n apt-get update -qq
-          sudo -n apt-get install -y -qq --no-install-recommends ripgrep
-          sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
+          # A package mirror that is partway through a sync fails the index download for a few minutes, so each command is tried again, waiting longer each time.
+          retry() {
+            for wait in 30 60 120 180; do
+              "$@" && return 0
+              echo "failed, trying again in $wait seconds: $*"
+              sleep "$wait"
+            done
+            "$@"
+          }
+          retry sudo -n apt-get update -qq
+          retry sudo -n apt-get install -y -qq --no-install-recommends ripgrep
+          retry sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
       - name: Build the bundle for the scripts that run it without a browser
         if: matrix.bundle
         run: |
