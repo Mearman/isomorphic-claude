@@ -1,5 +1,6 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 import { initMessage, type EffectCase, type RunView } from "./types.ts";
+import { agentTimes, holdLeader, launchWorkflow } from "./workflow.ts";
 
 /** The conditions a recorded reason states, given to both runs of a limit case: what the page, the mock model and the scripted tool calls do whether or not the settings under test are given. */
 export type LimitConditions = Omit<EffectCase, "covers" | "shows">;
@@ -30,6 +31,9 @@ export interface LimitCase {
 export function limitNames(limit: Readonly<LimitCase>): readonly string[] {
   return [...Object.keys(limit.env ?? {}), ...Object.keys(limit.flags ?? {})];
 }
+
+/** The stagger the prefix case asks for: shorter than the first agent's held reply, so a sibling spaced behind it would show the wait. */
+const STAGGER_MS = 2500;
 
 /** A scripted Bash call. */
 function bash(command: string): Step {
@@ -385,29 +389,22 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_TOOL_MEMORY_LIMIT: "100M", CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE: "bash" },
   },
   {
-    // A workflow's script runs in a `vm` context, which the shims do not provide in the worker the CLI runs in, so the run fails before it starts an agent: there is nothing to bound or space until it can.
-    title: "workflow agent limits",
+    // The stagger spaces a workflow's sibling agents behind a leader that warms their shared prompt prefix, and the page's runs never enter that warming: with the leader's reply held, the sibling sends its request at once.
+    title: "workflow prefix stagger",
     given: {
       flags: "--permission-mode bypassPermissions",
-      plan: ({ toolNames, results }) =>
-        toolNames.includes("Workflow") && results.length === 0
-          ? {
-              tool: "Workflow",
-              input: {
-                script:
-                  'export const meta = { name: "probe", description: "probe" };\nawait parallel([() => agent("say hi"), () => agent("say hi")]);',
-              },
-            }
-          : undefined,
+      plan: launchWorkflow,
+      fault: holdLeader,
     },
-    env: {
-      CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: "1",
-      CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS: "100",
-    },
-    contradicts: (view: Readonly<RunView>): string | undefined =>
-      /"status":"failed"[^\n]*is not a function/u.test(view.raw)
+    env: { CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS: String(STAGGER_MS) },
+    contradicts: ({ raw }: Readonly<RunView>): string | undefined => {
+      const sibling = agentTimes(raw).get(2);
+      if (sibling === undefined) return "the workflow's second agent did not finish";
+
+      return sibling.durationMs < STAGGER_MS
         ? undefined
-        : "the workflow's script no longer fails on a missing function",
+        : "the second agent waited out the stagger behind the held first one";
+    },
   },
   {
     // A Write outside the working directory needs no permission prompt in the page run, so there is no prompt to route.

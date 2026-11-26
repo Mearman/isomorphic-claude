@@ -7,6 +7,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { z } from "zod";
 import { toAsync } from "providers-contract/adapt.ts";
 import { startNodeSyncRemote } from "provider-remote/node-sync.ts";
+import { installVmInterpreter } from "node-shims/interpreter/install.ts";
 
 declare global {
   /** The text assets of the bundle, keyed by their `/$bunfs/` id, which the host sets before it loads. */
@@ -135,6 +136,8 @@ process.on("uncaughtException", (error) => {
 
 let loaded = true;
 try {
+  // The `vm` shim's contexts run in this interpreter, and its calls are synchronous, so it is loaded before the program is, as the page's runner does.
+  await installVmInterpreter();
   await import(settings.bundleUrl);
 } catch (error) {
   loaded = onExit(error);

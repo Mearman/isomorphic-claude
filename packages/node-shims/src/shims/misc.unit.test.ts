@@ -1,5 +1,4 @@
 import nodeAsyncHooks from "node:async_hooks";
-import nodeVm from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
 import * as shim from "./misc.ts";
 
@@ -60,24 +59,6 @@ describe("async_hooks", () => {
     const hook = shim.async_hooks.createHook();
     hook.enable();
     hook.disable();
-  });
-});
-
-describe("vm", () => {
-  it("evaluates an expression with the context's variables, as Node does", () => {
-    expect(shim.vm.runInNewContext("a + b", { a: 1, b: 2 })).toBe(
-      nodeVm.runInNewContext("a + b", { a: 1, b: 2 }),
-    );
-    expect(shim.vm.runInNewContext("1 + 1")).toBe(2);
-  });
-
-  it("runs code in this context and through a Script", () => {
-    expect(shim.vm.runInThisContext("6 * 7")).toBe(42);
-    expect(new shim.vm.Script("1 + 2").runInThisContext()).toBe(3);
-    const context = { x: 1 };
-    expect(shim.vm.createContext(context)).toBe(context);
-    expect(shim.vm.createContext()).toEqual({});
-    expect(shim.vm.isContext()).toBe(true);
   });
 });
 

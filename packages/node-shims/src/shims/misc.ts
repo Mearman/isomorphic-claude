@@ -106,37 +106,6 @@ export const async_hooks = {
   triggerAsyncId: (): number => 0,
 };
 
-/** `vm.Script`: code evaluated in the page's own global scope. */
-class Script {
-  private readonly code: string;
-
-  constructor(code: string) {
-    this.code = code;
-  }
-
-  runInThisContext(): unknown {
-    return (0, eval)(this.code);
-  }
-}
-
-/** `vm`: code runs in the page, not in a sandbox; a context is only the variables it names. */
-export const vm = {
-  /** Evaluates `code` as an expression with each own property of `context` in scope as a variable. */
-  runInNewContext: (code: string, context: Record<string, unknown> = {}): unknown => {
-    const compiled: unknown = Reflect.construct(Function, [
-      ...Object.keys(context),
-      `return (${code})`,
-    ]);
-    if (typeof compiled !== "function") throw new TypeError("vm: the code did not compile");
-
-    return Reflect.apply(compiled, undefined, Object.values(context));
-  },
-  runInThisContext: (code: string): unknown => (0, eval)(code),
-  Script,
-  createContext: (context?: object): object => context ?? {},
-  isContext: (): boolean => true,
-};
-
 /** The registry of shimmed modules the page sets up, or nothing before it has. */
 const nodeModules = (): object | undefined => {
   const modules: unknown = Reflect.get(globalThis, "__NODE_MODULES");

@@ -15,6 +15,7 @@ import { EXACT_MODE_CASES } from "./exact-mode.ts";
 import { FIRST_PARTY_CASES } from "./first-party.ts";
 import { MOCK_REPLY_CASES } from "./mock-replies.ts";
 import { TRIGGER_CASES } from "./triggers.ts";
+import { WORKFLOW_CASES } from "./workflow.ts";
 import { TERMINAL_CASES } from "../terminal-cases/cases.ts";
 import type { EffectCase } from "./types.ts";
 
@@ -34,6 +35,7 @@ export const EFFECT_CASES: readonly EffectCase[] = [
   ...FIRST_PARTY_CASES,
   ...MOCK_REPLY_CASES,
   ...TRIGGER_CASES,
+  ...WORKFLOW_CASES,
 ];
 
 /** The names the end-to-end scripts show taking effect with checks of their own, which are not cases: two runs in one session, a run on the remote machine provider, or an interactive run at the page's terminal. */

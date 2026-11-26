@@ -1,3 +1,4 @@
+import { installVmInterpreter } from "node-shims/interpreter/install.ts";
 import { exitOf, consoleLine, describeError } from "./dump.ts";
 import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
 
@@ -142,6 +143,8 @@ export async function runProcess({ scenario, post, files, input }: ProcessRun): 
   }, PROGRESS_INTERVAL_MS);
   let loaded = true;
   try {
+    // The `vm` shim's contexts run in this interpreter, and its calls are synchronous, so it is loaded before the program is.
+    await installVmInterpreter();
     // The bundle is not part of this source, so the bundler must leave the import alone.
     await import(/* @vite-ignore */ scenario.bundleUrl);
   } catch (error) {

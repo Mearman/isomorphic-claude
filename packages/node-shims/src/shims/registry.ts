@@ -17,6 +17,7 @@ import * as tty from "./tty.ts";
 import * as url from "./url.ts";
 import { recordModule } from "./recorder.ts";
 import util from "./util.ts";
+import { vm } from "./vm.ts";
 
 /** A module namespace together with the members of its default export, which win: what `require` returns for a module the bundle reads both ways (`require("fs").readFileSync` and `require("fs").default.readFileSync`). */
 export type Merged<Namespace, Default> = Omit<Namespace, keyof Default> & Default;
@@ -43,7 +44,7 @@ export interface NodeModules {
   timers: typeof misc.timers;
   worker_threads: typeof misc.worker_threads;
   async_hooks: typeof misc.async_hooks;
-  vm: typeof misc.vm;
+  vm: typeof vm;
   module: typeof misc.module_;
   readline: typeof misc.readline;
   "stream/promises": typeof promises.streamPromises;
@@ -106,7 +107,7 @@ const modules: NodeModules = {
   timers: misc.timers,
   worker_threads: misc.worker_threads,
   async_hooks: misc.async_hooks,
-  vm: misc.vm,
+  vm,
   module: misc.module_,
   readline: misc.readline,
   "stream/promises": promises.streamPromises,

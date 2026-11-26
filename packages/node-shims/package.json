@@ -3,6 +3,7 @@
   "description": "The Node API surface Claude Code's JavaScript runs against outside Node: the shims, the Bun shim and the browser entry. Private: the Anthropic terms constraint in the repository README applies.",
   "version": "0.0.0",
   "dependencies": {
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
     "@noble/hashes": "2.4.0",
     "assert": "2.1.0",
     "buffer": "6.0.3",
@@ -11,6 +12,7 @@
     "path-browserify-win32": "2.0.1",
     "provider-memory": "workspace:*",
     "providers-contract": "workspace:*",
+    "quickjs-emscripten-core": "0.32.0",
     "readable-stream": "4.8.0",
     "semver": "7.8.6",
     "slice-ansi": "10.0.1",
