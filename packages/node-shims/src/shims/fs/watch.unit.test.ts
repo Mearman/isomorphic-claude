@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import nodeFs, { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -115,5 +115,32 @@ describe("fs.watch and fs.watchFile over the provider's watch", () => {
 
     expect(sizes[0]).toBe(5);
     expect(sizes).toHaveLength(heard);
+  });
+
+  it("watchFile returns the path's watcher, the same for every listener, and unwatchFile stops it, as Node's does", async () => {
+    const file = path.join(root, "kept.txt");
+    writeFileSync(file, "one");
+    const shapes = await Promise.all(
+      [fs, nodeFs].map(async (implementation) => {
+        const first = implementation.watchFile(file, { interval: 20 }, () => undefined);
+        const second = implementation.watchFile(file, { interval: 20 }, () => undefined);
+        let stopped = false;
+        first.on("stop", () => {
+          stopped = true;
+        });
+        implementation.unwatchFile(file);
+        await pause(20);
+
+        return {
+          same: first === second,
+          ref: first.ref() === first,
+          unref: first.unref() === first,
+          stopped,
+        };
+      }),
+    );
+
+    expect(shapes[0]).toEqual(shapes[1]);
+    expect(shapes[0]).toEqual({ same: true, ref: true, unref: true, stopped: true });
   });
 });
