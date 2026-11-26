@@ -498,8 +498,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_AUTH_REFRESH_LOCK": {
-      "reason": "works only on the remote machine provider, which the page cannot select: gcpAuthRefresh/awsAuthRefresh run as real shell commands only on the machine provider.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/remote-effects.e2e.ts"
     },
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": {
       "evidence": "observed",

@@ -1,5 +1,6 @@
 import type { Outcome } from "./driver.ts";
 import { runRemote } from "./remote.e2e.ts";
+import { runSharedRefresh } from "./remote-auth-lock.ts";
 import { REMOTE_EFFECT_COVERS } from "./remote-effect-covers.ts";
 
 /** What a stdio MCP server the CLI starts reports about the `E2E_PROBE` variable the CLI's own environment holds. */
@@ -46,14 +47,26 @@ async function spawnedBeforeFirstReady(env: Readonly<Record<string, string>>): P
   ).length;
 }
 
-export const ASSERTIONS: readonly string[] = [ALLOWLIST_ASSERTION, BATCH_ASSERTION];
+const AUTH_LOCK_ASSERTION = `[effect:${REMOTE_EFFECT_COVERS.authRefreshLock}] with the variable set two CLI processes asking for a sign-in refresh at once each run the refresh command, and without it the two share one run`;
+/** How often the refresh command runs for two processes that ask at once: once when they share it, once each when they do not. */
+const SHARED_RUNS = 1;
+const UNSHARED_RUNS = 2;
 
-/** Runs the remote flow without and with each setting and compares what the stdio MCP servers saw. */
+export const ASSERTIONS: readonly string[] = [
+  ALLOWLIST_ASSERTION,
+  BATCH_ASSERTION,
+  AUTH_LOCK_ASSERTION,
+];
+
+/** Runs the CLI through the remote provider without and with each setting and compares what the machine and the model saw. */
 export async function runRemoteEffects(): Promise<Outcome[]> {
   const without = await mcpResult({});
   const withVariable = await mcpResult({ CLAUDE_CODE_MCP_ALLOWLIST_ENV: "1" });
   const defaultBatch = await spawnedBeforeFirstReady({});
   const singleBatch = await spawnedBeforeFirstReady({ MCP_SERVER_CONNECTION_BATCH_SIZE: "1" });
+
+  const shared = await runSharedRefresh({});
+  const unshared = await runSharedRefresh({ CLAUDE_CODE_DISABLE_AUTH_REFRESH_LOCK: "1" });
 
   return [
     {
@@ -65,6 +78,15 @@ export async function runRemoteEffects(): Promise<Outcome[]> {
       name: BATCH_ASSERTION,
       ok: defaultBatch === DEFAULT_BATCH && singleBatch === SINGLE_BATCH,
       detail: `spawned before the first answered: ${String(defaultBatch)} without, ${String(singleBatch)} with the variable at 1`,
+    },
+    {
+      name: AUTH_LOCK_ASSERTION,
+      ok:
+        shared.bothFinished &&
+        unshared.bothFinished &&
+        shared.commandRuns === SHARED_RUNS &&
+        unshared.commandRuns === UNSHARED_RUNS,
+      detail: `without: ${shared.detail}; with: ${unshared.detail}`,
     },
   ];
 }
