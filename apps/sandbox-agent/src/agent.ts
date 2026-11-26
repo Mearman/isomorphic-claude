@@ -1,6 +1,8 @@
 /**
  * The sandbox agent: a node provider confined to one directory, served to one authenticated client at a time.
  */
+import { realpathSync } from "node:fs";
+import path from "node:path";
 import { createNodeProvider } from "provider-node/node-provider.ts";
 import { serve } from "provider-remote/server.ts";
 import type { RunningServer } from "provider-remote/server.ts";
@@ -19,18 +21,30 @@ export interface AgentOptions {
   allowExec?: boolean;
   /** The most background processes the client may hold at once. Default the node provider's. */
   maxProcesses?: number;
+  /** Where the client's processes start, and the working directory its host information reports: a directory inside the root. Default the root, which is also the home directory the host information reports. */
+  cwd?: string;
 }
 
 /**
  * Starts the agent.
- * @throws Error - The token is empty: an agent that anyone can use is not a sandbox.
+ * @throws Error - The token is empty: an agent that anyone can use is not a sandbox; or the working directory is not a directory inside the root.
  */
 export async function startSandboxAgent(options: Readonly<AgentOptions>): Promise<RunningServer> {
   if (options.token === "") throw new Error("the sandbox agent needs a token");
+  if (options.cwd !== undefined) {
+    const root = realpathSync(options.root);
+    const relative = path.relative(root, realpathSync(options.cwd));
+    if (relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error(
+        `the working directory ${options.cwd} is not inside the root ${options.root}`,
+      );
+    }
+  }
   const provider = createNodeProvider({
     root: options.root,
     ...(options.allowExec === undefined ? {} : { allowExec: options.allowExec }),
     ...(options.maxProcesses === undefined ? {} : { maxProcesses: options.maxProcesses }),
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
   });
 
   return serve({
