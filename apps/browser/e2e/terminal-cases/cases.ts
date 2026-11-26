@@ -4,6 +4,9 @@ import type { TerminalStep, TerminalView } from "../terminal-run.ts";
 import { ESC } from "./fingerprint.ts";
 import type { TerminalCase } from "./types.ts";
 
+/** How long the CLI's watcher is given to notice a skill written during the session. */
+const SKILL_NOTICE_MS = 30_000;
+
 /** A message sent at the prompt, the step most cases take. */
 const MESSAGE: TerminalStep = { kind: "message", text: "hello from the page" };
 
@@ -486,9 +489,9 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "limit",
-    // A skill written into the project during a session is not offered at a later prompt of the same session, with or without the watch.
+    // A skill written into the project during a session is offered at a later prompt, once the CLI has had time to notice it, with the plugin directory watch on or off. Read too soon it is offered in neither run or only one, so both wait.
     title: "skill directory watching across prompts",
-    env: { CLAUDE_CODE_PLUGIN_DIR_WATCH: "1" },
+    env: { CLAUDE_CODE_PLUGIN_DIR_WATCH: "0" },
     given: {
       plan: steps({
         tool: "Bash",
@@ -508,6 +511,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
           then: ["Enter"],
           thenWaitFor: /scripted-tools-done/u,
         },
+        { kind: "pause", ms: SKILL_NOTICE_MS },
         commandList("/probe-w", "skill"),
       ],
     },

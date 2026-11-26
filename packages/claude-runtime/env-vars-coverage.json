@@ -1198,7 +1198,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
-      "reason": "the runner cannot honour it, found on trying: in an interactive run at the page's terminal, a skill written into the project's .claude/skills during the first turn was not offered at the next prompt with the watch on or off, the runs drawing the same screens",
+      "reason": "the runner cannot honour it, found on trying: in an interactive run at the page's terminal, a skill written into the project's .claude/skills during the first turn was offered at a later prompt, 30 seconds on, with the variable at 0 and unset, the runs drawing the same screens; in the 2.1.332 bundle it chooses which plugin directories are watched for changes, and the page starts a run with none",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },

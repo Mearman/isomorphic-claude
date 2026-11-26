@@ -35,6 +35,8 @@ const DIALOGS: readonly Dialog[] = [
 
 /** One thing a person does at the terminal, after the run has reached its prompt. */
 export type TerminalStep =
+  /** Waits `ms` milliseconds at the prompt: for what the program does on its own clock, such as noticing a changed file. */
+  | { readonly kind: "pause"; readonly ms: number }
   /** Types a message, sends it and waits for the model's reply to be drawn. */
   | { readonly kind: "message"; readonly text: string }
   /** Types text without sending it, waits for `waitFor` and reads the screen as `capture`, then takes the text back with Backspace. */
@@ -205,6 +207,11 @@ async function takeStep(
   page: Page,
   step: Readonly<TerminalStep>,
 ): Promise<Readonly<Record<string, string>>> {
+  if (step.kind === "pause") {
+    await sleep(step.ms);
+
+    return {};
+  }
   await page.keyboard.type(step.text);
   if (step.kind === "message") {
     await sleep(KEY_PAUSE_MS);
@@ -236,7 +243,7 @@ async function takeStep(
 }
 
 /** The keys that leave what a step opened or typed, back at an empty prompt. */
-function keysAfter(step: Readonly<TerminalStep>): readonly string[] {
+function keysAfter(step: Readonly<Exclude<TerminalStep, { kind: "pause" }>>): readonly string[] {
   if (step.kind === "type") return Array.from(step.text, () => "Backspace");
   if (step.kind === "keys") return ["Control+U"];
   if (step.kind === "send") return step.then ?? ["Escape"];
