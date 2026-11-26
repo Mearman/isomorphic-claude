@@ -100,6 +100,20 @@ describe("fingerprint", () => {
     ).toEqual(["turn 0 header content-length"]);
   });
 
+  it("ignores a workflow's identifiers, and no word of their length", () => {
+    const results = (text: string): RunView => ({
+      ...view("prompt", FIRST, "a"),
+      toolResults: [{ text, isError: false }],
+    });
+    const compare = (first: string, second: string): readonly string[] =>
+      differences(fingerprint(results(first)), fingerprint(results(second)));
+
+    expect(
+      compare("Task ID: w9h2wa40q wf_28d37a81-d54", "Task ID: wxdj2h413 wf_3fe650e8-235"),
+    ).toEqual([]);
+    expect(compare("wrangling", "wondering")).toEqual(["tool results"]);
+  });
+
   it("tells a run that called another endpoint apart", () => {
     const plain = view("prompt", FIRST, "a");
     const [turn] = plain.requests;
