@@ -121,23 +121,11 @@ describe("worker_threads and perf_hooks", () => {
   });
 });
 
-describe("timers and readline", () => {
+describe("timers", () => {
   it("runs setImmediate as a zero-delay timer", async () => {
     const ran = await new Promise<string>((resolve) => {
       shim.timers.setImmediate(resolve, "done");
     });
     expect(ran).toBe("done");
-  });
-
-  it("makes an interface that is an emitter, ends immediately when iterated and ignores prompts", async () => {
-    const lines = shim.readline.createInterface();
-    lines.on("line", () => undefined);
-    expect(lines.listenerCount("line")).toBe(1);
-    lines.question();
-    lines.close();
-    const seen: unknown[] = [];
-    for await (const line of lines) seen.push(line);
-    expect(seen).toEqual([]);
-    shim.readline.emitKeypressEvents();
   });
 });

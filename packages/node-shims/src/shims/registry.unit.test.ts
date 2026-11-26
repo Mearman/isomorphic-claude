@@ -29,6 +29,7 @@ const NAMES = {
   vm: true,
   module: true,
   readline: true,
+  "readline/promises": true,
   "stream/promises": true,
   "timers/promises": true,
   "stream/web": true,
