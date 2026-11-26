@@ -384,3 +384,76 @@ describe("module surface", () => {
     expect(shim.isReadable(null)).toBe(false);
   });
 });
+
+/** Puts each of `methods` on `stream` itself, where Node and the shim look a subclass's methods up. */
+function withMethods<S extends object>(stream: S, methods: Readonly<Record<string, unknown>>): S {
+  for (const [name, method] of Object.entries(methods)) Reflect.set(stream, name, method);
+
+  return stream;
+}
+
+describe("the methods a subclass defines in Node's way", () => {
+  // Each method is put on the stream itself, where Node and the shim look it up as they look up a subclass's, so one script runs against both.
+  it("consumes the chunks with _write and finishes through _final, as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const sink = withMethods(new stream.Writable(), {
+        _write(chunk: unknown, _encoding: string, callback: () => void): void {
+          log.push(["write", String(chunk)]);
+          callback();
+        },
+        _final(callback: () => void): void {
+          log.push("final");
+          callback();
+        },
+      });
+      sink.on("finish", () => log.push("finish"));
+      sink.write("a");
+      sink.end("b");
+      await settle();
+    });
+  });
+
+  it("hands a stream that has only _writev its chunks in a list, as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const sink = withMethods(new stream.Writable(), {
+        _writev(chunks: readonly { chunk: unknown }[], callback: () => void): void {
+          log.push(["writev", chunks.map(({ chunk }) => String(chunk))]);
+          callback();
+        },
+      });
+      sink.on("finish", () => log.push("finish"));
+      sink.end("x");
+      await settle();
+    });
+  });
+
+  it("runs _destroy and emits the error it calls back with, then close, as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const sink = withMethods(new stream.Writable(), {
+        _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+          log.push(["destroy", String(error?.message)]);
+          callback(new Error("reported"));
+        },
+      });
+      sink.on("error", (error: Error) => log.push(["error", error.message]));
+      sink.on("close", () => log.push("close"));
+      sink.destroy(new Error("given"));
+      await settle();
+    });
+  });
+
+  it("runs a Readable's destroy option, as Node does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const source = new stream.Readable({
+        read: () => undefined,
+        destroy(_error, callback) {
+          log.push("option");
+          callback(null);
+        },
+      });
+      source.on("close", () => log.push("close"));
+      source.destroy();
+      await settle();
+    });
+  });
+});
