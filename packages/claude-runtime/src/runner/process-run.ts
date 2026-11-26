@@ -20,8 +20,6 @@ const PROGRESS_INTERVAL_MS = 500;
 const POLL_INTERVAL_MS = 100;
 /** Time allowed after the exit for the last output to be written. */
 const SETTLE_MS = 200;
-/** The time allowed when the scenario sets none. */
-const FALLBACK_TIMEOUT_MS = 900_000;
 const REJECTION_LIMIT = 600;
 const IMPORT_LIMIT = 900;
 const CONSOLE_STREAMS = [
@@ -173,7 +171,7 @@ export function connectInput(input: ProcessRun["input"], terminal: boolean): () 
 }
 
 /**
- * Runs the CLI bundle in the realm that calls this (a frame or a worker): sets what the shims read from the global object, captures the console, loads the bundle, and posts progress until the process exits, throws or runs out of time, then the outcome. Whatever file system the shims run on must be in place before the call.
+ * Runs the CLI bundle in the realm that calls this (a frame or a worker): sets what the shims read from the global object, captures the console, loads the bundle, and posts progress until the process exits, throws or runs out of the time the scenario gives it (never, when it gives none), then the outcome. Whatever file system the shims run on must be in place before the call.
  */
 export async function runProcess({
   scenario,
@@ -250,7 +248,7 @@ export async function runProcess({
     loaded = onExit(error);
     if (!loaded) errors.push(`import: ${describeError(error, IMPORT_LIMIT)}`);
   }
-  const limit = scenario.timeoutMs > 0 ? scenario.timeoutMs : FALLBACK_TIMEOUT_MS;
+  const limit = scenario.timeoutMs ?? Number.POSITIVE_INFINITY;
   const started = performance.now();
   await new Promise<void>((resolve) => {
     const poll = setInterval(() => {

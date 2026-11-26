@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
-import type { TerminalInput } from "../host/protocol.ts";
-import { connectInput, nodeHttpFetch, relayedFetch } from "./process-run.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrameMessage, Scenario, TerminalInput } from "../host/protocol.ts";
+import { connectInput, nodeHttpFetch, relayedFetch, runProcess } from "./process-run.ts";
+
 
 const RELAY = "http://127.0.0.1:5173/relay";
 
@@ -139,5 +140,79 @@ describe("connectInput", () => {
     };
     flush();
     expect(seen).toEqual(["80x24"]);
+  });
+});
+
+describe("runProcess", () => {
+  const DAY_MS = 86_400_000;
+  const scenario: Scenario = {
+    args: [],
+    env: {},
+    files: {},
+    cwd: "/work",
+    // A program that loads and never exits by itself.
+    bundleUrl: "data:text/javascript,export {};",
+    assets: {},
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearInterval", "performance"] });
+    vi.stubGlobal("addEventListener", () => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    globalThis.__EXIT = undefined;
+  });
+
+  /** Starts a run of `given` and returns the messages it has posted, which grow as it goes, and its end. */
+  async function started(
+    given: Readonly<Scenario>,
+  ): Promise<{ posted: FrameMessage[]; ended: Promise<void> }> {
+    // A run takes over the console's methods for the process it runs.
+    const { log, info, error, warn } = console;
+    const posted: FrameMessage[] = [];
+    const ended = runProcess({
+      scenario: given,
+      post: (message) => {
+        posted.push(message);
+      },
+      files: undefined,
+      held: undefined,
+      input: () => undefined,
+    }).finally(() => {
+      console.log = log;
+      console.info = info;
+      console.error = error;
+      console.warn = warn;
+    });
+    // The bundle's import settles outside the faked timers.
+    await vi.dynamicImportSettled();
+
+    return { posted, ended };
+  }
+
+  const outcomes = (posted: readonly FrameMessage[]) =>
+    posted.filter((message) => message.type === "done");
+
+  it("ends a process that has not exited when the scenario's time limit passes", async () => {
+    const { posted, ended } = await started({ ...scenario, timeoutMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(120_000);
+    await ended;
+
+    expect(outcomes(posted)).toMatchObject([{ exit: null, errors: [] }]);
+  });
+
+  it("leaves a process with no time limit running until it exits", async () => {
+    const { posted, ended } = await started(scenario);
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+
+    expect(outcomes(posted)).toEqual([]);
+    globalThis.__EXIT = 0;
+    await vi.advanceTimersByTimeAsync(1000);
+    await ended;
+    expect(outcomes(posted)).toMatchObject([{ exit: 0 }]);
   });
 });

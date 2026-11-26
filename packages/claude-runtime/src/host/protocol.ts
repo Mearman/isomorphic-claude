@@ -35,13 +35,14 @@ export const remoteMachineSchema = z.object({
 /** A sandbox agent a process's tools run on. */
 export type RemoteMachine = z.infer<typeof remoteMachineSchema>;
 
-/** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the time it may take, and optionally the bundle to run. */
+/** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the bundle to run, and optionally the time it may take. */
 export const scenarioSchema = z.object({
   args: z.array(z.string()),
   env: z.record(z.string(), z.string()),
   files: filesSchema,
   cwd: z.string(),
-  timeoutMs: z.number(),
+  /** How long the process may run before the runner ends it; absent means it runs until it exits or is stopped. */
+  timeoutMs: z.number().positive().optional(),
   /** Where the frame imports the CLI bundle from: a blob URL the page made of the bundle it loaded. */
   bundleUrl: z.string(),
   /** Bun's embedded text assets for that bundle, keyed by their `/$bunfs/` id. */
