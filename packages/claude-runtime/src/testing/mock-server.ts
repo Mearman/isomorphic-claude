@@ -5,7 +5,14 @@ import { createGunzip } from "node:zlib";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
 import { CORS, OK, sendJson } from "./mock-http.ts";
-import { MCP_PATH, rpcSchema, safeJson, serveMcp, type McpServer } from "./mock-mcp.ts";
+import {
+  MCP_PATH,
+  rpcSchema,
+  safeJson,
+  serveMcp,
+  type McpServer,
+  type PendingRequests,
+} from "./mock-mcp.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
@@ -603,6 +610,7 @@ export async function startMockMessages(
   const steps = stepsIn(options.workDir ?? "/work");
   const requests: RequestSummary[] = [];
   const timers = new Set<NodeJS.Timeout>();
+  const elicitations: PendingRequests = new Map();
   let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
   let messageCount = 0;
   let latestResults: readonly ToolResult[] = [];
@@ -748,7 +756,7 @@ export async function startMockMessages(
       return;
     }
     if (options.mcp !== undefined && url.split("?")[0] === MCP_PATH) {
-      serveMcp(response, { method, raw, server: options.mcp, timers });
+      serveMcp(response, { method, raw, server: options.mcp, timers, pending: elicitations });
 
       return;
     }
