@@ -87,7 +87,7 @@ export interface EffectCase {
   readonly minutes?: number;
   /** Makes the mock serve a plugin archive at `{mock}/plugin.zip` holding these files, by path, so `--plugin-url` has something to fetch. */
   readonly pluginZip?: Readonly<Record<string, string>>;
-  /** A run made first on the same page, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
+  /** A run made first on the same page, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. It runs in the case's mode, except that a case under Claude Code's own sign-in prepares on the gateway. */
   readonly setup?: SetupRun;
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;

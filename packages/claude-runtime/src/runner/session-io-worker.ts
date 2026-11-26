@@ -6,7 +6,7 @@ import { runBridgeWorker } from "provider-remote/bridge-worker.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
 import { openSession } from "provider-idb/session.ts";
-import { configDirOf } from "../host/held.ts";
+import { heldLocations } from "../host/held.ts";
 import { describeError } from "./dump.ts";
 import { withHeldFiles } from "./held-files.ts";
 import { serveSchema, type Serve } from "./session-protocol.ts";
@@ -26,12 +26,12 @@ async function machineFor(request: Readonly<Serve>): Promise<AsyncProvider> {
   });
 }
 
-/** The provider the process runs on: the machine the request names, with the sign-in files held in memory beside its files. */
+/** The provider the process runs on: the machine the request names, with the credentials the page holds in memory beside its files. */
 async function providerFor(request: Readonly<Serve>): Promise<AsyncProvider> {
   const machine = await machineFor(request);
   const { homedir } = await machine.process.info({});
 
-  return withHeldFiles(machine, configDirOf(request.configDir, homedir), request.held);
+  return withHeldFiles(machine, heldLocations(request.heldEnv, homedir), request.held);
 }
 
 self.addEventListener(

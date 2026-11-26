@@ -233,9 +233,10 @@
       "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_PROFILE": {
-      "reason": "The page always injects an API key or OAuth token that takes precedence over a profile, and no step in either shape creates a profile on the home directory.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in, with ANTHROPIC_CONFIG_DIR naming a directory that holds configs/<profile>.json, a federation profile as the Workload Identity Federation reference lays it out, the CLI exchanges the profile's identity token at the token endpoint (through the host relay, to the mock) and calls the model with the exchanged token; without the variable it has nothing to sign in with. The token it caches in the profile's credentials directory is held in page memory (packages/claude-runtime/src/host/held.ts)",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL": {
       "evidence": "observed",

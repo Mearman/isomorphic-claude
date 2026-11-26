@@ -57,7 +57,7 @@ export interface State {
   readonly options: Options;
   /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
   readonly credential: Credential;
-  /** The CLI's own sign-in files (see `held.ts` in the runtime), by name in its configuration directory, as the last run that ended left them: given to every run and held here only, like the credential, so they are never stored with the session or on a machine and a reload clears them. A run that is stopped before it ends hands back nothing, so what it changed of them is not kept. */
+  /** The credentials the CLI wrote for itself (see `held.ts` in the runtime), by held name, as the last run that ended left them: given to every run and held here only, like the credential, so they are never stored with the session or on a machine and a reload clears them. A run that is stopped before it ends hands back nothing, so what it changed of them is not kept. */
   readonly held: Files;
   /** Which machine the next message's tools work on: the one in memory, or a sandbox agent with its port and token. Held here only, like the credential: it is never stored with the session and a reload clears it. */
   readonly machine: MachineChoice;

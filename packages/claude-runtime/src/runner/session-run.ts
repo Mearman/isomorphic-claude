@@ -1,3 +1,4 @@
+import { heldEnv } from "../host/held.ts";
 import {
   frameMessageSchema,
   type FrameMessage,
@@ -18,12 +19,7 @@ function serving(scenario: Readonly<Scenario>): {
   failure: (message: string) => string;
 } {
   const { machine, session } = scenario;
-  const held = {
-    held: scenario.held ?? {},
-    ...(scenario.env["CLAUDE_CONFIG_DIR"] === undefined
-      ? {}
-      : { configDir: scenario.env["CLAUDE_CONFIG_DIR"] }),
-  };
+  const held = { held: scenario.held ?? {}, heldEnv: heldEnv(scenario.env) };
   if (machine !== undefined) {
     return {
       request: { type: "serve-machine", machine, ...held },

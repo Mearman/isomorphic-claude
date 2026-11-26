@@ -14,6 +14,32 @@ const EXCHANGED = "mock-federated-access-token";
 const FEDERATION =
   "ANTHROPIC_FEDERATION_RULE_ID=probe-rule\nANTHROPIC_ORGANIZATION_ID=probe-org\nANTHROPIC_IDENTITY_TOKEN=probe.identity.jwt";
 
+/** The Anthropic configuration directory the profile case writes, under the working directory the page keeps. */
+const PROFILE_DIR = "/work/probe-anthropic";
+
+/** A federation profile, as the Workload Identity Federation reference lays one out (`configs/<profile>.json`), whose identity token is a file beside it. */
+const PROFILE = JSON.stringify({
+  version: "1.0",
+  authentication: {
+    type: "oidc_federation",
+    federation_rule_id: "probe-rule",
+    identity_token: { source: "file", path: `${PROFILE_DIR}/identity-token` },
+  },
+  organization_id: "probe-org",
+});
+
+/** A setup run's plan that writes the profile and its identity token. */
+function writeProfile({ results }: Readonly<StepContext>): Step | undefined {
+  return results.length === 0
+    ? {
+        tool: "Bash",
+        input: {
+          command: `mkdir -p ${PROFILE_DIR}/configs && printf '%s' '${PROFILE}' > ${PROFILE_DIR}/configs/probe-profile.json && printf '%s' probe.identity.jwt > ${PROFILE_DIR}/identity-token`,
+        },
+      }
+    : undefined;
+}
+
 /** `claude mcp add` of an HTTP MCP server named `name` that signs in with OAuth, declared with a client id and asking for its client secret. Each case names its own server: the page's files outlive a run, and a name already added is refused. */
 function addOAuthServer(name: string): string {
   return `mcp add --transport http --client-id probe-client --client-secret ${name} http://127.0.0.1:9/mcp`;
@@ -105,6 +131,18 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
         Object.values(request.form ?? {}).includes("probe-workspace"),
       )
         ? "the exchange named the workspace"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_PROFILE"],
+    signIn: true,
+    oauthToken: EXCHANGED,
+    setup: { plan: writeProfile },
+    // With no profile named, no active_config file and no profile called `default`, the CLI has nothing to sign in with.
+    env: `ANTHROPIC_CONFIG_DIR=${PROFILE_DIR}\nANTHROPIC_PROFILE=probe-profile`,
+    shows: (view) =>
+      exchanges(view).length > 0 && bearing(view, EXCHANGED).length > 0
+        ? "the named profile's identity token was exchanged and the model called with the exchanged token"
         : undefined,
   },
   {
