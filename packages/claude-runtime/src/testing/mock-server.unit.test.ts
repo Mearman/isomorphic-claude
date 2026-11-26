@@ -223,6 +223,20 @@ describe("startMockMessages", () => {
     ).toBe(123_456);
   });
 
+  it("reports the prompt-cache read it was given in every reply's usage, and none when not given one", async () => {
+    const usageOf = async (options: Parameters<typeof mock>[0]): Promise<unknown> => {
+      const { port } = await mock(options);
+      const usage = (await ask(port, conversation(0)))["usage"];
+
+      return typeof usage === "object" && usage !== null
+        ? Reflect.get(usage, "cache_read_input_tokens")
+        : "no usage";
+    };
+
+    expect(await usageOf({ script: "text", cacheReadTokens: 4_321 })).toBe(4_321);
+    expect(await usageOf({ script: "text" })).toBeUndefined();
+  });
+
   it("answers a Bedrock streaming request in AWS event-stream framing when asked to", async () => {
     const { port } = await mock({ script: "text", bedrockStream: "eventstream" });
     const reply = await fetch(
