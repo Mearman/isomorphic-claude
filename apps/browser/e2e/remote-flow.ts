@@ -101,6 +101,11 @@ export interface Stage {
   readonly step: (context: Readonly<StepContext>) => Step;
 }
 
+/** Whether the request offers the Monitor tool, at once or through `ToolSearch`; releases older than the tool offer none. */
+function offersMonitor({ toolNames, deferredToolNames }: Readonly<StepContext>): boolean {
+  return toolNames.includes("Monitor") || deferredToolNames.includes("Monitor");
+}
+
 /** The first match of `pattern` in the text of the result at `index`, or an empty string. */
 function found(context: Readonly<StepContext>, index: number, pattern: Readonly<RegExp>): string {
   return pattern.exec(context.results[index]?.text ?? "")?.[1] ?? "";
@@ -194,21 +199,27 @@ export function flow(work: string): readonly Stage[] {
     },
     {
       name: "monitor",
-      step: () => ({
-        tool: "Monitor",
-        input: {
-          command: `echo ${MONITORED} > ${at(FILES.monitor)}; echo ${MONITORED}`,
-          description: "write m.txt and report it",
-          timeout_ms: 30_000,
-        },
-      }),
+      // A release without the Monitor tool is given a Bash call in its place, so the stages after it keep their positions.
+      step: (context) =>
+        offersMonitor(context)
+          ? {
+              tool: "Monitor",
+              input: {
+                command: `echo ${MONITORED} > ${at(FILES.monitor)}; echo ${MONITORED}`,
+                description: "write m.txt and report it",
+                timeout_ms: 30_000,
+              },
+            }
+          : { tool: "Bash", input: { command: "true", description: "no Monitor tool" } },
     },
     {
       name: "wait-monitor",
-      step: () => ({
+      step: (context) => ({
         tool: "Bash",
         input: {
-          command: `n=0; while [ ! -s ${at(FILES.monitor)} ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done; cat ${at(FILES.monitor)}`,
+          command: offersMonitor(context)
+            ? `n=0; while [ ! -s ${at(FILES.monitor)} ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done; cat ${at(FILES.monitor)}`
+            : "true",
           description: "wait for the monitor's command",
         },
       }),

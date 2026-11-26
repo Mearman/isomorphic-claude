@@ -49,7 +49,7 @@ const TOOL_ASSERTIONS: Readonly<Record<string, string>> = {
   ExitWorktree:
     "[tool-ExitWorktree] the ExitWorktree tool left the real git worktree and kept its work on disk",
   Monitor:
-    "[tool-Monitor] the Monitor tool ran its command on the agent's machine, which wrote the real file",
+    "[tool-Monitor] where the release offers the Monitor tool, it ran its command on the agent's machine, which wrote the real file",
   mcp__e2e__echo:
     "[tool-mcp__e2e__echo][mcp-stdio] a stdio MCP server the CLI started on the agent's machine answered a tool call",
 };
@@ -432,9 +432,11 @@ export async function runRemote(options: Readonly<RemoteOptions> = {}): Promise<
     };
     for (const tool of MACHINE_TOOLS) {
       const [held, detail] = facts[tool] ?? [false, "no check for this tool"];
+      // Releases older than the Monitor tool offer none; every other machine tool is in all the releases the script runs on.
+      const absent = tool === "Monitor" && !offered.has(tool);
       check(
         TOOL_ASSERTIONS[tool] ?? tool,
-        held && offered.has(tool) && !unclassified.includes(tool),
+        absent || (held && offered.has(tool) && !unclassified.includes(tool)),
         offered.has(tool) ? detail : `${tool} was never offered to the model`,
       );
     }
