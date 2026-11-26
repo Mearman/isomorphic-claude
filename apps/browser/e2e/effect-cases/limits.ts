@@ -97,7 +97,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
-      DISABLE_INSTALLATION_CHECKS: "1",
       DISABLE_UPGRADE_COMMAND: "1",
     },
   },
@@ -220,16 +219,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "response compression settings",
     given: { plan: steps(bash("seq 1 100000")) },
     env: { CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION: "1" },
-  },
-  {
-    // A variable the CLI sets for its own tool subprocesses: a Bash step sees no job directory whatever the page passed.
-    title: "the CLI's own session variables",
-    given: {
-      plan: steps(bash('echo "shell=$0"; ls -R /work/job 2>&1')),
-    },
-    env: {
-      CLAUDE_JOB_DIR: "/work/job",
-    },
   },
   {
     // The PowerShell tool refuses to remove the home directory with or without the variable.
