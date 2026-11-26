@@ -3,6 +3,7 @@ import { TERMINAL_SIZE } from "../../src/page/terminal-link.ts";
 import { REPLY, type TerminalStep, type TerminalView } from "../terminal-run.ts";
 import { ESC } from "./fingerprint.ts";
 import { SIGN_IN_TERMINAL_CASES } from "./sign-in.ts";
+import { STANDALONE_TERMINAL_CASES } from "./standalone.ts";
 import type { TerminalCase } from "./types.ts";
 
 /** How long the CLI's watcher is given to notice a skill written during the session. */
@@ -394,9 +395,11 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "failure",
+    // The presented standalone executable passes Code Mode's native-build check; the run fails the further check that only Code Mode needs.
     title: "code mode is not available in the page",
     env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" },
-    shows: /Code Mode \(experimental\) isn't available/u,
+    shows:
+      /Code Mode \(experimental\) isn't available: this version of Claude Code didn't pass a check that\s+only Code Mode needs/u,
   },
   {
     kind: "failure",
@@ -411,6 +414,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     stopAt: /Couldn't load cloud sessions/u,
     shows: /Cloud sessions need a claude\.ai sign-in/u,
   },
+  ...STANDALONE_TERMINAL_CASES,
   {
     kind: "failure",
     title: "--tmux ends the run before the prompt",
@@ -685,22 +689,20 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
-      DISABLE_INSTALLATION_CHECKS: "1",
     },
   },
   {
-    // Each of these acts on a cloud session, a background supervisor or a sign-in the interactive run on the page does not have either.
+    // Each of these acts on a cloud session or a sign-in the interactive run on the page does not have either.
     title: "session, host and account settings",
     kind: "limit",
     env: {
       CLAUDE_CODE_ARTIFACT_COMMENTS: "1",
       CLAUDE_CODE_BRIDGE_SESSION_ID: "probe-bridge",
       CLAUDE_CODE_DISABLE_ARTIFACT: "1",
-      CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF: "1",
-      CLAUDE_CODE_DISABLE_BG_STABLE_PATH: "1",
       CLAUDE_CODE_DISABLE_CFC_PROMPT: "1",
       CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK: "1",
       CLAUDE_CODE_PROCESS_WRAPPER: "/usr/bin/env",
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1",
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
       CLAUDE_CODE_WARN_MEMORY_FREE_GIB: "100000",
       CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX: "probe",

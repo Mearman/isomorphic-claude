@@ -573,7 +573,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF": {
-      "reason": "the runner cannot honour it, found on trying: it concerns a background-session supervisor, which neither shape of run starts; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "the runner cannot honour it, found on trying: it concerns the background service --bg starts, and the CLI starts that service by running its own executable as `daemon run` and reaches it at a socket path under /tmp; the executable the process presents (/home/user/.local/bin/claude) is the shim marker, not a runnable Claude Code, so an interactive run at the page's terminal with --bg reports that no runnable Claude Code binary was found to run through the configured launcher (and, with no launcher, that the service exited with 126), and a second process the page started would still be unreachable, since a socket path is reached only from inside the process that listens on it",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -583,7 +583,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_STABLE_PATH": {
-      "reason": "the runner cannot honour it, found on trying: it changes which binary a macOS background-session host re-executes, and neither shape of run starts one; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "the runner cannot honour it, found on trying: it changes which binary a macOS background-session host re-executes, and the CLI starts that service by running its own executable as `daemon run` and reaches it at a socket path under /tmp; the executable the process presents (/home/user/.local/bin/claude) is the shim marker, not a runnable Claude Code, so an interactive run at the page's terminal with --bg reports that no runnable Claude Code binary was found to run through the configured launcher (and, with no launcher, that the service exited with 126), and a second process the page started would still be unreachable, since a socket path is reached only from inside the process that listens on it",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -911,7 +911,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": {
-      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal says 'Code Mode (experimental) isn't available: it needs Claude Code's native build' and starts with the ordinary tools, and a print run shows no change",
+      "reason": "the runner cannot honour it, found on trying: the process presents itself as the standalone executable, so Code Mode passes its native-build check, and an interactive run at the page's terminal then says 'Code Mode (experimental) isn't available: this version of Claude Code didn't pass a check that only Code Mode needs' and starts with the ordinary tools; a print run shows no change",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -1191,7 +1191,7 @@
       "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE": {
-      "reason": "The updater only runs when the CLI's own binary path is a Homebrew or WinGet install, and the shimmed process is neither.",
+      "reason": "The updater only runs when the CLI's own binary path is a Homebrew or WinGet install, and the process presents the native installer's executable (/home/user/.local/bin/claude), which is neither.",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -1247,7 +1247,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_PROCESS_WRAPPER": {
-      "reason": "the runner cannot honour it, found on trying: it prefixes launches of Claude Code's own binary for the background service, which neither shape of run starts; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "the runner cannot honour it, found on trying: it prefixes the launch of Claude Code's own executable for the background service --bg starts, and the CLI starts that service by running its own executable as `daemon run` and reaches it at a socket path under /tmp; the executable the process presents (/home/user/.local/bin/claude) is the shim marker, not a runnable Claude Code, so an interactive run at the page's terminal with --bg reports that no runnable Claude Code binary was found to run through the configured launcher (and, with no launcher, that the service exited with 126), and a second process the page started would still be unreachable, since a socket path is reached only from inside the process that listens on it",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -1670,9 +1670,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_JOB_DIR": {
-      "reason": "the runner cannot honour it, found on trying: the value reaches Bash, and a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk; the bundle reads it only to write an exit-cause file when a background session ends for a named cause, and the page starts no background session in either shape of run, so no file appears under it",
+      "reason": "the runner cannot honour it, found on trying: the bundle reads it only to write an exit-cause file when a background session ends for a named cause, and no background session starts: the CLI starts that service by running its own executable as `daemon run` and reaches it at a socket path under /tmp; the executable the process presents (/home/user/.local/bin/claude) is the shim marker, not a runnable Claude Code, so an interactive run at the page's terminal with --bg reports that no runnable Claude Code binary was found to run through the configured launcher (and, with no launcher, that the service exited with 126), and a second process the page started would still be unreachable, since a socket path is reached only from inside the process that listens on it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_PID": {
       "evidence": "observed",
@@ -1745,8 +1745,9 @@
       "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "DISABLE_INSTALLATION_CHECKS": {
-      "reason": "the runner cannot honour it, found on trying: no installation notice shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "note": "the process presents itself as Claude Code's standalone executable, so an interactive run at the page's terminal asks the system's package managers (pacman, dpkg, rpm, apk) whether one installed it; a recording dpkg on PATH is asked without the variable and not with it",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
@@ -2225,9 +2226,9 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--bg": {
-      "reason": "It hands the session to a supervisor Claude Code starts by running its own executable, and the page's runs start no second Claude Code process: the executable's file runs only the ripgrep it embeds (started as rg) and exits 126 started as Claude Code. A supervisor would need a runner thread of its own started from the first run's spawn, and --bg runs only interactively (with --print it refuses: '--bg and --print conflict'), where runs on the pinned Linux release fail with 'E400 is not a function'.",
+      "reason": "the runner cannot honour it, found on trying: it hands the session to a background service, and the CLI starts that service by running its own executable as `daemon run` and reaches it at a socket path under /tmp; the executable the process presents (/home/user/.local/bin/claude) is the shim marker, not a runnable Claude Code, so an interactive run at the page's terminal with --bg reports that no runnable Claude Code binary was found to run through the configured launcher (and, with no launcher, that the service exited with 126), and a second process the page started would still be unreachable, since a socket path is reached only from inside the process that listens on it; with --print it refuses ('--bg and --print conflict')",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--callback-port": {
       "evidence": "observed",
@@ -2324,9 +2325,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--exec": {
-      "reason": "It runs a background job under the supervisor --bg starts, a second Claude Code process the page's runs never start: the CLI's executable's file runs only the ripgrep it embeds and exits 126 started as Claude Code.",
+      "reason": "the pinned release does not know it: an interactive run at the page's terminal ends with \"error: unknown option '--exec'\"",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--fallback-model": {
       "evidence": "observed",

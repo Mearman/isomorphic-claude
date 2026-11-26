@@ -3,11 +3,7 @@ import path from "node:path";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { buildScenario, defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
-import { CLI_EXECUTABLE } from "claude-runtime/host/protocol.ts";
-import { spawnSync } from "node-shims/shims/child_process.ts";
 import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
-import fs from "node-shims/shims/fs.ts";
 import { createServer as createRealServer } from "node:net";
 import type { ClientRequest } from "node-shims/shims/http-client.ts";
 import { https, net, tls } from "node-shims/shims/netstubs.ts";
@@ -35,24 +31,6 @@ interface DesignLimit {
   readonly names: readonly string[];
   /** Asserts the fact. */
   readonly check: () => void | Promise<void>;
-}
-
-/** The scenario the page builds for a message with these extra flags, printed or, with `terminal`, interactive in the page's terminal. */
-function scenarioWith(
-  flags: string,
-  { prompt = "hi", terminal = false }: Readonly<{ prompt?: string; terminal?: boolean }> = {},
-): ReturnType<typeof buildScenario> {
-  const checked = validateOptions({ ...defaultOptions, flags });
-  if (!checked.ok) throw new Error(checked.message);
-
-  return buildScenario({
-    prompt,
-    options: checked.value,
-    files: {},
-    sessionId: null,
-    origin: "http://127.0.0.1:5173",
-    ...(terminal ? { terminal: { cols: 80, rows: 24 } } : {}),
-  });
 }
 
 /** The error a connection attempt reports, or undefined when it connects. */
@@ -214,38 +192,6 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
         expect(await connectionError(port)).toMatchObject({ code: "ECONNREFUSED" });
       } finally {
         real.close();
-      }
-    },
-  },
-  {
-    fact: "the CLI's own executable runs only the ripgrep it embeds: started as Claude Code, it starts no second Claude Code process",
-    // --bg hands the session to a supervisor Claude Code starts by running its own executable, and --exec runs a job under it; the file there runs the embedded ripgrep when started as rg and is not an executable otherwise (exit 126), so no supervisor starts.
-    names: ["--bg", "--exec"],
-    check: () => {
-      // The page seeds the executable as it seeds the shim programs, with the marker that runs a built-in program.
-      const { files } = scenarioWith("");
-      const marker = files["/usr/bin/rg"];
-      if (marker === undefined) throw new Error("the page seeds no ripgrep");
-      expect(files[CLI_EXECUTABLE]).toBe(marker);
-      fs.seed({ [CLI_EXECUTABLE]: marker });
-      const base = vfsDirectory({ "f.txt": "needle\n" });
-      // The runner presents the executable as the process's own; this test runs in Node's process.
-      const nodeExecutable = process.execPath;
-      process.execPath = CLI_EXECUTABLE;
-      try {
-        const asRipgrep = spawnSync(CLI_EXECUTABLE, ["needle", "f.txt"], {
-          cwd: base,
-          argv0: "rg",
-          encoding: "utf8",
-        });
-
-        expect([asRipgrep.status, asRipgrep.stdout]).toEqual([0, "needle\n"]);
-        expect(run(CLI_EXECUTABLE, ["--version"], base)).toMatchObject({
-          status: 126,
-          stdout: "",
-        });
-      } finally {
-        process.execPath = nodeExecutable;
       }
     },
   },
