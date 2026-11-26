@@ -19,6 +19,7 @@ function view(system: string, session: string, beta: string): RunView {
     messageText: "hi",
     auth: {},
     receivedAt: 0,
+    text: "",
     headers: { "anthropic-beta": beta },
     body: { system, cacheControlCount: 0, cacheControlTtls: [] },
   };
