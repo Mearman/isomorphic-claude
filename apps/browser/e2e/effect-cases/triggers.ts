@@ -76,6 +76,7 @@ export const TRIGGER_CASES: readonly EffectCase[] = [
   {
     covers: ["CLAUDE_CODE_SESSION_ID"],
     // An output: the CLI sets it for the commands it runs, over whatever value the page passes.
+    output: true,
     env: "CLAUDE_CODE_SESSION_ID=probe-passed-id",
     plan: inTurn(bash('echo "id=$CLAUDE_CODE_SESSION_ID;"')),
     shows: ({ raw, toolResults }: Readonly<RunView>): string | undefined => {
