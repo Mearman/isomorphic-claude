@@ -81,7 +81,7 @@ export const defaultOptions: Options = {
   env: "",
 };
 
-/** The flags the page owns in its default mode: the run is non-interactive with streamed JSON output, which the page parses, and the page resumes the conversation itself. In exact mode the person may type any of them. */
+/** The flags the page owns in its default mode: the run is non-interactive with streamed JSON output, which the page parses, its input is the prompt or, when the page hosts the run as an SDK host, stream-json lines the page writes, and the page resumes the conversation itself. In exact mode the person may type any of them. */
 export const RESERVED_FLAGS: ReadonlySet<string> = new Set([
   "-p",
   "--print",
@@ -286,6 +286,8 @@ export interface ScenarioInput {
   readonly origin: string;
   /** Exact mode: the prompt (when there is one) and the typed flags are the CLI's whole argument list, and the shim environment, the typed variables and the credential its whole environment, with none of the page's own options, defaults or resumption. */
   readonly exact?: boolean;
+  /** The page hosts the run as an Agent SDK host does: standard input stays open, and the prompt and every later message go to it as stream-json lines in place of an argument. In the default mode the page asks for that input (`--input-format stream-json`) and for its permission requests (`--permission-prompt-tool stdio`); in exact mode the typed flags must. Not with a terminal. */
+  readonly sdkHost?: boolean;
 }
 
 /** The files the CLI starts with: the shim programs it expects to find, and `files` on top. */
@@ -427,13 +429,25 @@ export function buildScenario({
   origin,
   terminal,
   exact = false,
+  sdkHost = false,
 }: ScenarioInput): RunScenario {
-  const first = prompt === "" ? [] : [prompt];
+  const hosted = sdkHost && terminal === undefined;
+  // A hosted run's messages go to its standard input, never into its arguments.
+  const first = prompt === "" || hosted ? [] : [prompt];
   // The first message goes before the options: `--allowedTools` takes every word that follows it.
   const asked =
     exact || terminal !== undefined
       ? first
-      : ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
+      : [
+          "-p",
+          ...(hosted
+            ? ["--input-format", "stream-json", "--permission-prompt-tool", "stdio"]
+            : [prompt]),
+          "--output-format",
+          "stream-json",
+          "--verbose",
+          "--include-partial-messages",
+        ];
   const relays = relaysOf(options.auth, origin, terminal);
 
   return {
@@ -453,6 +467,7 @@ export function buildScenario({
     cwd: "/work",
     timeoutMs: options.minutes * MS_PER_MINUTE,
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
+    ...(hosted ? { stdin: "open" as const } : {}),
     ...(relays === undefined ? {} : { relays }),
   };
 }

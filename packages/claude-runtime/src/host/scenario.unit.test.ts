@@ -153,6 +153,44 @@ describe("buildScenario", () => {
     expect(scenario.env["TERM"]).toBe("xterm-256color");
   });
 
+  it("hosts a run as an SDK host: open input carrying the prompt, stream-json both ways and permission requests on stdio", () => {
+    const scenario = buildScenario({ ...input, sdkHost: true });
+
+    expect(scenario.args.slice(0, 9)).toEqual([
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--permission-prompt-tool",
+      "stdio",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--include-partial-messages",
+    ]);
+    expect(scenario.args).not.toContain("hi");
+    expect(scenario.stdin).toBe("open");
+    expect(buildScenario(input).stdin).toBeUndefined();
+  });
+
+  it("hosts an exact-mode run on the typed flags alone, with the prompt kept out of them", () => {
+    const scenario = buildScenario({
+      ...input,
+      exact: true,
+      sdkHost: true,
+      options: { ...input.options, flags: ["-p", "--input-format", "stream-json"] },
+    });
+
+    expect(scenario.args).toEqual(["-p", "--input-format", "stream-json"]);
+    expect(scenario.stdin).toBe("open");
+  });
+
+  it("never hosts a run with a terminal", () => {
+    const scenario = buildScenario({ ...input, sdkHost: true, terminal: { cols: 80, rows: 24 } });
+
+    expect(scenario.stdin).toBeUndefined();
+    expect(scenario.args[0]).toBe("hi");
+  });
+
   it("gives an interactive run with no first message none", () => {
     const scenario = buildScenario({ ...input, prompt: "", terminal: { cols: 80, rows: 24 } });
 

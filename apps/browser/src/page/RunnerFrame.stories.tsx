@@ -24,6 +24,9 @@ export const Hosting: Story = {
       id: 1,
       bundle: { bundle: "export {};", assets: {} },
       scenario: { args: [], env: {}, files: STARTING_FILES, cwd: "/work", timeoutMs: 60_000 },
+      host: null,
+      cuts: [],
+      seen: 0,
     },
   },
   play: ({ canvasElement }) => {

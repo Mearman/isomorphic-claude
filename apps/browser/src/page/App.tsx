@@ -14,7 +14,8 @@ import type { PageSession } from "./persistence.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 import { Toggle } from "./controls/Toggle.tsx";
 import { TerminalView } from "./shell/TerminalView.tsx";
-import { createTerminalLink } from "./terminal-link.ts";
+import { createInputChannel, createTerminalLink } from "./terminal-link.ts";
+import { HostPanel } from "./shell/HostPanel.tsx";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
 import { Header } from "./shell/Header.tsx";
@@ -24,7 +25,7 @@ import { RawOutput } from "./shell/RawOutput.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
 import { StageError } from "claude-runtime/latest/errors.ts";
-import { initialState, needsCode, reduce } from "./state.ts";
+import { hostOf, initialState, needsCode, reduce } from "./state.ts";
 import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
 import { machineOf } from "claude-runtime/host/machine.ts";
 
@@ -152,6 +153,22 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
       state.terminalRun === null ? undefined : { run: state.terminalRun, ...createTerminalLink() },
     [state.terminalRun],
   );
+  // The standard input of the run the page hosts, one channel per run.
+  const host = hostOf(state.run);
+  const hostRun = host === null || state.run === null ? null : state.run.id;
+  const hostInput = useMemo(() => (hostRun === null ? undefined : createInputChannel()), [hostRun]);
+  // Whether the end of the hosted run's input has gone to it, so it goes once.
+  const endSent = useRef<number | null>(null);
+  useEffect(() => {
+    if (host === null || hostInput === undefined || hostRun === null) return;
+    const encoder = new TextEncoder();
+    for (const line of host.outbox) hostInput.send({ type: "input", data: encoder.encode(line) });
+    if (host.outbox.length > 0) dispatch({ type: "host-written", count: host.outbox.length });
+    if (host.ended && endSent.current !== hostRun) {
+      endSent.current = hostRun;
+      hostInput.send({ type: "end" });
+    }
+  }, [host, hostInput, hostRun]);
   const onMessage = useCallback(
     (message: FrameMessage) => {
       if (session !== undefined && message.type === "done") {
@@ -240,6 +257,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
           <Composer
             draft={state.draft}
             running={running}
+            accepting={host !== null && !host.ended}
             disabled={!restored}
             onDraft={(value) => {
               dispatch({ type: "draft", value });
@@ -272,9 +290,30 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
               >
                 Exact arguments
               </Toggle>
+              <Toggle
+                id="sdk-host"
+                isDisabled={running}
+                isSelected={state.sdkHost}
+                onChange={(value) => {
+                  dispatch({ type: "sdk-host", value });
+                }}
+              >
+                SDK host
+              </Toggle>
               <Stop running={running} onStop={onStop} escape={terminal === undefined} />
             </>
           </Composer>
+          {host === null ? null : (
+            <HostPanel
+              host={host}
+              onAnswer={(requestId, answer) => {
+                dispatch({ type: "permission", requestId, answer });
+              }}
+              onEndInput={() => {
+                dispatch({ type: "end-input" });
+              }}
+            />
+          )}
           <Options
             options={state.options}
             onChange={(key, value) => {
@@ -301,11 +340,15 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
               },
             }}
           />
-          <RawOutput turn={state.turns.at(-1)} />
+          <RawOutput turns={state.turns.slice(state.newestRun)} />
         </>
       }
     >
-      <RunnerFrame run={state.run} onMessage={onMessage} terminal={terminal} />
+      <RunnerFrame
+        run={state.run}
+        onMessage={onMessage}
+        input={terminal === undefined ? hostInput : terminal.input}
+      />
     </PageFrame>
   );
 }

@@ -5,16 +5,15 @@ import type { Turn } from "../state.ts";
 
 /** The properties of a {@link RawOutput}. */
 export interface RawOutputProps {
-  /** The newest turn, whose output is shown, or none before the first message. */
-  readonly turn: Turn | undefined;
+  /** The turns of the newest run, whose output is shown, or none before the first message. A run the page hosts has a turn for each message sent to it, each with the output that answered it. */
+  readonly turns: readonly Turn[];
 }
 
-/** The CLI's raw standard output and standard error for the newest message, collapsed. */
-export function RawOutput({ turn }: RawOutputProps): ReactElement {
-  const text =
-    turn === undefined
-      ? ""
-      : turn.stdout + (turn.stderr === "" ? "" : `\n--- stderr ---\n${turn.stderr}`);
+/** The CLI's raw standard output and standard error for the newest run, collapsed. */
+export function RawOutput({ turns }: RawOutputProps): ReactElement {
+  const stdout = turns.map((turn) => turn.stdout).join("");
+  const stderr = turns.at(-1)?.stderr ?? "";
+  const text = stdout + (stderr === "" ? "" : `\n--- stderr ---\n${stderr}`);
 
   return (
     <Disclosure className={styles.raw} summary="Raw output and messages from the CLI">
