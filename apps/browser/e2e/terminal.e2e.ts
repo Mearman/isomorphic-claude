@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { POLL_MS, setGateway, textOf, waitForPage, type Outcome } from "./driver.ts";
+import { POLL_MS, sendAndFinish, setGateway, textOf, waitForPage, type Outcome } from "./driver.ts";
 import { TERMINAL_COVERS } from "./terminal-covers.ts";
 
 /** How long the page may take to render its first control. */
@@ -15,6 +15,8 @@ const KEY_PAUSE_MS = 500;
 
 /** The text the person types as a message. */
 const MESSAGE = "hello from the page";
+/** The message of the second interactive run. */
+const SECOND_MESSAGE = "second message at the terminal";
 /** What the mock model answers with. */
 const REPLY = "scripted-reply-ok";
 
@@ -43,7 +45,18 @@ export const ASSERTIONS: readonly string[] = [
   "Enter sends the message to the model and its reply is drawn",
   ...Object.keys(TERMINAL_COVERS).map((name) => `[effect:${name}] the status panel shows it`),
   "/exit ends the run with status exit 0",
+  "an interactive run after a printed message starts a conversation of its own",
+  "[limit] CLAUDE_CODE_SYNC_SKILLS and its wait timeout: an interactive run asks for nothing but the model",
   "the page raised no errors",
+];
+
+/** The place of an assertion counted from the end of the list: the ones after the status panel's, whose number is the covered names'. */
+const FROM_END = { exit: 4, ownConversation: 3, syncLimit: 2, errors: 1 } as const;
+
+/** The settings that ask the CLI to fetch the account's skills at an interactive start. */
+const SYNC_SETTINGS: readonly string[] = [
+  "CLAUDE_CODE_SYNC_SKILLS=1",
+  "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS=20000",
 ];
 
 /** The text of the terminal's screen. */
@@ -171,9 +184,54 @@ export async function runTerminal(): Promise<Outcome[]> {
       SCREEN_TIMEOUT_MS,
     );
     const status = await textOf(page, "status");
-    check(ASSERTIONS.length - 2, status === "exit 0", `status "${status}"`);
+    check(ASSERTIONS.length - FROM_END.exit, status === "exit 0", `status "${status}"`);
+
+    // A printed message on the gateway, then an interactive run in the same page with the skills sync asked for.
+    await page.click("#interactive");
+    await page.fill("#env", "");
+    await page.click("#reset");
+    await sendAndFinish(page, "a printed message");
+    const outside: string[] = [];
+    page.context().on("request", (request) => {
+      if (!/^(?:http:\/\/127\.0\.0\.1|blob:|data:)/u.test(request.url()))
+        outside.push(request.url());
+    });
+    const earlier = mock.requests.length;
+    await page.fill("#env", SYNC_SETTINGS.join("\n"));
+    await page.click("#interactive");
+    await page.click("#run");
+    await page.waitForSelector("#terminal .xterm-rows", { timeout: SCREEN_TIMEOUT_MS });
+    await waitForScreen(
+      page,
+      new RegExp(
+        `${PROMPT_FOOTER.source}|trust this folder|use this API key|Choose the text style`,
+        "u",
+      ),
+    );
+    await page.focus("#terminal .xterm-helper-textarea");
+    await passDialogs(page);
+    await page.keyboard.type(SECOND_MESSAGE);
+    await waitForScreen(page, new RegExp(SECOND_MESSAGE, "u"));
+    await press(page, ["Enter"]);
+    const drawn = await waitForScreen(page, new RegExp(REPLY, "u"));
     check(
-      ASSERTIONS.length - 1,
+      ASSERTIONS.length - FROM_END.ownConversation,
+      !drawn.includes("a printed message"),
+      "the reply was drawn on a screen without the printed message",
+    );
+    const other = mock.requests
+      .slice(earlier)
+      .map(({ method, url }) => `${method} ${url}`)
+      .filter((asked) => !/^(?:POST \/v1\/messages|HEAD \/api\/hello)/u.test(asked));
+    check(
+      ASSERTIONS.length - FROM_END.syncLimit,
+      other.length === 0 && outside.length === 0,
+      other.length === 0 && outside.length === 0
+        ? `${String(mock.requests.length - earlier)} request(s), all for the model`
+        : `also asked: ${[...other, ...outside].join(", ")}`,
+    );
+    check(
+      ASSERTIONS.length - FROM_END.errors,
       errors.length === 0,
       errors.length === 0 ? "none" : errors.join(" | ").slice(0, 600),
     );

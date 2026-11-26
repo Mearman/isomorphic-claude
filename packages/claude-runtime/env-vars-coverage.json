@@ -1336,16 +1336,18 @@
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS": {
-      "reason": "the runner cannot honour it, found on trying: in the 2.1.331 bundle the account skills sync that this variable switches on starts only when the CLI launches interactively (its launch options report an interactive session), and the runner always runs the CLI headless with -p. A run with the variable set on that CLI exited 0 after the one ordinary model request, the same as a run without it, so there is nothing the variable changes. The sync also downloads from claude.ai, which the runner does not reach.",
-      "status": "unsupported"
+      "reason": "Observed from interactive runs at the page's terminal on 2.1.331, with an API key and with an OAuth token: with CLAUDE_CODE_SYNC_SKILLS=1 and a 20000 ms wait timeout the CLI reached its prompt and answered, and asked for nothing but the model, as without them. The sync reads the account's claude.ai skills (in the 2.1.331 bundle it starts only for an interactive launch of a session whose account allows it), which neither credential of the page gives.",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: applies only to Agent SDK apps that reload skills mid-session; a -p run never does",
       "status": "unsupported"
     },
     "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: it bounds how long the first skills listing of an interactive launch waits for the account skills sync (default 5000 ms), and the runner always runs the CLI headless with -p, where that listing does not wait on the sync. A run with CLAUDE_CODE_SYNC_SKILLS set on the 2.1.331 CLI, the setting this timeout belongs to, exited 0 after the one ordinary model request with no wait to bound.",
-      "status": "unsupported"
+      "reason": "Observed from interactive runs at the page's terminal on 2.1.331, with an API key and with an OAuth token: with CLAUDE_CODE_SYNC_SKILLS=1 and a 20000 ms wait timeout the CLI reached its prompt and answered, and asked for nothing but the model, as without them. The sync reads the account's claude.ai skills (in the 2.1.331 bundle it starts only for an interactive launch of a session whose account allows it), which neither credential of the page gives.",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
       "reason": "It only colours diff output in the terminal UI. Run with it set to 0 and unset, a plain -p run sent the same request, with the same header names, auth and init line, so the colouring is not observable in print mode.",

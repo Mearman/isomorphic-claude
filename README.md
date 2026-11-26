@@ -74,7 +74,7 @@ Programs run in the background: a started program returns at once, its output is
 
 ## Limits
 
-- A message runs Claude Code in print mode (`-p`), one prompt per run, unless the Terminal toggle is on: then it starts interactive in a terminal the page draws (`@xterm/xterm`), with the renderer's native segmenter (`Bun.ant.CellSegmenter`) written in JavaScript in `packages/node-shims/src/bun/cell-segmenter.ts`. An interactive run has no transcript, ends at `/exit`, Stop or its time limit, and does not resume the printed messages' conversation.
+- A message runs Claude Code in print mode (`-p`), one prompt per run, unless the Terminal toggle is on: then it starts interactive in a terminal the page draws (`@xterm/xterm`), with the renderer's native segmenter (`Bun.ant.CellSegmenter`) written in JavaScript in `packages/node-shims/src/bun/cell-segmenter.ts`. An interactive run has no transcript, ends at `/exit`, Stop or its time limit, and does not resume the printed messages' conversation. On a page that has not completed Claude Code's first start, the gateway and Anthropic-key routes stop at its connectivity check, which the browser refuses (issue [#157](https://github.com/ExaDev/isomorphic-claude/issues/157)).
 - No real shell, git, node or network inside the page: the CLI sees only the in-memory files under `/work`.
 - No slash commands or permission prompts; edits are accepted automatically.
 - A Claude Code release can import something the shims do not provide. The smoke test exists for that: such a release does not load, and the status says why.
