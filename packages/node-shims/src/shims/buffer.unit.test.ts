@@ -33,3 +33,15 @@ describe("buffer", () => {
     expect(shim.btoa_("hi")).toBe("aGk=");
   });
 });
+
+describe("base64url", () => {
+  it("is an encoding, and encodes and decodes as Node does", () => {
+    const bytes = Uint8Array.from({ length: 64 }, (_, index) => (index * 37 + 251) % 256);
+    const node = nodeBuffer.Buffer.from(bytes).toString("base64url");
+
+    expect(shim.Buffer.isEncoding("base64url")).toBe(true);
+    expect(shim.Buffer.from(bytes).toString("base64url")).toBe(node);
+    expect([...shim.Buffer.from(node, "base64url")]).toEqual([...bytes]);
+    expect(shim.Buffer.byteLength(node, "base64url")).toBe(bytes.length);
+  });
+});

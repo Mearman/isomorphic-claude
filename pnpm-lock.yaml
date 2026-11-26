@@ -163,6 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  buffer@6.0.3: 1717c687a380e13d3808277a0b34624b28418f26d05a67bf64729bde34b66950
   path-browserify-win32@2.0.1: 0c6c6e94aa72d374120736d5ace29bf21718924f790a724a78887f1f8ad91205
 
 importers:
@@ -422,7 +423,7 @@ importers:
         version: 2.1.0
       buffer:
         specifier: 6.0.3
-        version: 6.0.3
+        version: 6.0.3(patch_hash=1717c687a380e13d3808277a0b34624b28418f26d05a67bf64729bde34b66950)
       events:
         specifier: 3.3.0
         version: 3.3.0
@@ -5506,7 +5507,7 @@ snapshots:
       node-releases: 2.0.63
       update-browserslist-db: 1.3.4(browserslist@4.29.5)
 
-  buffer@6.0.3:
+  buffer@6.0.3(patch_hash=1717c687a380e13d3808277a0b34624b28418f26d05a67bf64729bde34b66950):
     dependencies:
       base64-js: 1.5.1
       ieee754: 1.2.1
@@ -7276,7 +7277,7 @@ snapshots:
   readable-stream@4.8.0:
     dependencies:
       abort-controller: 3.0.0
-      buffer: 6.0.3
+      buffer: 6.0.3(patch_hash=1717c687a380e13d3808277a0b34624b28418f26d05a67bf64729bde34b66950)
       events: 3.3.0
       process: 0.11.10
       string_decoder: 1.3.0
