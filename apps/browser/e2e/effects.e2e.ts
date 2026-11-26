@@ -90,7 +90,7 @@ const BROWSER_ATTEMPTS = 2;
 const CASES_PER_BROWSER = 40;
 
 /** Opens a browser on the page, waits for its first control, runs `use` on it and closes the browser. */
-async function withPage<T>(harness: Harness, use: (page: Page) => Promise<T>): Promise<T> {
+export async function withPage<T>(harness: Harness, use: (page: Page) => Promise<T>): Promise<T> {
   const session = await harness.launchBrowser();
   try {
     await session.page
@@ -140,7 +140,7 @@ interface PageRun {
 }
 
 /** Fills the page's fields, sends `prompt` and waits for the run to end; returns the status, the raw stream and the file tree. */
-async function runWith(
+export async function runWith(
   page: Page,
   port: number,
   prompt: string,
@@ -209,7 +209,10 @@ const RESET_SETTLE_MS = 3_000;
 const RESET_ATTEMPTS = 5;
 
 /** Starts a new conversation and waits until it stays new: the page saves each conversation to its storage and reads changes back, so a save from the run that just ended can arrive after the reset and bring its session id back, which the next run would then try to resume. */
-async function startNewConversation(page: Page, attemptsLeft = RESET_ATTEMPTS): Promise<void> {
+export async function startNewConversation(
+  page: Page,
+  attemptsLeft = RESET_ATTEMPTS,
+): Promise<void> {
   // The page saves the run that just ended and reads the save back; a reset in the middle of that would be undone by the read, so the reset waits for it to finish.
   await page.waitForTimeout(RESET_SETTLE_MS);
   if (attemptsLeft === 0)

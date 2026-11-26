@@ -376,7 +376,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
     env: {
       CLAUDE_CODE_SESSION_ID: "probe-session-id",
-      CLAUDE_CODE_SHELL: "/bin/zsh",
       CLAUDE_JOB_DIR: "/work/job",
     },
   },
@@ -413,22 +412,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS: "100", CLAUDE_CODE_WEBFETCH_DEADLINE_MS: "100" },
   },
   {
-    // Hook commands run, but a Stop hook that blocks, a SessionEnd hook and the Setup hooks of --maintenance show nothing different with these.
-    title: "hook limits",
-    given: {
-      setup: {
-        plan: steps(
-          bash(
-            'mkdir -p /work/.claude && printf \'%s\' \'{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo STOP-HOOK-RAN >> /work/hooks.log"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"echo END-HOOK-RAN >> /work/hooks.log"}]}],"Setup":[{"hooks":[{"type":"command","command":"echo SETUP-HOOK-RAN >> /work/hooks.log"}]}]}}\' > /work/.claude/settings.json',
-          ),
-        ),
-      },
-      plan: steps(bash("cat /work/hooks.log; true")),
-    },
-    env: { CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS: "100", CLAUDE_CODE_STOP_HOOK_BLOCK_CAP: "1" },
-    flags: { "--maintenance": "" },
-  },
-  {
     // Auto mode reports its safety check unavailable and asks no classifier, so the model it would use and the server switch change nothing.
     title: "auto mode",
     given: { flags: "--permission-mode auto", plan: steps(bash("echo hi")) },
@@ -452,10 +435,10 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "3000" },
   },
   {
-    // A Bash step's result and stream are the same with these: the diff and the head start are terminal-interface and timing matters.
-    title: "Bash diff and head start",
+    // A Bash step's result and stream are the same with this: the head starts it turns off run only on Windows, or for a PowerShell tool the page's machine does not have.
+    title: "shell head start",
     given: { plan: steps(bash("echo more >> /work/a.txt")) },
-    env: { CLAUDE_CODE_BASH_EDIT_DIFF: "1", CLAUDE_CODE_DISABLE_SHELL_HEAD_START: "1" },
+    env: { CLAUDE_CODE_DISABLE_SHELL_HEAD_START: "1" },
   },
   {
     // A startup refusal writes the same text and no result message with or without the variable.
@@ -470,15 +453,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     given: { env: "HTTPS_PROXY=http://127.0.0.1:9\nHTTP_PROXY=http://127.0.0.1:9" },
     status: "exit 1",
     env: { NO_PROXY: "*" },
-  },
-  {
-    // The only MCP source is --mcp-config, so restricting the run to it excludes nothing.
-    title: "strict MCP config",
-    given: {
-      flags: MCP_FLAGS,
-      mcp: { tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed" }] },
-    },
-    flags: { "--strict-mcp-config": "" },
   },
   {
     // The deadlines on a stream that sends nothing do not run on this connection: a first byte held 10 s is waited for with and without them.
@@ -614,25 +588,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS: "1" },
   },
   {
-    // Glob and Grep over a directory with a hidden and an ignored file return the same either way.
-    title: "file search settings",
-    given: {
-      plan: steps(
-        bash(
-          "printf 'x\\n' > /work/.hidden.txt && printf 'ignored.txt\\n' > /work/.gitignore && printf 'alpha\\n' > /work/ignored.txt",
-        ),
-        { tool: "Glob", input: { pattern: "**/*.txt" } },
-        { tool: "Grep", input: { pattern: "alpha" } },
-      ),
-    },
-    env: {
-      CLAUDE_CODE_GLOB_HIDDEN: "1",
-      CLAUDE_CODE_GLOB_NO_IGNORE: "1",
-      CLAUDE_CODE_GLOB_TIMEOUT_SECONDS: "1",
-      USE_BUILTIN_RIPGREP: "0",
-    },
-  },
-  {
     // A skill added under the project's skills directory during a run is not picked up by a later turn of the same run.
     title: "plugin and skill directory watching",
     given: {
@@ -644,12 +599,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       ),
     },
     env: { CLAUDE_CODE_PLUGIN_DIR_WATCH: "1" },
-  },
-  {
-    // The script caps apply only with the subprocess environment scrub on, so alone they change nothing.
-    title: "script caps",
-    given: { plan: steps(bash("echo hi")) },
-    env: { CLAUDE_CODE_SCRIPT_CAPS: '{"echo":1}' },
   },
   {
     // A spawned subagent's requests carry the main conversation's effort whatever this says.
@@ -728,26 +677,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // In a print run the CLI runs the turn as usual: it resumes no linked session and starts no Remote Control session.
     title: "print-run flags for linked and Remote Control sessions",
     flags: { "--remote-control": "" },
-  },
-  {
-    // A setup run whose PreToolUse hook defers a call to an MCP tool, then this run resuming that session where the MCP server is not served: the run answers the same way with the variable and without it.
-    title: "dropping an unavailable deferred tool",
-    given: {
-      setup: {
-        // The hook prints the decision a Bash step of the same run wrote, so its command needs no quoting inside the settings.
-        flags: `${MCP_FLAGS} --settings '{"hooks":{"PreToolUse":[{"matcher":"mcp__probe__echo","hooks":[{"type":"command","command":"cat /work/defer.json"}]}]}}'`,
-        mcp: { tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed" }] },
-        plan: ({ toolNames, results }) =>
-          results.length === 0
-            ? bash(
-                `printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer"}}' > /work/defer.json`,
-              )
-            : toolNames.includes("mcp__probe__echo") && results.length === 1
-              ? { tool: "mcp__probe__echo", input: {} }
-              : undefined,
-      },
-    },
-    env: { CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL: "1" },
   },
   ...(
     [

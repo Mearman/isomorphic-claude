@@ -1,4 +1,5 @@
 import { REMOTE_EFFECT_COVERS } from "../remote-effect-covers.ts";
+import { MACHINE_COVERS } from "../machine-cases.ts";
 import { TERMINAL_COVERS } from "../terminal-covers.ts";
 import { BATCH_0_CASES } from "./batch-0.ts";
 import { BATCH_1_CASES } from "./batch-1.ts";
@@ -32,6 +33,7 @@ export const SCRIPTED_COVERS: readonly string[] = [
   "--continue",
   "--fork-session",
   ...Object.values(REMOTE_EFFECT_COVERS),
+  ...MACHINE_COVERS,
   ...Object.keys(TERMINAL_COVERS),
   ...TERMINAL_CASES.flatMap((terminalCase) =>
     terminalCase.kind === "effect" ? terminalCase.covers : [],

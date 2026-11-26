@@ -439,9 +439,10 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
-      "reason": "the runner cannot honour it, found on trying: after a Bash step that appends to a file, an interactive run at the page's terminal drew the same screens and wrote the same kinds of control sequence with it as without it, and a print run gave the same tool result",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": {
       "reason": "ran a background subagent with a held reply, with the variable at 0 and unset, with CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1: both runs emitted session_state_changed running then idle in the same order; the host-status difference is on the remote-control channel the page does not have",
@@ -742,7 +743,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_SHELL_HEAD_START": {
-      "reason": "It turns off a head start: the CLI runs the shell's start-up files while the model is still writing the session's first Bash command, so the command starts sooner once approved. In the CLI bundle the variable only makes the head-start check return \"switched_off\", and a run without it is the same except for timing: the command, its result and everything the model receives are unchanged. The runner's shell is a shim with no start-up files to run ahead.",
+      "reason": "It turns off head starts that run a shell's start-up work while the model is still writing a command, so the command starts sooner once approved. In the CLI bundle the Bash start-up head start and the PowerShell launch head start run only when the platform is Windows, which no machine the page offers presents, and the third read keeps a PowerShell parser process for reuse, which needs the PowerShell tool and pwsh on the machine. A run without it is the same except for timing: the command, its result and everything the model receives are unchanged.",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -807,9 +808,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL": {
-      "reason": "the runner cannot honour it, found on trying: after a setup run whose PreToolUse hook answers defer for the MCP tool it calls, the run that resumes that session without the MCP server sends the same requests and answers the same with the variable at 1 and without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_EFFORT_LEVEL": {
       "evidence": "observed",
@@ -967,19 +969,22 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_GLOB_HIDDEN": {
-      "reason": "the runner cannot honour it, found on trying: with a hidden file, a .gitignore and an ignored file in the working directory, Glob and Grep returned the same results and the run made the same requests with the variable at 1 and without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_GLOB_NO_IGNORE": {
-      "reason": "the runner cannot honour it, found on trying: with a hidden file, a .gitignore and an ignored file in the working directory, Glob and Grep returned the same results and the run made the same requests with the variable at 1 and without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS": {
-      "reason": "the runner cannot honour it, found on trying: Glob and Grep over the working directory returned the same results and the run made the same requests with the timeout at 1 second and without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": {
       "reason": "the runner cannot honour it, found on trying: with the value at 1 (its minimum), an active /goal and a background agent held for 100 s, no check-in message reached the model, and the page caps a run at 4 minutes",
@@ -1323,9 +1328,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_SCRIPT_CAPS": {
-      "reason": "the runner cannot honour it, found on trying: the CLI reads it only once CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is on, and with the caps set alone a Bash step returned the same and the run made the same requests as without them",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
       "reason": "the runner cannot honour it, found on trying: it scales mouse-wheel scrolling, which the cases do not drive, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -1338,9 +1344,10 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: hooks cannot spawn (ENOENT)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_SESSION_ID": {
       "reason": "the runner cannot honour it, found on trying: an output variable the CLI sets for tool subprocesses: a Bash echo showed the CLI's own session id even when the page passed another value, so a case would pass without the setting",
@@ -1348,9 +1355,10 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SHELL": {
-      "reason": "the runner cannot honour it, found on trying: a zsh path still ran bash in the shim",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_SHELL_PREFIX": {
       "evidence": "observed",
@@ -1429,9 +1437,10 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": {
-      "reason": "the runner cannot honour it, found on trying: hook commands fail to spawn in the browser worker (spawn ENOENT), so a Stop hook can never block",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
       "reason": "the runner cannot honour it, found on trying: a Bash step running rm inside sh -c asked for no approval in an interactive run at the page's terminal with it or without it (the page's permission mode accepts it), drawing the same screens, and a print run gave the same tool results",
@@ -2021,9 +2030,9 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "USE_BUILTIN_RIPGREP": {
-      "reason": "the runner cannot honour it, found on trying: Glob and Grep over the working directory returned the same results and the run made the same requests with the variable at 0 and without it, because the in-browser machine has one search program, so a system and a bundled ripgrep cannot be told apart",
+      "reason": "the runner cannot honour it, found on trying: Claude Code runs a ripgrep of its own only when it is a standalone executable (it checks Bun.isStandaloneExecutable), which the shims present it as not being, so with the variable at 0 and without it Glob ran the machine's ripgrep on a sandbox agent, as it does in the page; presenting the process as the standalone executable with its embedded ripgrep is a change to the presented process identity, not the machine",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
       "evidence": "observed",
@@ -2244,7 +2253,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--dangerously-load-development-channels": {
-      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal says the flag is ignored and that channels are not available, and Claude Code ignores it in a print run",
+      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal says the flag is ignored and that channels are not available, and Claude Code ignores it in a print run: on a sandbox agent with a stdio channel server it names, the server's pushed message did not reach the model in a print run with the flag or without it, since the CLI reads the flag only in an interactive session, where it asks for confirmation first",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -2361,9 +2370,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--maintenance": {
-      "reason": "the runner cannot honour it, found on trying: Setup hooks cannot spawn (ENOENT)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "settable",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "--max-budget-usd": {
       "evidence": "observed",
@@ -2502,9 +2512,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--strict-mcp-config": {
-      "reason": "the runner cannot honour it, found on trying: a server declared in /home/user/.claude.json or /work/.mcp.json by a setup run did not connect with the flag or without it (writes to .mcp.json are refused as a sensitive file even with --dangerously-skip-permissions), so there is no second MCP source for the flag to exclude",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "settable",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "--system-prompt": {
       "evidence": "observed",
@@ -2533,7 +2544,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--tmux": {
-      "reason": "the runner cannot honour it, found on trying: it needs --worktree, and an interactive run at the page's terminal ends with exit 1 before its prompt, as a print run does",
+      "reason": "the runner cannot honour it, found on trying: it needs --worktree, and an interactive run at the page's terminal ends with exit 1 before its prompt, as a print run does; on a sandbox agent with tmux and git, with the workspace trusted, a print run creates the worktree and then waits on `tmux new-session -A`, which re-launches Claude Code's own executable inside tmux and attaches to it: that needs the CLI's executable on the machine and a terminal for tmux to attach to, and the provider runs programs without one",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -2554,9 +2565,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "--worktree": {
-      "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so the flag fails with 'Can only use --worktree in a git repository'; with a WorktreeCreate hook script that makes the directory the CLI logs 'Created hook-based worktree at /work/wt-probe' and then fails with 'A12.dirname is not a function' in the worktree set-up, so no run starts inside a worktree",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "settable",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     }
   }
 }

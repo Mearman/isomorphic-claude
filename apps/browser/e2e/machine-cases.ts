@@ -1,0 +1,420 @@
+/**
+ * The settings the machine script shows taking effect, or checks as limits, on a sandbox agent chosen on the page: each acts only where the CLI has a real shell, git, ripgrep and programs, which the machine in memory does not have. A case runs on a fresh machine without its setting and on another with it.
+ */
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import type {
+  RequestSummary,
+  Step,
+  StepContext,
+  ToolResult,
+} from "claude-runtime/testing/mock-server.ts";
+
+/** The directories of one machine: the agent's root (also the CLI's home), the working directory (a git repository holding `a.txt`) and a directory first on the agent's `PATH`. */
+export interface MachineDirs {
+  readonly root: string;
+  readonly work: string;
+  readonly bin: string;
+}
+
+/** What a case sees of one run: what the mock model and the page recorded, and the machine's files afterwards. */
+export interface MachineView {
+  readonly status: string;
+  /** The stream-json output the page shows. */
+  readonly raw: string;
+  /** Every request the mock received during the run. */
+  readonly requests: readonly Readonly<RequestSummary>[];
+  readonly toolResults: readonly ToolResult[];
+  readonly dirs: MachineDirs;
+}
+
+/** What a case gives the page and the mock, in both runs or in the run with the setting. */
+export interface MachineSettings {
+  /** The extra flags, as typed. `{root}` stands for the agent's root and `{work}` for the working directory. */
+  readonly flags?: string;
+  /** The extra variables, one `NAME=value` per line, with the same placeholders. */
+  readonly env?: string;
+}
+
+/** What both runs of a case share. */
+export interface MachineConditions extends MachineSettings {
+  /** Writes what the run needs onto the machine before it starts. */
+  readonly prepare?: (dirs: Readonly<MachineDirs>) => void;
+  /** The scripted tool calls, one per model turn; without it the mock answers with text at once. */
+  readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+  /** A run made first on the same machine, in the same conversation, which the run under test then resumes. */
+  readonly setup?: MachineSettings & {
+    readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+  };
+}
+
+/** A setting shown taking effect on the machine. */
+export interface MachineEffect {
+  readonly kind: "effect";
+  /** The manifest names it shows. */
+  readonly covers: readonly string[];
+  readonly given?: MachineConditions;
+  /** The setting under test, given only to the second run. */
+  readonly setting: MachineSettings;
+  /** What the run showed of the effect, or undefined when it showed nothing: it must be undefined for the run without the setting. */
+  readonly shows: (view: Readonly<MachineView>) => string | undefined;
+}
+
+/** A recorded limit checked on the machine: the run with the setting must observe what the run without it does, which is what the recorded reason says. */
+export interface MachineLimit {
+  readonly kind: "limit";
+  /** The manifest names whose reason it checks. */
+  readonly names: readonly string[];
+  readonly given?: MachineConditions;
+  readonly setting: MachineSettings;
+  /** What the run observed that the reason is about; the case fails when it is empty in either run or differs between them. */
+  readonly observe: (view: Readonly<MachineView>) => string;
+}
+
+/** One case of the machine script. */
+export type MachineCase = MachineEffect | MachineLimit;
+
+/** A scripted Bash call. */
+function bash(command: string): Step {
+  return { tool: "Bash", input: { command, description: "probe" } };
+}
+
+/** A plan that makes each of `calls` in turn, one per model turn, then finishes. */
+function steps(...calls: readonly Step[]): (context: Readonly<StepContext>) => Step | undefined {
+  return (context) => calls[context.results.length];
+}
+
+/** The text of a file on the machine, or an empty string when there is none. */
+export function machineText(file: string): string {
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+/** Writes the project settings of the working directory. */
+function projectSettings(
+  dirs: Readonly<MachineDirs>,
+  settings: Readonly<Record<string, unknown>>,
+): void {
+  mkdirSync(path.join(dirs.work, ".claude"), { recursive: true });
+  writeFileSync(path.join(dirs.work, ".claude", "settings.json"), JSON.stringify(settings));
+}
+
+/** The hooks of an event as settings write them: one command, run through a shell in the working directory. */
+function hook(command: string): readonly Readonly<Record<string, unknown>>[] {
+  return [{ hooks: [{ type: "command", command }] }];
+}
+
+/** The model requests of the CLI's own turns: the ones that carry tools. */
+function turns(view: Readonly<MachineView>): readonly Readonly<RequestSummary>[] {
+  return view.requests.filter(
+    (request) => request.toolCount > 0 && request.url.startsWith("/v1/messages"),
+  );
+}
+
+/** The real ripgrep binary: the one on the path, or the one a version manager's shim stands for. */
+export function ripgrepBinary(): string {
+  const candidates = (process.env["PATH"] ?? "")
+    .split(path.delimiter)
+    .map((directory) => path.join(directory, "rg"))
+    .filter(
+      (candidate) => existsSync(candidate) && !candidate.includes(`${path.sep}shims${path.sep}`),
+    );
+  const [found] = candidates;
+  if (found === undefined)
+    throw new Error("ripgrep is not on PATH outside a version manager's shims");
+
+  return found;
+}
+
+/** Writes an executable script. */
+function script(file: string, text: string): void {
+  writeFileSync(file, text);
+  chmodSync(file, 0o755);
+}
+
+/** A stdio MCP server the CLI starts on the machine: the end-to-end echo server, run by this Node. */
+const MCP_SERVER = {
+  command: process.execPath,
+  args: [path.join(import.meta.dirname, "mcp-echo-server.ts")],
+};
+
+/** How long a SessionEnd hook of the timeout case sleeps: longer than the CLI's default budget of 1.5 s, shorter than the budget the case sets. */
+const SESSION_END_SLEEP_SECONDS = 4;
+
+/** How long the slow ripgrep of the Glob timeout case takes before it searches: longer than the 1 s the case sets, shorter than the CLI's default of 20 s. */
+const SLOW_RIPGREP_SECONDS = 4;
+
+/** How many times the Stop hook of the block cap case blocked the turn from ending, from its log. */
+function blocks(view: Readonly<MachineView>): number {
+  return machineText(path.join(view.dirs.work, "stop.log"))
+    .split("\n")
+    .filter((line) => line === "block").length;
+}
+
+/** The CLI's default cap on consecutive Stop hook blocks, past which it ends the turn anyway. */
+const DEFAULT_STOP_BLOCK_CAP = 8;
+
+export const MACHINE_CASES: readonly MachineCase[] = [
+  {
+    kind: "effect",
+    covers: ["--maintenance"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        projectSettings(dirs, { hooks: { Setup: hook("echo SETUP-HOOK-RAN >> hooks.log") } });
+      },
+    },
+    setting: { flags: "--maintenance" },
+    shows: ({ dirs }: Readonly<MachineView>): string | undefined =>
+      machineText(path.join(dirs.work, "hooks.log")).includes("SETUP-HOOK-RAN")
+        ? "the Setup hook ran"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        projectSettings(dirs, {
+          hooks: {
+            SessionEnd: hook(
+              `sleep ${String(SESSION_END_SLEEP_SECONDS)}; echo END-HOOK-RAN >> hooks.log`,
+            ),
+          },
+        });
+      },
+    },
+    setting: { env: "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS=20000" },
+    shows: ({ dirs }: Readonly<MachineView>): string | undefined =>
+      machineText(path.join(dirs.work, "hooks.log")).includes("END-HOOK-RAN")
+        ? `a SessionEnd hook that sleeps ${String(SESSION_END_SLEEP_SECONDS)} s finished`
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        projectSettings(dirs, {
+          hooks: {
+            Stop: hook(`echo block >> stop.log; echo '{"decision":"block","reason":"keep going"}'`),
+          },
+        });
+      },
+    },
+    setting: { env: "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP=1" },
+    shows: (view: Readonly<MachineView>): string | undefined => {
+      const blocked = blocks(view);
+
+      return blocked > 0 && blocked < DEFAULT_STOP_BLOCK_CAP && turns(view).length === blocked
+        ? `the turn ended after ${String(blocked)} blocks and ${String(turns(view).length)} model turns`
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SHELL"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        const shells = path.join(dirs.root, ".tmp", "shell");
+        mkdirSync(shells, { recursive: true });
+        script(
+          path.join(shells, "bash"),
+          '#!/bin/bash\nexport PROBE_SHELL=wrapped\nexec /bin/bash "$@"\n',
+        );
+      },
+      plan: steps(bash("echo shell=$PROBE_SHELL")),
+    },
+    setting: { env: "CLAUDE_CODE_SHELL={root}/.tmp/shell/bash" },
+    shows: ({ toolResults }: Readonly<MachineView>): string | undefined =>
+      toolResults[0]?.text.includes("shell=wrapped") === true
+        ? "the Bash step ran the named shell"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_GLOB_HIDDEN", "CLAUDE_CODE_GLOB_NO_IGNORE"],
+    given: {
+      // Ripgrep lets a file the pattern names past its hidden and ignore rules, so the files that show the rules sit in a hidden and an ignored directory, which it then does not enter.
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        mkdirSync(path.join(dirs.work, ".hidden"));
+        mkdirSync(path.join(dirs.work, "ignored"));
+        writeFileSync(path.join(dirs.work, ".hidden", "in-hidden.txt"), "x\n");
+        writeFileSync(path.join(dirs.work, "ignored", "in-ignored.txt"), "x\n");
+        writeFileSync(path.join(dirs.work, ".gitignore"), ".claude/\nignored/\n");
+      },
+      plan: steps({ tool: "Glob", input: { pattern: "**/*.txt" } }),
+    },
+    setting: { env: "CLAUDE_CODE_GLOB_HIDDEN=0\nCLAUDE_CODE_GLOB_NO_IGNORE=0" },
+    shows: ({ toolResults }: Readonly<MachineView>): string | undefined => {
+      const listed = toolResults[0]?.text ?? "";
+
+      return listed.includes("a.txt") &&
+        !listed.includes("in-hidden.txt") &&
+        !listed.includes("in-ignored.txt")
+        ? "Glob left out the hidden and the ignored directory"
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_GLOB_TIMEOUT_SECONDS"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        script(
+          path.join(dirs.bin, "rg"),
+          `#!/bin/sh\nsleep ${String(SLOW_RIPGREP_SECONDS)}\nexec ${JSON.stringify(ripgrepBinary())} "$@"\n`,
+        );
+      },
+      plan: steps({ tool: "Glob", input: { pattern: "**/*.txt" } }),
+    },
+    setting: { env: "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS=1" },
+    shows: ({ toolResults }: Readonly<MachineView>): string | undefined =>
+      (toolResults[0]?.text ?? "").includes("timed out after 1 second")
+        ? "Glob gave up after 1 s"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["--worktree"],
+    given: { plan: steps(bash("pwd; git rev-parse --abbrev-ref HEAD")) },
+    setting: { flags: "--worktree probe" },
+    shows: ({ toolResults, dirs }: Readonly<MachineView>): string | undefined => {
+      const text = toolResults[0]?.text ?? "";
+
+      return text.includes(path.join(dirs.work, ".claude", "worktrees", "probe"))
+        ? "the session ran in a new git worktree"
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["--strict-mcp-config"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        writeFileSync(
+          path.join(dirs.root, ".claude.json"),
+          JSON.stringify({ mcpServers: { userecho: MCP_SERVER } }),
+        );
+        writeFileSync(
+          path.join(dirs.root, "mcp.json"),
+          JSON.stringify({ mcpServers: { flagecho: MCP_SERVER } }),
+        );
+      },
+      flags: "--mcp-config {root}/mcp.json",
+    },
+    setting: { flags: "--strict-mcp-config" },
+    shows: (view: Readonly<MachineView>): string | undefined => {
+      const offered = turns(view).flatMap((request) => [
+        ...request.toolNames,
+        ...request.deferredToolNames,
+      ]);
+
+      return offered.includes("mcp__flagecho__echo") && !offered.includes("mcp__userecho__echo")
+        ? "only the --mcp-config server was connected"
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SCRIPT_CAPS"],
+    // The caps apply only where the subprocess environment scrub is on, which both runs have.
+    given: {
+      env: "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1",
+      plan: steps(bash("echo one; echo two; echo three")),
+    },
+    setting: { env: 'CLAUDE_CODE_SCRIPT_CAPS={"echo":1}' },
+    shows: ({ toolResults }: Readonly<MachineView>): string | undefined =>
+      (toolResults[0]?.text ?? "").includes("Script call limit exceeded: echo has been called")
+        ? "the Bash step was stopped at the cap on echo"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL"],
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        writeFileSync(
+          path.join(dirs.root, "mcp.json"),
+          JSON.stringify({ mcpServers: { probe: MCP_SERVER } }),
+        );
+        writeFileSync(
+          path.join(dirs.work, "defer.json"),
+          JSON.stringify({
+            hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "defer" },
+          }),
+        );
+      },
+      // A first run whose PreToolUse hook defers the call to the MCP tool, so the session ends on a call that never ran; the run under test resumes it without the MCP server.
+      setup: {
+        flags: `--mcp-config {root}/mcp.json --allowedTools mcp__probe__echo --settings '${JSON.stringify(
+          {
+            hooks: {
+              PreToolUse: [
+                {
+                  matcher: "mcp__probe__echo",
+                  hooks: [{ type: "command", command: "cat defer.json" }],
+                },
+              ],
+            },
+          },
+        )}'`,
+        plan: ({ results, deferredToolNames }: Readonly<StepContext>): Step | undefined =>
+          [
+            {
+              tool: "ToolSearch",
+              input: { query: `select:${deferredToolNames.join(",")}`, max_results: 20 },
+            },
+            { tool: "mcp__probe__echo", input: { text: "ping" } },
+          ][results.length],
+      },
+    },
+    setting: { env: "CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      view.status === "exit 0" &&
+      turns(view).length > 0 &&
+      !view.raw.includes("its deferred call didn't run")
+        ? "the resumed run dropped the deferred call and asked the model"
+        : undefined,
+  },
+  {
+    kind: "limit",
+    names: ["USE_BUILTIN_RIPGREP"],
+    // The CLI runs its own ripgrep only when it is a standalone executable, which the shims present it as not being, so it runs the machine's ripgrep either way.
+    given: {
+      prepare: (dirs: Readonly<MachineDirs>): void => {
+        script(
+          path.join(dirs.bin, "rg"),
+          `#!/bin/sh\necho system-ripgrep >> ${JSON.stringify(path.join(dirs.root, "rg.log"))}\nexec ${JSON.stringify(ripgrepBinary())} "$@"\n`,
+        );
+      },
+      plan: steps({ tool: "Glob", input: { pattern: "**/*.txt" } }),
+    },
+    setting: { env: "USE_BUILTIN_RIPGREP=0" },
+    observe: ({ toolResults, dirs }: Readonly<MachineView>): string => {
+      const calls = machineText(path.join(dirs.root, "rg.log"))
+        .split("\n")
+        .filter((line) => line !== "").length;
+
+      return calls === 0 ? "" : `the machine's ripgrep ran for Glob: ${toolResults[0]?.text ?? ""}`;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_BASH_EDIT_DIFF"],
+    // Off by default under the page's permission mode; on, the CLI looks for what a Bash step changed in the repository and reports it with the step's result, which the stream carries.
+    given: { plan: steps(bash("echo more >> a.txt")) },
+    setting: { env: "CLAUDE_CODE_BASH_EDIT_DIFF=1" },
+    shows: ({ raw }: Readonly<MachineView>): string | undefined =>
+      raw.includes('"bashEditDiff":') ? "the Bash result carries the edit diff report" : undefined,
+  },
+];
+
+/** The names a machine effect case shows. */
+export const MACHINE_COVERS: readonly string[] = MACHINE_CASES.flatMap((machineCase) =>
+  machineCase.kind === "effect" ? machineCase.covers : [],
+);
+
+/** The names a machine limit case checks. */
+export const MACHINE_LIMIT_NAMES: readonly string[] = MACHINE_CASES.flatMap((machineCase) =>
+  machineCase.kind === "limit" ? machineCase.names : [],
+);

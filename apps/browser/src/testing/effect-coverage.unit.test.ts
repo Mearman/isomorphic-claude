@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "../../e2e/effect-cases/all-cases.ts";
 import { LIMIT_CASES, limitNames } from "../../e2e/effect-cases/limits.ts";
+import { MACHINE_LIMIT_NAMES } from "../../e2e/machine-cases.ts";
 import { TERMINAL_CASES } from "../../e2e/terminal-cases/cases.ts";
 import { terminalCaseNames } from "../../e2e/terminal-cases/types.ts";
 
@@ -74,6 +75,14 @@ describe("the manifest and the end-to-end cases agree", () => {
     expect(
       entries.filter(([name, entry]) => limited.has(name) && entry.status !== "unsupported"),
     ).toEqual([]);
+  });
+
+  it("checks on a sandbox agent only names recorded as unsupported", () => {
+    const unsupported = new Set(
+      entries.filter(([, entry]) => entry.status === "unsupported").map(([name]) => name),
+    );
+
+    expect(MACHINE_LIMIT_NAMES.filter((name) => !unsupported.has(name))).toEqual([]);
   });
 
   it("names the terminal cases as the test of each name a terminal limit or failure case checks, every one unsupported", () => {

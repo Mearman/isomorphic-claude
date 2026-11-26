@@ -467,9 +467,9 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "limit",
-    // A Bash step that appends to a file, and one that removes a file in an inline shell, are drawn the same with these.
-    title: "Bash diff and inline removal prompt",
-    env: { CLAUDE_CODE_BASH_EDIT_DIFF: "1", CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT: "1" },
+    // A Bash step that removes a file in an inline shell is drawn the same with this.
+    title: "inline removal prompt",
+    env: { CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT: "1" },
     given: {
       plan: steps(
         { tool: "Bash", input: { command: "echo more >> /work/a.txt", description: "probe" } },
