@@ -177,10 +177,9 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // Each of these acts on a sign-in or an account service the page never uses: the run authenticates with the page's own key and reaches only the mock.
+    // Each of these acts on an account service or a package manager update the page's runs never reach: the run authenticates with the page's own key and reaches only the mock.
     title: "sign-in and account settings",
     env: {
-      ANTHROPIC_PROFILE: "probe-profile",
       CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE: "1",
       ENABLE_CLAUDEAI_MCP_SERVERS: "1",
     },

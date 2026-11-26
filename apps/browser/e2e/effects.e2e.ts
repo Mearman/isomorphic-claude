@@ -283,8 +283,10 @@ async function runCase(
     });
     try {
       upstream.current = prepare.port;
+      // Under Claude Code's own sign-in the run has nothing to sign in with until its setup has written it, so the setup runs on the gateway.
       await runWith(page, prepare.port, "prepare", {
         ...mode,
+        signIn: false,
         loaded,
         flags: withMock(flags, prepare.port),
         env: withMock(env, prepare.port),

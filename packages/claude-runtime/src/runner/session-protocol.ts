@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { filesSchema, remoteMachineSchema, scenarioSchema } from "../host/protocol.ts";
 
-/** What either kind of serve request carries of the sign-in files the page holds (see `host/held.ts`): the files by name, and the run's `CLAUDE_CONFIG_DIR` when it sets one, so the thread finds the directory they belong in. */
+/** What either kind of serve request carries of the credentials the page holds (see `host/held.ts`): the files by held name, and the run's variables that move their locations, so the thread finds the directories they belong in on the machine. */
 const heldSchema = z.object({
   held: filesSchema,
-  configDir: z.string().optional(),
+  heldEnv: z.record(z.string(), z.string()),
 });
 
 /** What the frame tells the thread that serves the session's files: which session, the host it reports, the sign-in files it holds, and the port on which the process's thread talks to it. */
