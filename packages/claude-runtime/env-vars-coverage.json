@@ -426,7 +426,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
-      "reason": "IDE integration needs a local socket to an editor, which no shape can open.",
+      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -846,7 +846,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_ENABLE_CFC": {
-      "reason": "Chrome integration needs the Claude in Chrome extension and a local native-messaging socket, which no shape provides.",
+      "reason": "Claude in Chrome's native-messaging host is a program the browser extension starts, which connects to a socket path the CLI listens on; in the page a listener on a path is reached only from inside the CLI's own process (the page server's loopback bridge carries ports, not paths), and Chrome integration also needs a claude.ai sign-in with the extension's scopes.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -1010,17 +1010,17 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_IDE_HOST_OVERRIDE": {
-      "reason": "The IDE link is a WebSocket to a local extension found by lockfile, and neither shape can open a local socket to one (net/tls are stubs, the remote machine has no IDE).",
+      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL": {
-      "reason": "It stops /ide and an editor-terminal start from installing an IDE extension, and there is no IDE, /ide command or editor terminal in either shape.",
+      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDE_SKIP_VALID_CHECK": {
-      "reason": "It skips validating IDE lockfile entries for a connection to a local IDE extension, which neither shape can make.",
+      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -1100,12 +1100,12 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
-      "reason": "Claude Code sets it itself when it binds a local inbox socket, and the net shim cannot bind a real one (the CLI's net runs in the worker even in the remote shape).",
+      "reason": "Claude Code sets it for its tools when it binds a local inbox socket for other sessions to message; a print run's tools saw it empty, and where the CLI binds one it is a socket path, which only the CLI's own process can reach in the page (the loopback bridge carries ports, not paths), so no other session can deliver to it.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_MESSAGING_TOKEN": {
-      "reason": "It is an output the CLI exports for an inbox socket it binds, and neither shape can open a local socket, so there is nothing to authenticate to.",
+      "reason": "It is the token the CLI exports beside CLAUDE_CODE_MESSAGING_SOCKET for its inbox, a socket path that only the CLI's own process can reach in the page (the loopback bridge carries ports, not paths), so no other session presents it.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -1920,7 +1920,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_OAUTH_CALLBACK_PORT": {
-      "reason": "The OAuth redirect needs a real listening local socket and a browser; no shape provides a listener (the remote provider contract has fs, exec and process only: operations.ts:264-270).",
+      "reason": "The OAuth sign-in's redirect returns to a listener the CLI starts on this port; the shims' loopback (packages/node-shims/src/shims/loopback.ts) reaches it only from inside the CLI's own process, so a browser's redirect on this machine cannot reach it.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2222,12 +2222,12 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "--bg": {
-      "reason": "It cannot be combined with the -p a printed run passes, and it hands the session to a local supervisor process over a socket, and in the page a local socket never connects and a local server never accepts.",
+      "reason": "It hands the session to a supervisor process Claude Code starts for itself, and the page starts no second Claude Code process: no claude program is on the in-memory machine.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--callback-port": {
-      "reason": "The OAuth callback listener is bound by the CLI's own http server, and in the page a local server never accepts a connection, so no browser sign-in can return to it in either shape of run.",
+      "reason": "The OAuth sign-in's redirect returns to a listener the CLI starts on this port; the shims' loopback (packages/node-shims/src/shims/loopback.ts) reaches it only from inside the CLI's own process, so a browser's redirect on this machine cannot reach it.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2237,7 +2237,7 @@
       "test": "apps/browser/e2e/remote-effects.e2e.ts"
     },
     "--chrome": {
-      "reason": "It needs the Chrome extension's native-messaging host over a local socket, which the page cannot open and the remote machine does not have.",
+      "reason": "Claude in Chrome's native-messaging host is a program the browser extension starts, which connects to a socket path the CLI listens on; in the page a listener on a path is reached only from inside the CLI's own process (the page server's loopback bridge carries ports, not paths), and Chrome integration also needs a claude.ai sign-in with the extension's scopes.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2320,7 +2320,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--exec": {
-      "reason": "It runs a PTY-backed background job and is paired with --bg, which needs a local supervisor reached over a socket, and in the page a local socket never connects and a local server never accepts.",
+      "reason": "It runs a background job under the supervisor --bg starts, a second Claude Code process the page never starts: no claude program is on the in-memory machine.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2345,7 +2345,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--ide": {
-      "reason": "IDE connection uses local IDE lockfiles and sockets, which net/http stubs cannot open and a sandbox machine has no IDE for.",
+      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
