@@ -35,6 +35,8 @@ export interface EffectCase {
   readonly exact?: true;
   /** What the page's model field holds for the run; an empty string leaves the page's model out. Defaults to the page's own model. */
   readonly model?: string;
+  /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, and the page server relays it to the case's mock. */
+  readonly firstParty?: true;
   /** The prompt sent. Defaults to a line naming the case. */
   readonly prompt?: string;
   /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */

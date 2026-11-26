@@ -280,20 +280,34 @@ describe("buildScenario", () => {
     options: { ...input.options, auth: { kind, secret: CANARY } },
   });
 
-  it("an api key reaches the run as ANTHROPIC_API_KEY, through the page's own relay", () => {
-    const { env } = buildScenario(real("apiKey"));
+  const FIRST_PARTY = { "https://api.anthropic.com/": "http://127.0.0.1:5173/anthropic/" };
+
+  it("an api key reaches the run as ANTHROPIC_API_KEY, with no base URL and the Anthropic API relayed through the page's own server", () => {
+    const { env, relays } = buildScenario(real("apiKey"));
 
     expect(env["ANTHROPIC_API_KEY"]).toBe(CANARY);
     expect(env["CLAUDE_CODE_OAUTH_TOKEN"]).toBeUndefined();
-    expect(env["ANTHROPIC_BASE_URL"]).toBe("http://127.0.0.1:5173/anthropic");
+    expect(env["ANTHROPIC_BASE_URL"]).toBeUndefined();
+    expect(relays).toEqual(FIRST_PARTY);
   });
 
-  it("an oauth token reaches the run as CLAUDE_CODE_OAUTH_TOKEN and no api key is set", () => {
-    const { env } = buildScenario(real("oauthToken"));
+  it("an oauth token reaches the run as CLAUDE_CODE_OAUTH_TOKEN and no api key is set, by the same route", () => {
+    const { env, relays } = buildScenario(real("oauthToken"));
 
     expect(env["CLAUDE_CODE_OAUTH_TOKEN"]).toBe(CANARY);
     expect(env["ANTHROPIC_API_KEY"]).toBeUndefined();
-    expect(env["ANTHROPIC_BASE_URL"]).toBe("http://127.0.0.1:5173/anthropic");
+    expect(env["ANTHROPIC_BASE_URL"]).toBeUndefined();
+    expect(relays).toEqual(FIRST_PARTY);
+  });
+
+  it("a terminal run with a key relays both the first-start check and the Anthropic API", () => {
+    const { relays } = buildScenario({ ...real("apiKey"), terminal: { cols: 80, rows: 24 } });
+
+    expect(relays).toEqual({
+      "https://api.anthropic.com/api/hello": "http://127.0.0.1:5173/anthropic/api/hello",
+      "https://platform.claude.com/v1/oauth/hello": "http://127.0.0.1:5173/platform-hello",
+      ...FIRST_PARTY,
+    });
   });
 
   it("no credential is in the run scenario files or arguments", () => {

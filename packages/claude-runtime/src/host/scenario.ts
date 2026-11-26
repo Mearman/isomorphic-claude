@@ -337,17 +337,25 @@ export const ANTHROPIC_PREFIX = "/anthropic";
 /** The path under the page's origin that the server relays to the sign-in service's connectivity address. */
 export const PLATFORM_HELLO_PATH = "/platform-hello";
 
+/** The Anthropic API's origin as Claude Code addresses it when no base URL is set. */
+export const ANTHROPIC_API = "https://api.anthropic.com";
+
 /**
  * The two addresses Claude Code asks, on its first interactive start, to see that Anthropic's services answer, whatever reaches the model: the browser refuses the page both, so each is sent through the page's own server. A third-party model route does not ask them.
  */
 function firstStartRelays(origin: string): Record<string, string> {
   return {
-    "https://api.anthropic.com/api/hello": `${origin}${ANTHROPIC_PREFIX}/api/hello`,
+    [`${ANTHROPIC_API}/api/hello`]: `${origin}${ANTHROPIC_PREFIX}/api/hello`,
     "https://platform.claude.com/v1/oauth/hello": `${origin}${PLATFORM_HELLO_PATH}`,
   };
 }
 
-/** The environment that points the CLI at its model: the gateway relay with a throwaway key, or the API relay with the person's own key or token (the only place the secret goes). */
+/** The relay of every address under the Anthropic API to the page server's `/anthropic` relay, which reaches that one host: a run with a key or token reaches the model this way, with no base URL set, so Claude Code takes itself to be talking to Anthropic directly and switches on what it keeps for that route. */
+function firstPartyRelays(origin: string): Record<string, string> {
+  return { [`${ANTHROPIC_API}/`]: `${origin}${ANTHROPIC_PREFIX}/` };
+}
+
+/** The environment that points the CLI at its model: the gateway relay with a throwaway key, or the person's own key or token with no base URL, so the CLI addresses the Anthropic API itself and the run's relays carry each request there (the only place the secret goes). */
 function authEnv(auth: Auth, origin: string): Record<string, string> {
   if (auth.kind === "gateway") {
     return {
@@ -355,11 +363,24 @@ function authEnv(auth: Auth, origin: string): Record<string, string> {
       ANTHROPIC_API_KEY: "sk-throwaway-loopback-gateway",
     };
   }
-  const base = { ANTHROPIC_BASE_URL: `${origin}${ANTHROPIC_PREFIX}` };
 
   return auth.kind === "apiKey"
-    ? { ...base, ANTHROPIC_API_KEY: auth.secret }
-    : { ...base, CLAUDE_CODE_OAUTH_TOKEN: auth.secret };
+    ? { ANTHROPIC_API_KEY: auth.secret }
+    : { CLAUDE_CODE_OAUTH_TOKEN: auth.secret };
+}
+
+/** The addresses a run's requests are relayed from: the first-start connectivity check of a terminal run, and every Anthropic API address of a run with a key or token. Undefined when there are none. */
+function relaysOf(
+  auth: Auth,
+  origin: string,
+  terminal: TerminalSize | undefined,
+): Record<string, string> | undefined {
+  const relays = {
+    ...(terminal === undefined ? {} : firstStartRelays(origin)),
+    ...(auth.kind === "gateway" ? {} : firstPartyRelays(origin)),
+  };
+
+  return Object.keys(relays).length === 0 ? undefined : relays;
 }
 
 /** The variables the page sets in its default mode: the model field's model (none when the field is empty, so the CLI's own choice or a typed `ANTHROPIC_MODEL` stands), the effort, no updates and no telemetry or nonessential traffic. A typed variable replaces any of them; exact mode sets none. */
@@ -413,6 +434,7 @@ export function buildScenario({
     exact || terminal !== undefined
       ? first
       : ["-p", prompt, "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
+  const relays = relaysOf(options.auth, origin, terminal);
 
   return {
     args: [
@@ -430,6 +452,7 @@ export function buildScenario({
     files: seedFiles(files),
     cwd: "/work",
     timeoutMs: options.minutes * MS_PER_MINUTE,
-    ...(terminal === undefined ? {} : { tty: { ...terminal }, relays: firstStartRelays(origin) }),
+    ...(terminal === undefined ? {} : { tty: { ...terminal } }),
+    ...(relays === undefined ? {} : { relays }),
   };
 }

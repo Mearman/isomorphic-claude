@@ -10,6 +10,14 @@ const SKILL_NOTICE_MS = 30_000;
 /** A message sent at the prompt, the step most cases take. */
 const MESSAGE: TerminalStep = { kind: "message", text: "hello from the page" };
 
+/** Opens the fast mode dialog and reads it. */
+const FAST_MODE: TerminalStep = {
+  kind: "command",
+  text: "/fast",
+  waitFor: /Learn more: \S+fast-mode/u,
+  capture: "fast",
+};
+
 /** Opens the model picker and reads it. */
 const MODEL_PICKER: TerminalStep = {
   kind: "command",
@@ -431,7 +439,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
       DISABLE_FEEDBACK_COMMAND: "1",
-      DISABLE_INSTALL_GITHUB_APP_COMMAND: "1",
       DISABLE_UPGRADE_COMMAND: "1",
     },
     given: {
@@ -548,4 +555,28 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       ],
     },
   },
+  {
+    kind: "effect",
+    covers: ["DISABLE_INSTALL_GITHUB_APP_COMMAND"],
+    // A run that addresses the Anthropic API with a key offers /install-github-app; a gateway run does not.
+    firstParty: true,
+    env: "DISABLE_INSTALL_GITHUB_APP_COMMAND=1",
+    steps: [commandList("/install-g", "install")],
+    shows: ({ screens }) =>
+      (screens["install"] ?? "").includes('No commands match "/install-g"')
+        ? "/install-github-app not offered"
+        : undefined,
+  },
+  ...(
+    ["CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK", "CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS"] as const
+  ).map((name): TerminalCase => ({
+    kind: "effect",
+    covers: [name],
+    // A run that addresses the Anthropic API with a key checks that the organisation allows fast mode; the shims cannot make that check's request, so without either of these /fast says fast mode is unavailable.
+    firstParty: true,
+    env: `${name}=1`,
+    steps: [FAST_MODE],
+    shows: ({ screens }) =>
+      /Fast mode\s+OFF/u.test(screens["fast"] ?? "") ? "fast mode offered" : undefined,
+  })),
 ];

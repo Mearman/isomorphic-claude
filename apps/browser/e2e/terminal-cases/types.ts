@@ -17,6 +17,8 @@ export interface TerminalConditions {
   readonly stopAt?: RegExp;
   /** Set when the run ends on its own before any prompt: it is read once it has. */
   readonly exits?: true;
+  /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, which the page server relays to the shared mock. */
+  readonly firstParty?: true;
 }
 
 /** A flag or variable shown taking effect in an interactive run at the page's terminal. */
