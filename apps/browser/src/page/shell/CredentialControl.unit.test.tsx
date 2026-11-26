@@ -10,15 +10,18 @@ afterEach(cleanup);
 const ignore = vi.fn<(patch: Partial<Credential>) => void>();
 
 describe("CredentialControl", () => {
-  it("shows no secret field for the gateway", () => {
+  it("shows no secret field for the gateway or for Claude Code's own sign-in", () => {
     render(<CredentialControl credential={noCredential} onChange={ignore} />);
-
+    expect(document.getElementById("credential")).toBeNull();
+    cleanup();
+    render(<CredentialControl credential={{ kind: "signIn", value: "" }} onChange={ignore} />);
     expect(document.getElementById("credential")).toBeNull();
   });
 
   it.each([
     ["apiKey", "api key"],
     ["oauthToken", "oauth token"],
+    ["authToken", "auth token"],
   ] as const)("shows a masked field labelled for %s", (kind, label) => {
     render(<CredentialControl credential={{ kind, value: "" }} onChange={ignore} />);
     const field = document.getElementById("credential");

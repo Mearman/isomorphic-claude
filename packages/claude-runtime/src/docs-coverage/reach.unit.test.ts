@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildScenario,
+  type Credential,
   defaultOptions,
   RESERVED_ENV,
   RESERVED_FLAGS,
@@ -16,13 +17,19 @@ const manifest = manifestSchema.parse(
   JSON.parse(readFileSync(path.join(PACKAGE_ROOT, "env-vars-coverage.json"), "utf8")),
 );
 
-/** The scenario a message builds when the person adds `flags` and `env`, in the page's default mode or, with `exact`, in exact mode. */
+/** Claude Code's own sign-in, under which the credential control sets no variable and the person may type the ones it owns. */
+const OWN_SIGN_IN: Credential = { kind: "signIn", value: "" };
+
+/** The scenario a message builds when the person adds `flags` and `env`, in the page's default mode or, with `exact`, in exact mode, with the gateway unless `credential` names another. */
 function scenarioWith(
   flags: string,
   env: string,
-  { exact = false }: Readonly<{ exact?: boolean }> = {},
+  { exact = false, credential }: Readonly<{ exact?: boolean; credential?: Credential }> = {},
 ): ReturnType<typeof buildScenario> {
-  const checked = validateOptions({ ...defaultOptions, flags, env }, { exact });
+  const checked = validateOptions(
+    { ...defaultOptions, flags, env },
+    { exact, ...(credential === undefined ? {} : { credential }) },
+  );
   if (!checked.ok) throw new Error(checked.message);
 
   return buildScenario({
@@ -44,9 +51,13 @@ const supportedFlags = Object.entries(manifest.flags).filter(
 
 describe("environment variables the manifest says are supported", () => {
   it.each(supportedEnv.map(([name]) => name))(
-    "%s reaches the CLI's environment as given",
+    "%s reaches the CLI's environment as given, under Claude Code's own sign-in when the credential control owns it",
     (name) => {
-      expect(scenarioWith("", `${name}=value-from-the-page`).env[name]).toBe("value-from-the-page");
+      const credential = RESERVED_ENV.has(name) ? { credential: OWN_SIGN_IN } : {};
+
+      expect(scenarioWith("", `${name}=value-from-the-page`, credential).env[name]).toBe(
+        "value-from-the-page",
+      );
     },
   );
 });
@@ -79,10 +90,10 @@ describe("names the page owns", () => {
   );
 
   it.each([...RESERVED_ENV])(
-    "%s is refused as an extra variable and the manifest records it unsupported",
+    "%s is refused as an extra variable while the credential control sets one, and is the person's to type under Claude Code's own sign-in",
     (name) => {
       expect(validateOptions({ ...defaultOptions, env: `${name}=x` }).ok).toBe(false);
-      expect(manifest.envVars[name]?.status).toBe("unsupported");
+      expect(scenarioWith("", `${name}=x`, { credential: OWN_SIGN_IN }).env[name]).toBe("x");
     },
   );
 });

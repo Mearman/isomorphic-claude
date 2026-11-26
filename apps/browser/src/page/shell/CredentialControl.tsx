@@ -1,7 +1,12 @@
 import type { ReactElement } from "react";
 import { Choice } from "../controls/Choice.tsx";
 import { Field } from "../controls/Field.tsx";
-import type { Credential, CredentialKind } from "claude-runtime/host/scenario.ts";
+import {
+  isSecretKind,
+  type Credential,
+  type CredentialKind,
+  type SecretKind,
+} from "claude-runtime/host/scenario.ts";
 
 /** The properties of a {@link CredentialControl}. */
 export interface CredentialControlProps {
@@ -11,11 +16,18 @@ export interface CredentialControlProps {
 }
 
 /** The kinds a person can pick, gateway first. */
-const KINDS: readonly CredentialKind[] = ["gateway", "apiKey", "oauthToken"];
+const KINDS: readonly CredentialKind[] = ["gateway", "apiKey", "oauthToken", "authToken", "signIn"];
+
+/** The label of the field each kind's secret is typed into. */
+const SECRET_LABELS: Readonly<Record<SecretKind, string>> = {
+  apiKey: "api key",
+  oauthToken: "oauth token",
+  authToken: "auth token",
+};
 
 const SECRET_SIZE = 22;
 
-/** What a run authenticates with: the loopback gateway, or the person's own Anthropic API key or `claude setup-token` token. The secret is masked, kept in page memory only and cleared by a reload. */
+/** What a run authenticates with: the loopback gateway; the person's own Anthropic API key, `claude setup-token` token or bearer token, masked, kept in page memory only and cleared by a reload; or Claude Code's own sign-in, which takes no secret here. */
 export function CredentialControl({ credential, onChange }: CredentialControlProps): ReactElement {
   return (
     <>
@@ -28,9 +40,9 @@ export function CredentialControl({ credential, onChange }: CredentialControlPro
           onChange({ kind });
         }}
       />
-      {credential.kind === "gateway" ? null : (
+      {!isSecretKind(credential.kind) ? null : (
         <Field
-          label={credential.kind === "apiKey" ? "api key" : "oauth token"}
+          label={SECRET_LABELS[credential.kind]}
           inputId="credential"
           size={SECRET_SIZE}
           type="password"

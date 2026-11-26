@@ -98,7 +98,20 @@ describe("validateOptions", () => {
     });
   });
 
-  it.each<Credential["kind"]>(["apiKey", "oauthToken"])(
+  it.each([
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+  ])("takes %s typed by the person under Claude Code's own sign-in, which sets none", (name) => {
+    expect(
+      validateOptions(options({ gateway: "abc", env: `${name}=x` }), {
+        credential: { kind: "signIn", value: "" },
+      }),
+    ).toMatchObject({ ok: true, value: { auth: { kind: "signIn" }, env: { [name]: "x" } } });
+  });
+
+  it.each<Credential["kind"]>(["apiKey", "oauthToken", "authToken"])(
     "needs no gateway port for a real %s, only a non-empty value",
     (kind) => {
       expect(
@@ -272,7 +285,7 @@ describe("buildScenario", () => {
   });
 
   const CANARY = "e2e-credential-canary";
-  const real = (kind: "apiKey" | "oauthToken") => ({
+  const real = (kind: "apiKey" | "oauthToken" | "authToken") => ({
     ...input,
     options: { ...input.options, auth: { kind, secret: CANARY } },
   });
@@ -297,8 +310,35 @@ describe("buildScenario", () => {
     expect(relay).toBe(RELAY);
   });
 
+  it("a bearer token reaches the run as ANTHROPIC_AUTH_TOKEN alone, by the same route", () => {
+    const { env, relay } = buildScenario(real("authToken"));
+
+    expect(env["ANTHROPIC_AUTH_TOKEN"]).toBe(CANARY);
+    expect(env["ANTHROPIC_API_KEY"]).toBeUndefined();
+    expect(env["CLAUDE_CODE_OAUTH_TOKEN"]).toBeUndefined();
+    expect(env["ANTHROPIC_BASE_URL"]).toBeUndefined();
+    expect(relay).toBe(RELAY);
+  });
+
+  it("Claude Code's own sign-in sets no credential and no base URL, and passes the ones the person typed", () => {
+    const own = buildScenario({
+      ...input,
+      options: {
+        ...input.options,
+        auth: { kind: "signIn" },
+        env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:4000" },
+      },
+    });
+
+    expect(own.env["ANTHROPIC_BASE_URL"]).toBe("http://127.0.0.1:4000");
+    for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) {
+      expect(own.env[name]).toBeUndefined();
+    }
+    expect(own.relay).toBe(RELAY);
+  });
+
   it("no credential is in the run scenario files or arguments", () => {
-    for (const kind of ["apiKey", "oauthToken"] as const) {
+    for (const kind of ["apiKey", "oauthToken", "authToken"] as const) {
       const scenario = buildScenario(real(kind));
       const { env, ...rest } = scenario;
 
