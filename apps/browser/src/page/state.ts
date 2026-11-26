@@ -33,6 +33,8 @@ import {
   startHost,
   written,
   type HostState,
+  answerInput,
+  type InputAnswer,
   type PermissionAnswer,
 } from "./sdk-host.ts";
 import { recordedSince, recordIds } from "./session-records.ts";
@@ -124,6 +126,7 @@ export type Action =
   | { readonly type: "exact"; readonly value: boolean }
   | { readonly type: "sdk-host"; readonly value: boolean }
   | { readonly type: "permission"; readonly requestId: string; readonly answer: PermissionAnswer }
+  | { readonly type: "input"; readonly requestId: string; readonly answer: InputAnswer }
   | { readonly type: "host-written"; readonly count: number }
   | { readonly type: "end-input" }
   | { readonly type: "reset" }
@@ -458,6 +461,8 @@ export function reduce(state: State, action: Action): State {
       return state.run !== null || state.loading !== null
         ? state
         : { ...state, sdkHost: action.value };
+    case "input":
+      return withHost(state, (host) => answerInput(host, action.requestId, action.answer));
     case "permission":
       return withHost(state, (host) => answerPermission(host, action.requestId, action.answer));
     case "host-written":
