@@ -70,9 +70,12 @@ export interface TerminalFailureCase {
   readonly env?: Readonly<Record<string, string>>;
   /** The flags under test, by manifest name, each with the words that follow it. */
   readonly flags?: Readonly<Record<string, string>>;
-  /** A run that does not reach its prompt: where it stops, or that it ends on its own. */
+  /** Variables the failure needs besides the ones under test, one `NAME=value` per line. */
+  readonly given?: string;
+  /** A run that does not reach its prompt: where it stops, that it ends on its own, or how long it is watched before it is read. */
   readonly stopAt?: RegExp;
   readonly exits?: true;
+  readonly heldMs?: number;
   /** The failure, matched against the run's status and every screen read, one after another. */
   readonly shows: RegExp;
 }

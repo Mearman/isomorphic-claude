@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-/** How the browser runner supports a name: it reaches the CLI unchanged, or the runtime provides what the name asks for, or it can be given as an extra flag. */
+/** How the browser runner supports a name: it reaches the CLI unchanged, or the runtime provides what the name asks for, or it can be given as an extra flag, or it is an output the CLI itself sets for the processes it starts, whose test fails when the CLI stops setting it. */
 const supported = z.object({
-  status: z.enum(["passthrough", "shimmed", "settable"]),
+  status: z.enum(["passthrough", "shimmed", "settable", "output"]),
   note: z.string().optional(),
   /** The repository path of the test that fails if this name stops working. */
   test: z.string().min(1),
