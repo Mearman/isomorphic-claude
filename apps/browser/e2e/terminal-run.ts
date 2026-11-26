@@ -35,6 +35,8 @@ const DIALOGS: readonly Dialog[] = [
 
 /** One thing a person does at the terminal, after the run has reached its prompt. */
 export type TerminalStep =
+  /** Takes the focus from the terminal, as a person who looks elsewhere does, waits `ms` milliseconds, reads the screen as `capture` and gives the focus back: for what the program does while nobody is watching. */
+  | { readonly kind: "away"; readonly ms: number; readonly capture: string }
   /** Waits `ms` milliseconds at the prompt: for what the program does on its own clock, such as noticing a changed file. */
   | { readonly kind: "pause"; readonly ms: number }
   /** Types a message, sends it and waits for the model's reply to be drawn. */
@@ -190,6 +192,8 @@ export interface TerminalRunSpec {
   readonly stopAt?: RegExp | undefined;
   /** Set when the run ends on its own before any prompt: it is read once it has. */
   readonly exits?: boolean | undefined;
+  /** Starts the run without first resetting the page's conversation and files, so what an earlier message wrote is there. */
+  readonly keep?: boolean | undefined;
 }
 
 /** Waits until the page says the run has ended. */
@@ -211,6 +215,14 @@ async function takeStep(
     await sleep(step.ms);
 
     return {};
+  }
+  if (step.kind === "away") {
+    await page.locator("#terminal .xterm-helper-textarea").blur();
+    await sleep(step.ms);
+    const seen = { [step.capture]: await screenOf(page) };
+    await page.focus("#terminal .xterm-helper-textarea");
+
+    return seen;
   }
   await page.keyboard.type(step.text);
   if (step.kind === "message") {
@@ -243,7 +255,9 @@ async function takeStep(
 }
 
 /** The keys that leave what a step opened or typed, back at an empty prompt. */
-function keysAfter(step: Readonly<Exclude<TerminalStep, { kind: "pause" }>>): readonly string[] {
+function keysAfter(
+  step: Readonly<Exclude<TerminalStep, { kind: "pause" | "away" }>>,
+): readonly string[] {
   if (step.kind === "type") return Array.from(step.text, () => "Backspace");
   if (step.kind === "keys") return ["Control+U"];
   if (step.kind === "send") return step.then ?? ["Escape"];
@@ -251,14 +265,14 @@ function keysAfter(step: Readonly<Exclude<TerminalStep, { kind: "pause" }>>): re
   return ["Escape"];
 }
 
-/** Clears the page's earlier conversation, starts an interactive run with `spec`'s settings, passes any dialog, does each step and ends the run with `/exit`; returns what it did. The page is left with the terminal mode on. */
+/** Clears the page's earlier conversation unless `spec` keeps it, starts an interactive run with `spec`'s settings, passes any dialog, does each step and ends the run with `/exit`; returns what it did. The page is left with the terminal mode on. */
 export async function runAtTerminal(
   page: Page,
   mock: Pick<MockMessages, "requests">,
   spec: Readonly<TerminalRunSpec>,
   firstOfPage: boolean,
 ): Promise<TerminalView> {
-  await page.click("#reset");
+  if (spec.keep !== true) await page.click("#reset");
   await page.fill("#prompt", "");
   await page.fill("#flags", spec.flags ?? "");
   await page.fill("#env", spec.env ?? "");

@@ -1,5 +1,5 @@
 import type {
-  Fault,
+  MockOptions,
   RequestSummary,
   Step,
   StepContext,
@@ -23,6 +23,34 @@ export interface RunView {
   readonly files: string;
 }
 
+/** The flags every setup run is given first: it passes every permission check, so it can write what the CLI guards, such as its configuration, the settings that declare hooks and directories outside the working one. A setup's own flags come after and may choose another mode. */
+export const SETUP_PERMISSIONS = "--permission-mode bypassPermissions";
+
+/** What a setup run is given besides its prompt. */
+interface SetupSettings {
+  /** The extra flags and variables of the setup run, with `{mock}` and `{mockPort}` standing for the mock it is sent to, and `{caseMock}` for the origin of the real run's mock, which a setup writes into what the real run reads. */
+  readonly flags?: string;
+  readonly env?: string;
+}
+
+/** A setup run: on a mock of its own, which plays its `plan`, or on the real run's mock, which plays only the case's own. */
+export type SetupRun = SetupSettings &
+  (
+    | {
+        /** The tool calls of the setup run; without it its mock answers with text at once. */
+        readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+        /** An MCP server the setup run's mock serves at `{mock}/mcp`. */
+        readonly mcp?: McpServer;
+        readonly onCaseMock?: never;
+      }
+    | {
+        /** Sends the setup run to the real run's mock instead of one of its own, for what the CLI saves under the model's address and reads back only at the same one; the real run's view leaves the setup's requests out. */
+        readonly onCaseMock: true;
+        readonly plan?: never;
+        readonly mcp?: never;
+      }
+  );
+
 /** A flag or variable the page passes to the CLI, and what the run shows when the CLI acted on it. */
 export interface EffectCase {
   /** The manifest names this case shows taking effect: every one must be a supported entry, and the case must fail if the CLI stopped acting on any of them. */
@@ -41,27 +69,30 @@ export interface EffectCase {
   readonly prompt?: string;
   /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
-  /** Makes the mock model fail or stall some of the requests it receives (an HTTP 429 or 529, a stall that outlasts a timeout the case sets small, a dropped connection); called with the 1-based count of requests so far. Needs no `plan`. */
-  readonly fault?: (attempt: number) => Fault | undefined;
+  /** Makes the mock model fail, stall or refuse some of the requests it receives (an HTTP 429 or 529, a stall that outlasts a timeout the case sets small, a dropped connection); called with the 1-based count of requests so far and the request's summary. Needs no `plan`. */
+  readonly fault?: MockOptions["fault"];
   /** The input token count every reply of the mock reports, so a case can make the CLI see a full context window. */
   readonly inputTokens?: number;
   /** Makes the mock answer a Bedrock streaming request in AWS event-stream framing, so a Bedrock client gets a reply it accepts; `"untyped"` leaves the content type header out of that reply. */
   readonly bedrockStream?: "eventstream" | "untyped";
   /** Makes the mock serve an MCP server over HTTP at `{mock}/mcp` with these tools, so `--mcp-config` can declare a server that connects. */
   readonly mcp?: McpServer;
+  /** Signs the page in with a subscription token instead of the gateway, with the case's mock standing for Anthropic's services behind the page server's relay. */
+  readonly credential?: "oauthToken";
+  /** The time limit the page puts on the run, in minutes, for a case that waits on a floor or timing of the CLI longer than the usual limit allows. */
+  readonly minutes?: number;
   /** Makes the mock serve a plugin archive at `{mock}/plugin.zip` holding these files, by path, so `--plugin-url` has something to fetch. */
   readonly pluginZip?: Readonly<Record<string, string>>;
-  /** A run made first on the same page with the same prompt, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
-  readonly setup?: {
-    readonly plan: (context: Readonly<StepContext>) => Step | undefined;
-    /** The extra flags and variables of the setup run, with `{mock}` and `{mockPort}` standing for its own mock. */
-    readonly flags?: string;
-    readonly env?: string;
-    /** An MCP server the setup run's mock serves at `{mock}/mcp`. */
-    readonly mcp?: McpServer;
-  };
+  /** A run made first on the same page, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
+  readonly setup?: SetupRun;
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;
+}
+
+/** Throws when a call of a setup run failed, such as one refused for want of permission: what the setup was to prepare is then not there, and a case read without it shows nothing about its settings. */
+export function assertSetupRan(results: readonly Readonly<ToolResult>[]): void {
+  const failed = results.find((result) => result.isError);
+  if (failed !== undefined) throw new Error(`a setup run's tool call failed: ${failed.text}`);
 }
 
 /** The value of the request's header, or an empty string. */
