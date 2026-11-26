@@ -18,7 +18,14 @@ import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
 import { selection } from "./effect-cases/slices.ts";
-import { RELAYED_HOSTS, type EffectCase, type RunView } from "./effect-cases/types.ts";
+import {
+  RELAYED_HOSTS,
+  SIGN_IN_REFRESH_TOKEN,
+  SIGN_IN_SCOPES,
+  SIGNED_IN_TOKEN,
+  type EffectCase,
+  type RunView,
+} from "./effect-cases/types.ts";
 
 /** A narrowed run: see `Narrowing` for what `EFFECT_ONLY`, `EFFECT_SLICE` and `LIMIT_SLICE` keep. CI runs the suite in parts by the two slices; the manifest check runs in every part. */
 const ONLY = process.env["EFFECT_ONLY"];
@@ -274,6 +281,24 @@ async function runCase(
     firstParty: effect.firstParty,
     signIn: effect.signIn,
   };
+  if (effect.signedIn === true) {
+    const login = await startMockMessages({ script: "text", oauthToken: SIGNED_IN_TOKEN });
+    try {
+      upstream.current = login.port;
+      const run = await runWith(page, login.port, "", {
+        exact: true,
+        signIn: true,
+        loaded,
+        flags: "auth login",
+        env: `CLAUDE_CODE_OAUTH_REFRESH_TOKEN=${SIGN_IN_REFRESH_TOKEN}\nCLAUDE_CODE_OAUTH_SCOPES=${SIGN_IN_SCOPES}`,
+      });
+      if (!run.raw.includes("Login successful")) {
+        throw new Error(`the sign-in before the case did not complete: ${run.status}`);
+      }
+    } finally {
+      await login.close();
+    }
+  }
   if (effect.setup !== undefined) {
     const { plan, flags, env, mcp } = effect.setup;
     const prepare = await startMockMessages({
@@ -330,7 +355,7 @@ async function runCase(
         ...mode,
         flags: withMock(effect.flags, mock.port),
         env: withMock(effect.env, mock.port),
-        loaded: loaded || effect.setup !== undefined,
+        loaded: loaded || effect.setup !== undefined || effect.signedIn === true,
       },
     );
 

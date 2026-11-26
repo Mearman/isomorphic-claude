@@ -69,6 +69,8 @@ export interface EffectCase {
   /** Feature flags the mock serves where Claude Code downloads them on a first-party run, by name with the value each takes. */
   readonly features?: Readonly<Record<string, unknown>>;
   /** A run made first on the same page with the same prompt, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. */
+  /** Signs in to a claude.ai account first, on the same page, with `claude auth login` given a refresh token, which the mock's token endpoint takes (see `SIGN_IN_LOGIN`), so the run under Claude Code's own sign-in (`signIn`) is signed in as an account. */
+  readonly signedIn?: true;
   readonly setup?: {
     readonly plan: (context: Readonly<StepContext>) => Step | undefined;
     /** The extra flags and variables of the setup run, with `{mock}` and `{mockPort}` standing for its own mock. */
@@ -80,6 +82,16 @@ export interface EffectCase {
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;
 }
+
+/** The access token the mock's token endpoint hands a sign-in a case makes. */
+export const SIGNED_IN_TOKEN = "mock-claude-ai-access-token";
+
+/** The refresh token a sign-in a case makes gives `claude auth login`, which then signs in with no browser. */
+export const SIGN_IN_REFRESH_TOKEN = "mock-claude-ai-refresh-token";
+
+/** The scopes a claude.ai login asks for, as `claude auth login` asks for them by default. */
+export const SIGN_IN_SCOPES =
+  "user:inference user:profile user:sessions:claude_code user:mcp_servers";
 
 /** The value of the request's header, or an empty string. */
 export function header(request: Readonly<RequestSummary> | undefined, name: string): string {

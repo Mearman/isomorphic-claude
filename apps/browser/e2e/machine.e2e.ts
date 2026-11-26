@@ -122,9 +122,12 @@ async function startMachine(prepare: MachineConditions["prepare"]): Promise<Mach
   };
 }
 
-/** The words with `{root}` and `{work}` replaced by the machine's directories. */
-function placed(text: string | undefined, dirs: Readonly<MachineDirs>): string {
-  return (text ?? "").replaceAll("{root}", dirs.root).replaceAll("{work}", dirs.work);
+/** The words with `{root}` and `{work}` replaced by the machine's directories and `{mock}` by the origin of the mock at `mockPort`. */
+function placed(text: string | undefined, dirs: Readonly<MachineDirs>, mockPort: number): string {
+  return (text ?? "")
+    .replaceAll("{root}", dirs.root)
+    .replaceAll("{work}", dirs.work)
+    .replaceAll("{mock}", `http://127.0.0.1:${String(mockPort)}`);
 }
 
 /** Picks the machine kind on the page. */
@@ -166,8 +169,8 @@ async function runOnMachine<T>(
       });
       try {
         await runWith(page, first.port, "prepare the machine", {
-          flags: placed(setup.flags, machine.dirs),
-          env: placed(setup.env, machine.dirs),
+          flags: placed(setup.flags, machine.dirs, first.port),
+          env: placed(setup.env, machine.dirs, first.port),
           loaded,
         });
       } finally {
@@ -177,12 +180,13 @@ async function runOnMachine<T>(
     const words = (key: "flags" | "env", separator: string): string =>
       [conditions[key], setting?.[key]]
         .filter((part) => part !== undefined)
-        .map((part) => placed(part, machine.dirs))
+        .map((part) => placed(part, machine.dirs, mock.port))
         .join(separator);
     const run = await runWith(page, mock.port, "probe the machine", {
       flags: words("flags", " "),
       env: words("env", "\n"),
       loaded: loaded || setup !== undefined,
+      ...(conditions.exact === undefined ? {} : { exact: true }),
     });
 
     // The view is judged while the machine still holds the files the run left.

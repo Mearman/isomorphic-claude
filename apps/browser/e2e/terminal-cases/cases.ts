@@ -1,4 +1,5 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
+import { SIGNED_IN_TOKEN } from "../effect-cases/types.ts";
 import { TERMINAL_SIZE } from "../../src/page/terminal-link.ts";
 import type { TerminalStep, TerminalView } from "../terminal-run.ts";
 import { ESC } from "./fingerprint.ts";
@@ -136,7 +137,7 @@ function signedInAt(
 }
 
 /** What `claude auth login` asks once it has printed the address to sign in at. */
-const SIGN_IN_PROMPT = /Paste code here if prompted/u;
+export const SIGN_IN_PROMPT = /Paste code here if prompted/u;
 
 /** A screen's text with the line breaks the terminal put where a long line wrapped taken out, so an address that wrapped reads whole. */
 function unwrapped(screen: string): string {
@@ -660,5 +661,35 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     ],
     steps: [SIGN_IN_TO_MCP],
     shows: (view) => signedInAt(view, FLAG_CALLBACK_PORT),
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS"],
+    // Signed in under Claude Code's own sign-in (the terminal script signs the page in first), /logout flushes the telemetry exporters for as long as this timeout allows before it signs out: with every export held, that flush gives up at it, which the debug log records.
+    signIn: true,
+    mock: {
+      holdPaths: ["/v1/logs", "/v1/metrics", "/v1/traces"],
+      oauthToken: SIGNED_IN_TOKEN,
+    },
+    given: [
+      "CLAUDE_CODE_ENABLE_TELEMETRY=1",
+      "DISABLE_TELEMETRY=0",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=0",
+      "OTEL_EXPORTER_OTLP_PROTOCOL=http/json",
+      "OTEL_EXPORTER_OTLP_ENDPOINT={mockUrl}",
+      "OTEL_METRICS_EXPORTER=otlp",
+      "OTEL_LOGS_EXPORTER=otlp",
+      "OTEL_METRIC_EXPORT_INTERVAL=500",
+      "OTEL_LOGS_EXPORT_INTERVAL=500",
+      "CLAUDE_CODE_DEBUG_LOGS_DIR=/work/logout-debug.log",
+    ].join("\n"),
+    flags: "--debug",
+    env: "CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS=100",
+    // /logout signs out and ends the run.
+    steps: [{ kind: "ends", text: "/logout", capture: "logout" }],
+    shows: ({ files }) =>
+      files.includes("Telemetry flush timed out after 100ms")
+        ? "/logout gave up flushing telemetry after 100 ms"
+        : undefined,
   },
 ];
