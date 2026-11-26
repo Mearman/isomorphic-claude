@@ -239,14 +239,14 @@ jobs:
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "20:36",
+              terminal: "20:39",
               version: "2.1.332",
             }
           - {
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "36:44",
+              terminal: "39:47",
               version: "2.1.332",
             }
           # The interactive cases that wait on the CLI's own timings, minutes at a time.
@@ -254,7 +254,7 @@ jobs:
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "44:",
+              terminal: "47:",
               version: "2.1.332",
             }
           - { script: "e2e:storage", browser: true }
