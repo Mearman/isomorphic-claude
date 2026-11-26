@@ -452,7 +452,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CONFIG_LOCK_WAIT_MS": {
-      "reason": "Affects only the claude mcp add/remove subcommands, which exit without a stream-json turn; buildScenario always starts the CLI with -p and a prompt.",
+      "reason": "Affects only the claude mcp add/remove subcommands, which exit without a turn; a printed run starts the CLI with -p and the prompt, and a terminal run with the prompt and then the page's own options, which a subcommand refuses ('error: unknown option --model'), so no subcommand runs.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2044,7 +2044,7 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "--bg": {
-      "reason": "It cannot be combined with -p/--print, which the runner always passes (scenario.ts:353) and reserves (RESERVED_FLAGS), and it needs a local supervisor process and socket.",
+      "reason": "It cannot be combined with the -p a printed run passes, and it hands the session to a local supervisor process over a socket, and in the page a local socket never connects and a local server never accepts.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2063,7 +2063,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--client-secret": {
-      "reason": "It is an option of `claude mcp add` for an OAuth MCP server, which a -p run cannot invoke, and the sign-in needs a local callback listener.",
+      "reason": "It is an option of `claude mcp add` for an OAuth MCP server: a printed run starts the CLI with -p and the prompt, and a terminal run with the prompt and then the page's own options, which a subcommand refuses, so the subcommand cannot run; the sign-in also needs a local callback listener.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2134,7 +2134,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--exec": {
-      "reason": "It runs a PTY-backed background job and is paired with --bg, which cannot combine with the -p the runner always passes; no PTY exists in either shape.",
+      "reason": "It runs a PTY-backed background job and is paired with --bg, which needs a local supervisor reached over a socket, and in the page a local socket never connects and a local server never accepts.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },

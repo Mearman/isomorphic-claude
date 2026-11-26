@@ -31,17 +31,21 @@ interface DesignLimit {
   readonly check: () => void | Promise<void>;
 }
 
-/** The scenario the page builds for a message with these extra flags. */
-function scenarioWith(flags: string): ReturnType<typeof buildScenario> {
+/** The scenario the page builds for a message with these extra flags, printed or, with `terminal`, interactive in the page's terminal. */
+function scenarioWith(
+  flags: string,
+  { prompt = "hi", terminal = false }: Readonly<{ prompt?: string; terminal?: boolean }> = {},
+): ReturnType<typeof buildScenario> {
   const checked = validateOptions({ ...defaultOptions, flags });
   if (!checked.ok) throw new Error(checked.message);
 
   return buildScenario({
-    prompt: "hi",
+    prompt,
     options: checked.value,
     files: {},
     sessionId: null,
     origin: "http://127.0.0.1:5173",
+    ...(terminal ? { terminal: { cols: 80, rows: 24 } } : {}),
   });
 }
 
@@ -71,12 +75,15 @@ function shimSources(directory: string): readonly string[] {
 /** The recorded limits that rest on how the runner is built. */
 const DESIGN_LIMITS: readonly DesignLimit[] = [
   {
-    fact: "every run is a print run with the page's prompt, so no subcommand and no background session starts",
-    names: ["CLAUDE_CODE_CONFIG_LOCK_WAIT_MS", "--bg", "--client-secret", "--exec"],
+    // A subcommand such as `claude mcp` refuses the options the page passes ("error: unknown option '--model'"), so even a terminal prompt that names one starts no subcommand.
+    fact: "a printed run starts with -p and the prompt, and a terminal run with the prompt and then the page's own options",
+    names: ["CLAUDE_CODE_CONFIG_LOCK_WAIT_MS", "--client-secret"],
     check: () => {
-      const { args } = scenarioWith("");
-
-      expect(args.slice(0, 2)).toEqual(["-p", "hi"]);
+      expect(scenarioWith("").args.slice(0, 2)).toEqual(["-p", "hi"]);
+      expect(scenarioWith("", { prompt: "mcp", terminal: true }).args.slice(0, 2)).toEqual([
+        "mcp",
+        "--model",
+      ]);
       expect(validateOptions({ ...defaultOptions, flags: "-p" }).ok).toBe(false);
       expect(validateOptions({ ...defaultOptions, flags: "--print" }).ok).toBe(false);
     },
@@ -138,6 +145,8 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
       "CLAUDE_CODE_MESSAGING_SOCKET",
       "CLAUDE_CODE_MESSAGING_TOKEN",
       "MCP_OAUTH_CALLBACK_PORT",
+      "--bg",
+      "--exec",
     ],
     check: async () => {
       const accepted: unknown[] = [];
