@@ -18,6 +18,7 @@ import { runWith, startNewConversation } from "./effects.e2e.ts";
 import {
   MACHINE_CASES,
   machineText,
+  bubblewrapBinary,
   ripgrepBinary,
   type MachineCase,
   type MachineConditions,
@@ -75,7 +76,7 @@ interface Machine {
   stop: () => Promise<void>;
 }
 
-/** Starts a fresh machine: the root is the CLI's home, the working directory a git repository holding the page's starting file, and a directory first on the agent's path holds an `rg` that runs the real ripgrep without the version manager's shim, which would read the person's home. */
+/** Starts a fresh machine: the root is the CLI's home, the working directory a git repository holding the page's starting file, and a directory first on the agent's path holds an `rg` that runs the real ripgrep without the version manager's shim, which would read the person's home, and on Linux a `bwrap` that runs the machine's bubblewrap. Claude Code looks a program up through the agent's file operations, which reach nothing outside the root, so a program it must find before it runs it sits in that directory; the agent runs what each one starts. */
 async function startMachine(prepare: MachineConditions["prepare"]): Promise<Machine> {
   const parent = realpathSync(mkdtempSync(path.join(tmpdir(), "machine-e2e-")));
   const root = path.join(parent, "sandbox");
@@ -86,6 +87,12 @@ async function startMachine(prepare: MachineConditions["prepare"]): Promise<Mach
   writeFileSync(path.join(bin, "rg"), `#!/bin/sh\nexec ${JSON.stringify(ripgrepBinary())} "$@"\n`, {
     mode: 0o755,
   });
+  const bubblewrap = bubblewrapBinary();
+  if (bubblewrap !== undefined) {
+    writeFileSync(path.join(bin, "bwrap"), `#!/bin/sh\nexec ${JSON.stringify(bubblewrap)} "$@"\n`, {
+      mode: 0o755,
+    });
+  }
   writeFileSync(path.join(work, "a.txt"), STARTING_FILES["/work/a.txt"] ?? "");
   writeFileSync(path.join(work, ".gitignore"), ".claude/\n");
   const git = (...args: readonly string[]): void => {

@@ -1329,7 +1329,7 @@
     },
     "CLAUDE_CODE_SCRIPT_CAPS": {
       "evidence": "observed",
-      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not; the caps apply only with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB on, which on a Linux agent needs a bwrap on the agent's PATH inside its root (Claude Code refuses to start without one), and the caps are checked before the command starts, so bubblewrap need not be able to make namespaces",
       "status": "passthrough",
       "test": "apps/browser/e2e/machine.e2e.ts"
     },

@@ -111,17 +111,36 @@ function turns(view: Readonly<MachineView>): readonly Readonly<RequestSummary>[]
   );
 }
 
-/** The real ripgrep binary: the one on the path, or the one a version manager's shim stands for. */
-export function ripgrepBinary(): string {
-  const candidates = (process.env["PATH"] ?? "")
+/** The first `name` on this process's path outside a version manager's shims, or undefined when there is none. */
+function programOnPath(name: string): string | undefined {
+  return (process.env["PATH"] ?? "")
     .split(path.delimiter)
-    .map((directory) => path.join(directory, "rg"))
-    .filter(
+    .map((directory) => path.join(directory, name))
+    .find(
       (candidate) => existsSync(candidate) && !candidate.includes(`${path.sep}shims${path.sep}`),
     );
-  const [found] = candidates;
+}
+
+/** The real ripgrep binary: the one on the path, or the one a version manager's shim stands for. */
+export function ripgrepBinary(): string {
+  const found = programOnPath("rg");
   if (found === undefined)
     throw new Error("ripgrep is not on PATH outside a version manager's shims");
+
+  return found;
+}
+
+/**
+ * The machine's bubblewrap where Claude Code needs one, or undefined where it does not: Claude Code built for Linux refuses to start with the subprocess environment scrub on unless it finds bubblewrap, which the script caps case turns on, and the macOS build has no such check.
+ * @throws Error - On Linux, when bubblewrap is not on the path.
+ */
+export function bubblewrapBinary(): string | undefined {
+  if (process.platform !== "linux") return undefined;
+  const found = programOnPath("bwrap");
+  if (found === undefined)
+    throw new Error(
+      "bubblewrap is not on PATH: on Linux the script caps case needs it (apt install bubblewrap)",
+    );
 
   return found;
 }
@@ -317,7 +336,7 @@ export const MACHINE_CASES: readonly MachineCase[] = [
   {
     kind: "effect",
     covers: ["CLAUDE_CODE_SCRIPT_CAPS"],
-    // The caps apply only where the subprocess environment scrub is on, which both runs have.
+    // The caps apply only where the subprocess environment scrub is on, which both runs have. On a Linux agent Claude Code refuses to start with the scrub on unless bubblewrap is installed; it checks the caps before it starts the command, so the case holds whether or not bubblewrap can make namespaces there.
     given: {
       env: "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1",
       plan: steps(bash("echo one; echo two; echo three")),

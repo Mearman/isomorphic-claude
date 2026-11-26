@@ -253,7 +253,13 @@ jobs:
           - { script: "e2e:remote", bundle: true }
           - { script: "e2e:remote-effects", bundle: true, version: "2.1.332" }
           # The page with a sandbox agent chosen as its machine: real git, hooks and ripgrep, and the settings that act only there.
-          - { script: "e2e:machine", browser: true, bundle: true, version: "2.1.332" }
+          - {
+              script: "e2e:machine",
+              browser: true,
+              bundle: true,
+              bubblewrap: true,
+              version: "2.1.332",
+            }
           # The facts about the CLI that recorded limits rest on, read from the bundle of the release the effects script opens the page on.
           - { script: "e2e:bundle-facts", bundle: true, version: "2.1.332" }
     permissions:
@@ -333,8 +339,13 @@ jobs:
             "$@"
           }
           retry sudo -n apt-get update -qq
-          retry sudo -n apt-get install -y -qq --no-install-recommends ripgrep
+          # On Linux Claude Code refuses to start with the subprocess environment scrub on unless bubblewrap is installed, and the machine script turns the scrub on for its script caps case.
+          retry sudo -n apt-get install -y -qq --no-install-recommends ripgrep ${{ matrix.bubblewrap && 'bubblewrap' || '' }}
           retry sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
+      # Claude Code checks the script caps before it starts a command, so the machine script's case does not depend on bubblewrap making namespaces in the runner's pod, which an unprivileged pod may not allow; this records which it is.
+      - name: Say whether bubblewrap can make namespaces here
+        if: matrix.bubblewrap
+        run: bwrap --ro-bind / / --dev /dev --proc /proc --unshare-all true && echo "bubblewrap can make namespaces here" || echo "bubblewrap cannot make namespaces here"
       - name: Build the bundle for the scripts that run it without a browser
         if: matrix.bundle
         run: |

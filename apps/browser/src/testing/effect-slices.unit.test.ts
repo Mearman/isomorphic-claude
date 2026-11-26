@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EFFECT_CASES } from "../../e2e/effect-cases/all-cases.ts";
 import { LIMIT_CASES } from "../../e2e/effect-cases/limits.ts";
+import { MACHINE_CASES } from "../../e2e/machine-cases.ts";
 import {
   EFFECTS_PER_JOB,
   LIMITS_PER_JOB,
@@ -111,5 +112,26 @@ describe("the CI matrix's terminal effects jobs", () => {
     expect(
       parts.filter((cases) => runsIn(cases) > TERMINAL_RUNS_PER_JOB || cases.length === 0),
     ).toEqual([]);
+  });
+});
+
+/** The matrix entries of the workflow, each as the text between its braces. */
+function matrixEntries(): readonly string[] {
+  return [...workflow.matchAll(/^\s+- \{([^}]*)\}$/gmu)].map(([, body = ""]) => body);
+}
+
+describe("the CI job of the machine script", () => {
+  it("installs bubblewrap when a machine case turns the subprocess environment scrub on, which Claude Code on Linux refuses to start without", () => {
+    const scrubs = MACHINE_CASES.some((machineCase) =>
+      [machineCase.given?.env, machineCase.setting.env].some((env) =>
+        (env ?? "").split("\n").includes("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1"),
+      ),
+    );
+    const machineJobs = matrixEntries().filter((entry) => entry.includes('script: "e2e:machine"'));
+
+    expect(scrubs).toBe(true);
+    expect(machineJobs.length).toBeGreaterThan(0);
+    expect(machineJobs.filter((entry) => !entry.includes("bubblewrap: true"))).toEqual([]);
+    expect(workflow).toContain("${{ matrix.bubblewrap && 'bubblewrap' || '' }}");
   });
 });
