@@ -656,4 +656,63 @@ describe("startMockMessages", () => {
     expect(JSON.parse(allowed.body)).toMatchObject({ model: "allowed", type: "message" });
     expect((await invoke("denied")).status).toBe(403);
   });
+
+  it("replies with the given text, and reports a usage that depends on the request", async () => {
+    const { port } = await mock({
+      reply: "given reply",
+      inputTokens: (attempt) => (attempt === 1 ? 900 : 1),
+    });
+    const first = await ask(port, conversation(0));
+    const second = await ask(port, conversation(0));
+
+    expect(first["content"]).toEqual([{ type: "text", text: "given reply" }]);
+    expect(first["usage"]).toMatchObject({ input_tokens: 900 });
+    expect(second["usage"]).toMatchObject({ input_tokens: 1 });
+  });
+
+  it("answers a model list with the ids it was given", async () => {
+    const { port } = await mock({ models: { ids: ["claude-one"] } });
+    const answer = await call({ port, path: "/v1/models?limit=1000", method: "GET" });
+
+    expect(JSON.parse(answer.body)).toMatchObject({
+      data: [{ id: "claude-one", display_name: "claude-one (mock)" }],
+    });
+  });
+
+  it("runs a call as a task only for a client that declares the tasks extension", async () => {
+    const { port } = await mock({
+      mcp: {
+        tasks: true,
+        tools: [{ name: "job", description: "Runs.", output: "job-done", taskMs: 0 }],
+      },
+    });
+    const rpc = async (method: string, params: object): Promise<unknown> => {
+      const answer = await call({
+        port,
+        path: "/mcp",
+        method: "POST",
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+
+      return JSON.parse(answer.body);
+    };
+    const declared = {
+      "io.modelcontextprotocol/clientCapabilities": {
+        extensions: { "io.modelcontextprotocol/tasks": {} },
+      },
+    };
+
+    expect(await rpc("server/discover", {})).toMatchObject({
+      result: { supportedVersions: ["2026-07-28"] },
+    });
+    expect(await rpc("tools/call", { name: "job" })).toMatchObject({
+      result: { resultType: "complete", content: [{ text: "job-done" }] },
+    });
+    expect(await rpc("tools/call", { name: "job", _meta: declared })).toMatchObject({
+      result: { resultType: "task", taskId: "task-1", status: "working" },
+    });
+    expect(await rpc("tasks/get", { taskId: "task-1" })).toMatchObject({
+      result: { status: "completed", result: { content: [{ text: "job-done" }] } },
+    });
+  });
 });
