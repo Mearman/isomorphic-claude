@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { machineOf, memoryMachine } from "./machine.ts";
+import { machineOf, memoryMachine, onMachine } from "./machine.ts";
 import { scenarioSchema } from "./protocol.ts";
 
 const TOKEN = "machine-test-throwaway-token";
@@ -70,5 +70,55 @@ describe("the scenario's machine", () => {
         machine: { kind: "remote", url: "ws://127.0.0.1:1/agent/41234", token: "" },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("onMachine", () => {
+  const scenario = {
+    args: ["-p", "hi"],
+    env: {
+      HOME: "/home/user",
+      PATH: "/usr/bin",
+      SHELL: "/bin/bash",
+      USER: "user",
+      ANTHROPIC_MODEL: "m",
+    },
+    files: { "/work/a.txt": "a" },
+    cwd: "/work",
+    timeoutMs: 1,
+    bundleUrl: "blob:x",
+    assets: {},
+  };
+  const host = {
+    cwd: "/srv/sandbox/work",
+    homedir: "/srv/sandbox",
+    tmpdir: "/srv/sandbox/.tmp",
+    username: "agent",
+    env: { PATH: "/opt/bin:/usr/bin", SANDBOX_AGENT_TOKEN: TOKEN, OTHER: "x" },
+  };
+
+  it("runs in the agent's directory with its home, temporary directory, user and path", () => {
+    const placed = onMachine(scenario, host);
+
+    expect(placed.cwd).toBe("/srv/sandbox/work");
+    expect(placed.env).toEqual({
+      HOME: "/srv/sandbox",
+      PATH: "/opt/bin:/usr/bin",
+      SHELL: "/bin/bash",
+      USER: "agent",
+      TMPDIR: "/srv/sandbox/.tmp",
+      CLAUDE_CODE_TMPDIR: "/srv/sandbox/.tmp",
+      ANTHROPIC_MODEL: "m",
+    });
+    expect(
+      onMachine(
+        { ...scenario, env: { ...scenario.env, CLAUDE_CODE_TMPDIR: "/srv/sandbox/own" } },
+        host,
+      ).env["CLAUDE_CODE_TMPDIR"],
+    ).toBe("/srv/sandbox/own");
+  });
+
+  it("takes nothing else of the agent's own environment, such as the token it was started with", () => {
+    expect(JSON.stringify(onMachine(scenario, host))).not.toContain(TOKEN);
   });
 });

@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { Field, TextAreaField } from "../controls/Field.tsx";
 import * as styles from "./options.css.ts";
 import { CredentialControl } from "./CredentialControl.tsx";
+import { MachineControl } from "./MachineControl.tsx";
+import type { MachineChoice } from "claude-runtime/host/machine.ts";
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
 import { VersionControl } from "./VersionControl.tsx";
 import type {
@@ -18,6 +20,11 @@ export interface OptionsProps {
   readonly credential?: {
     readonly settings: Credential;
     readonly onChange: (patch: Partial<Credential>) => void;
+  };
+  /** The machine control; without it the row has none and a run's tools always work on the machine in memory. */
+  readonly machine?: {
+    readonly settings: MachineChoice;
+    readonly onChange: (patch: Partial<MachineChoice>) => void;
   };
   /** The version control; without it the row has none and the page's own choice stands. */
   readonly code?: {
@@ -36,8 +43,16 @@ const EFFORT_SIZE = 7;
 const LIMIT_SIZE = 3;
 const FLAGS_SIZE = 24;
 
-/** The gateway port, model, effort, time limit, extra flags and extra environment variables of the next message, as the person typed them, and the version control. */
-export function Options({ options, onChange, credential, code }: OptionsProps): ReactElement {
+/** The gateway port, model, effort, time limit, extra flags and extra environment variables of the next message, as the person typed them, the machine its tools work on, and the version control. */
+export function Options({
+  options,
+  onChange,
+  credential,
+  machine,
+  code,
+}: OptionsProps): ReactElement {
+  const remote = machine?.settings.kind === "remote";
+
   return (
     <div className={styles.options}>
       {credential === undefined ? null : (
@@ -100,6 +115,9 @@ export function Options({ options, onChange, credential, code }: OptionsProps): 
           onChange("env", value);
         }}
       />
+      {machine === undefined ? null : (
+        <MachineControl machine={machine.settings} onChange={machine.onChange} />
+      )}
       {code === undefined ? null : (
         <VersionControl
           code={code.settings}
@@ -108,9 +126,11 @@ export function Options({ options, onChange, credential, code }: OptionsProps): 
           onChange={code.onChange}
         />
       )}
-      <span>
-        No real shell, git, node or network: the CLI sees only the files on the right. Each message
-        is a new process that resumes the conversation.
+      <span id="machine-note">
+        {remote
+          ? "The tools run on the sandbox agent's machine: its own files, shell, git and programs, not the files on the right."
+          : "No real shell, git, node or network: the CLI sees only the files on the right."}{" "}
+        Each message is a new process that resumes the conversation.
       </span>
     </div>
   );

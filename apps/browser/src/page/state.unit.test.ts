@@ -318,4 +318,48 @@ describe("an interactive run", () => {
     expect(state.turns).toEqual([]);
     expect(state.sessionId).toBeNull();
   });
+
+  it("runs on the machine in memory, and on the session's files, until a sandbox agent is chosen", () => {
+    const state = apply(loaded(), { type: "send", origin: ORIGIN, session: "s1" });
+
+    expect(state.run?.scenario.machine).toBeUndefined();
+    expect(state.run?.scenario.session).toBe("s1");
+  });
+
+  it("sends a run to the sandbox agent through the page's relay, not on the session's files", () => {
+    const state = apply(
+      loaded(),
+      { type: "machine", patch: { kind: "remote", port: "41234", token: "agent-token" } },
+      { type: "send", origin: ORIGIN, session: "s1" },
+    );
+
+    expect(state.run?.scenario.machine).toEqual({
+      kind: "remote",
+      url: "ws://127.0.0.1:5173/agent/41234",
+      token: "agent-token",
+    });
+    expect(state.run?.scenario.session).toBeUndefined();
+  });
+
+  it("does not send with a sandbox agent that has no port or token, and says why", () => {
+    const noPort = apply(
+      loaded(),
+      { type: "machine", patch: { kind: "remote", token: "agent-token" } },
+      send,
+    );
+    const noToken = apply(
+      loaded(),
+      { type: "machine", patch: { kind: "remote", port: "41234" } },
+      send,
+    );
+
+    expect(noPort).toMatchObject({
+      run: null,
+      status: "the sandbox agent port is a number from 1024 to 65535",
+    });
+    expect(noToken).toMatchObject({
+      run: null,
+      status: "enter the sandbox agent's token, or choose the in-memory machine",
+    });
+  });
 });

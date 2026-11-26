@@ -2,7 +2,8 @@
  * Which machine a run's tools work on: the in-memory one inside the page, or a sandbox agent (`apps/sandbox-agent`) on this machine, reached through the page server's loopback relay. The agent's token is held like the credential: in page memory only, never stored, logged or put in an address.
  */
 import { MAX_PORT, MIN_PORT } from "./scenario.ts";
-import type { RemoteMachine } from "./protocol.ts";
+import type { HostInfo } from "providers-contract/operations.ts";
+import type { RemoteMachine, Scenario } from "./protocol.ts";
 
 /** The path under the page's origin that the server relays, as a WebSocket, to a sandbox agent on a loopback port. */
 export const AGENT_PREFIX = "/agent";
@@ -41,4 +42,28 @@ export function machineOf(
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
   return { kind: "remote", url: url.href, token };
+}
+
+/** What of the host a sandbox agent reports that a process run there takes. */
+export type MachineHost = Pick<HostInfo, "cwd" | "homedir" | "tmpdir" | "username" | "env">;
+
+/**
+ * The scenario of a process whose tools run on a sandbox agent, as that machine has it: the working directory, `HOME`, `TMPDIR` and `USER` are the agent's, `PATH` is the agent's own so its programs are found, and the CLI's own temporary files go to the agent's temporary directory unless the scenario names another. Nothing else of the agent's environment is taken, since it is the agent's process's own and may hold what the agent was started with. The rest of the scenario's environment, the shell included, is kept.
+ */
+export function onMachine(scenario: Readonly<Scenario>, host: Readonly<MachineHost>): Scenario {
+  const path = host.env["PATH"];
+
+  return {
+    ...scenario,
+    cwd: host.cwd,
+    env: {
+      ...scenario.env,
+      HOME: host.homedir,
+      TMPDIR: host.tmpdir,
+      // The CLI keeps its own temporary files under `/tmp` unless this names another place, and an agent lets it write only inside its root.
+      CLAUDE_CODE_TMPDIR: scenario.env["CLAUDE_CODE_TMPDIR"] ?? host.tmpdir,
+      USER: host.username,
+      ...(path === undefined ? {} : { PATH: path }),
+    },
+  };
 }

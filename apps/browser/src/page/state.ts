@@ -23,6 +23,7 @@ import {
   type Options,
   type RunScenario,
 } from "claude-runtime/host/scenario.ts";
+import { machineOf, memoryMachine, type MachineChoice } from "claude-runtime/host/machine.ts";
 import { sessionIdOf } from "./output.ts";
 import { recordedSince, recordIds } from "./session-records.ts";
 import type { Snapshot } from "./persistence.ts";
@@ -56,6 +57,8 @@ export interface State {
   readonly options: Options;
   /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
   readonly credential: Credential;
+  /** Which machine the next message's tools work on: the one in memory, or a sandbox agent with its port and token. Held here only, like the credential: it is never stored with the session and a reload clears it. */
+  readonly machine: MachineChoice;
   /** The version control: which Claude Code version is loaded before the first message, from which registry and platform. */
   readonly code: CodeChoice;
   /** How far the loader has got while it works, or none. */
@@ -85,6 +88,7 @@ export type Action =
   | { readonly type: "draft"; readonly value: string }
   | { readonly type: "option"; readonly key: keyof Options; readonly value: string }
   | { readonly type: "credential"; readonly patch: Partial<Credential> }
+  | { readonly type: "machine"; readonly patch: Partial<MachineChoice> }
   | { readonly type: "code-setting"; readonly patch: Partial<CodeChoice> }
   | { readonly type: "code-start" }
   | { readonly type: "code-progress"; readonly progress: LoadProgress }
@@ -113,6 +117,7 @@ export function initialState(code: CodeChoice = defaultCode): State {
     draft: DEFAULT_DRAFT,
     options: defaultOptions,
     credential: noCredential,
+    machine: memoryMachine,
     code,
     loading: null,
     source: null,
@@ -151,6 +156,8 @@ function send(state: State, origin: string, session: string | undefined): State 
   if (prompt === "" && !state.interactive) return state;
   const checked = validateOptions(state.options, state.credential);
   if (!checked.ok) return { ...state, status: checked.message };
+  const machine = machineOf(state.machine, origin);
+  if (typeof machine === "string") return { ...state, status: machine };
   const bundle = state.chosen;
   if (bundle === null) return state;
   const runs = state.runs + 1;
@@ -177,7 +184,8 @@ function send(state: State, origin: string, session: string | undefined): State 
           origin,
           ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),
         }),
-        ...(session === undefined ? {} : { session }),
+        // A sandbox agent's files are its own, so the run does not use the session's.
+        ...(machine === undefined ? (session === undefined ? {} : { session }) : { machine }),
       },
     },
   };
@@ -323,6 +331,8 @@ export function reduce(state: State, action: Action): State {
       return { ...state, options: { ...state.options, [action.key]: action.value } };
     case "credential":
       return { ...state, credential: { ...state.credential, ...action.patch } };
+    case "machine":
+      return { ...state, machine: { ...state.machine, ...action.patch } };
     case "code-setting":
       return codeSetting(state, action.patch);
     case "code-start":

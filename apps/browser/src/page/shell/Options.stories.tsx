@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { defaultCode, defaultOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
+import type { MachineChoice } from "claude-runtime/host/machine.ts";
 import { Options } from "./Options.tsx";
 
 /** The gateway port, model, effort and time limit of the next message, as the person typed them. */
@@ -63,6 +64,16 @@ export const WithOlderVersion: Story = {
       settings: { version: "2.1.8", registry: "http://127.0.0.1:4873", platform: "linux-x64" },
       releases: [{ version: "2.1.8", tags: [] }],
       onChange: fn<(patch: Partial<CodeChoice>) => void>(),
+    },
+  },
+};
+
+/** The row with a sandbox agent chosen as the machine the tools work on. */
+export const WithSandboxAgent: Story = {
+  args: {
+    machine: {
+      settings: { kind: "remote", port: "41234", token: "example-token" },
+      onChange: fn<(patch: Partial<MachineChoice>) => void>(),
     },
   },
 };

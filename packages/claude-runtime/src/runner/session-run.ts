@@ -4,37 +4,56 @@ import {
   type Scenario,
   type TerminalInput,
 } from "../host/protocol.ts";
-import { serveFailedSchema } from "./session-protocol.ts";
+import { serveFailedSchema, type Serve } from "./session-protocol.ts";
 
 /** The processor count the process sees when the browser does not say. */
 const FALLBACK_CORES = 2;
 
-/**
- * Runs the CLI of `scenario` on its session: two workers, one that runs the CLI and one that holds the session's connection, joined by a channel. Resolves when the CLI has posted its outcome, or the session could not be opened; the workers end with it. The frame's removal ends them as well.
- */
-export async function startSessionRun(
-  scenario: Readonly<Scenario>,
-  post: (message: FrameMessage) => void,
-  input: (deliver: (message: TerminalInput) => void) => void,
-): Promise<void> {
-  const { session } = scenario;
-  if (session === undefined) throw new TypeError("the scenario names no session");
-  const files = new Worker(new URL("./session-io-worker.ts", import.meta.url), {
-    type: "module",
-  });
-  const cli = new Worker(new URL("./cli-worker.ts", import.meta.url), { type: "module" });
-  const channel = new MessageChannel();
-  files.postMessage(
-    {
+/** A serve request before its port is added. */
+type Unported<T> = T extends unknown ? Omit<T, "port"> : never;
+
+/** What the thread that serves the provider is asked for, without the port, and how its failure is told. */
+function serving(scenario: Readonly<Scenario>): {
+  request: Unported<Serve>;
+  failure: (message: string) => string;
+} {
+  const { machine, session } = scenario;
+  if (machine !== undefined) {
+    return {
+      request: { type: "serve-machine", machine },
+      failure: (message) =>
+        `runner: the sandbox agent at ${machine.url} could not be reached or refused the token: ${message}`,
+    };
+  }
+  if (session === undefined) throw new TypeError("the scenario names no session and no machine");
+
+  return {
+    request: {
       type: "serve",
       session,
       env: scenario.env,
       cwd: scenario.cwd,
       cpuCount: navigator.hardwareConcurrency > 0 ? navigator.hardwareConcurrency : FALLBACK_CORES,
-      port: channel.port2,
     },
-    [channel.port2],
-  );
+    failure: (message) => `runner: the session ${session} could not be opened: ${message}`,
+  };
+}
+
+/**
+ * Runs the CLI of `scenario` in workers: one that runs the CLI and one that holds its provider (the session's connection, or the connection to the sandbox agent the scenario names), joined by a channel. Resolves when the CLI has posted its outcome, or the provider could not be had; the workers end with it. The frame's removal ends them as well.
+ */
+export async function startWorkerRun(
+  scenario: Readonly<Scenario>,
+  post: (message: FrameMessage) => void,
+  input: (deliver: (message: TerminalInput) => void) => void,
+): Promise<void> {
+  const { request, failure } = serving(scenario);
+  const files = new Worker(new URL("./session-io-worker.ts", import.meta.url), {
+    type: "module",
+  });
+  const cli = new Worker(new URL("./cli-worker.ts", import.meta.url), { type: "module" });
+  const channel = new MessageChannel();
+  files.postMessage({ ...request, port: channel.port2 }, [channel.port2]);
   cli.postMessage({ type: "run", scenario, port: channel.port1 }, [channel.port1]);
   input((message) => {
     cli.postMessage(message);
@@ -66,7 +85,7 @@ export async function startSessionRun(
         type: "done",
         out: { stdout: "", stderr: "" },
         exit: null,
-        errors: [`runner: the session ${session} could not be opened: ${failed.message}`],
+        errors: [failure(failed.message)],
       });
       end();
     });

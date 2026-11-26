@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Options } from "./Options.tsx";
 import { defaultCode, defaultOptions } from "claude-runtime/host/scenario.ts";
+import { memoryMachine } from "claude-runtime/host/machine.ts";
 
 afterEach(cleanup);
 
@@ -55,5 +56,31 @@ describe("Options", () => {
 
     expect(document.getElementById("version")).not.toBeNull();
     expect(document.getElementById("registry")).not.toBeNull();
+  });
+
+  it("says the tools run in the page until a sandbox agent is chosen, then that they run on it", () => {
+    const { rerender } = render(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        machine={{ settings: memoryMachine, onChange: vi.fn<(patch: object) => void>() }}
+      />,
+    );
+
+    expect(document.getElementById("machine-note")?.textContent).toContain("No real shell");
+    expect(document.getElementById("machine-port")).toBeNull();
+    rerender(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        machine={{
+          settings: { ...memoryMachine, kind: "remote" },
+          onChange: vi.fn<(patch: object) => void>(),
+        }}
+      />,
+    );
+
+    expect(document.getElementById("machine-note")?.textContent).toContain("sandbox agent");
+    expect(document.getElementById("machine-port")).not.toBeNull();
   });
 });
