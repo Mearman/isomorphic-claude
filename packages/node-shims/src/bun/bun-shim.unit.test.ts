@@ -1,6 +1,7 @@
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createBunGlobal } from "./bun-shim.ts";
+import { createBunGlobal, webStream } from "./bun-shim.ts";
 
 const bun = createBunGlobal();
 const WIDE_CHARACTER_WIDTH = 2;
@@ -12,6 +13,16 @@ describe("the Bun global", () => {
     expect(bun.stripANSI("\u001B[31mred\u001B[39m")).toBe("red");
     expect(bun.sliceAnsi("hello", 1, 3)).toBe("el");
     expect(bun.wrapAnsi("aaa bbb", 3)).toBe("aaa\nbbb");
+  });
+
+  it("reads standard input as a web stream that carries each write and closes when the input ends", async () => {
+    const input = new PassThrough();
+    const reader = webStream(input).getReader();
+    input.write('{"type":"user"}\n');
+    const first = await reader.read();
+    expect(new TextDecoder().decode(first.value)).toBe('{"type":"user"}\n');
+    input.end();
+    expect((await reader.read()).done).toBe(true);
   });
 
   it("compares versions and parses and writes YAML", () => {
