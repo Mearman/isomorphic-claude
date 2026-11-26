@@ -1,10 +1,10 @@
 # isomorphic-claude
 
-A private compatibility experiment: Claude Code's JavaScript running in a browser page, on a Node compatibility shim, with a chat page in front of it. The code that runs is the published Claude Code release a person picks on the page: the page downloads it from the npm registry and turns it into a browser bundle in their own browser. Nothing of Claude Code's is stored in this repository.
+A compatibility experiment: Claude Code's JavaScript running in a browser page, on a Node compatibility shim, with a chat page in front of it. The code that runs is the published Claude Code release a person picks on the page: the page downloads it from the npm registry and turns it into a browser bundle in their own browser. Nothing of Claude Code's is stored in this repository.
 
 ## Terms and sharing
 
-This repository is private and stays private. Anthropic's terms bar reverse engineering, decompiling or duplicating its services and require the Claude Code binary to be unmodified and run as published when it is offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning a published release into a browser bundle sits inside that restriction, so:
+Anthropic's terms bar reverse engineering, decompiling or duplicating its services and require the Claude Code binary to be unmodified and run as published when it is offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning a published release into a browser bundle sits inside that restriction, so:
 
 - the extracted modules, the built bundle and every Claude Code asset are never committed, pushed, put in an issue or shared; the page builds them in the visitor's browser and keeps them in that browser's own storage, and the Node-side test scripts build theirs under the git-ignored `dist/` and `extract/`;
 - nothing built here ships, is published or is offered to anyone else without Anthropic's say-so;
