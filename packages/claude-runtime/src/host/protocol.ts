@@ -24,6 +24,16 @@ export const terminalInputSchema = z.discriminatedUnion("type", [
 /** A message from the page to a process that runs in a terminal. */
 export type TerminalInput = z.infer<typeof terminalInputSchema>;
 
+/** A sandbox agent a process's tools run on: the WebSocket address the page server relays to it, and the token it was started with, which is shown in the connection's first message and never in the address. */
+export const remoteMachineSchema = z.object({
+  kind: z.literal("remote"),
+  url: z.string(),
+  token: z.string().min(1),
+});
+
+/** A sandbox agent a process's tools run on. */
+export type RemoteMachine = z.infer<typeof remoteMachineSchema>;
+
 /** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the time it may take, and optionally the bundle to run. */
 export const scenarioSchema = z.object({
   args: z.array(z.string()),
@@ -41,6 +51,8 @@ export const scenarioSchema = z.object({
   tty: terminalSizeSchema.optional(),
   /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these exact addresses are redirected. */
   relays: z.record(z.string(), z.string()).optional(),
+  /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's. Absent means the machine in memory. */
+  machine: remoteMachineSchema.optional(),
 });
 
 /** The scenario the page hands to a runner frame. */

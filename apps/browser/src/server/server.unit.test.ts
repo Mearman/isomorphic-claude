@@ -171,6 +171,41 @@ describe("the gateway relay", () => {
   });
 });
 
+describe("the sandbox agent relay", () => {
+  /** The status the server answers an upgrade request to `url` with. */
+  const upgradeStatus = async (url: string): Promise<number> =>
+    new Promise((resolve, reject) => {
+      const outgoing = http.request({
+        host: "127.0.0.1",
+        port: running.port,
+        path: url,
+        headers: {
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-version": "13",
+          "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        },
+      });
+      outgoing.on("upgrade", (incoming, socket) => {
+        socket.destroy();
+        resolve(incoming.statusCode ?? 0);
+      });
+      outgoing.on("response", (incoming) => {
+        incoming.resume();
+        resolve(incoming.statusCode ?? 0);
+      });
+      outgoing.on("error", reject);
+      outgoing.end();
+    });
+
+  it("handles upgrade requests: one outside the relay's guard is refused, one to a loopback port is relayed", async () => {
+    expect(await upgradeStatus("/agent/80")).toBe(403);
+    expect(await upgradeStatus("/runner.html")).toBe(403);
+    // The upstream is a plain HTTP server, which answers the relayed handshake with its own reply.
+    expect(await upgradeStatus(`/agent/${String(upstreamPort)}`)).toBe(200);
+  });
+});
+
 describe("the Anthropic relay", () => {
   it("relays to the named upstream with the isolation headers, and refuses the bare prefix", async () => {
     const relayed = await call({
