@@ -792,7 +792,8 @@ function callable<C extends new (...args: never[]) => Stream>(Class: C): C {
       const made: unknown = Reflect.construct(target, args);
       if (!(made instanceof Stream)) throw new TypeError(`${target.name} built no stream`);
       // As Node's Writable does, it also initialises a duplex, which inherits from Readable alone.
-      const initialises = self instanceof target || (target === Writable && self instanceof Duplex);
+      const initialises =
+        self instanceof target || (made instanceof Writable && self instanceof Duplex);
       if (!initialises) return made;
       for (const key of Reflect.ownKeys(made)) {
         const descriptor = Reflect.getOwnPropertyDescriptor(made, key);
