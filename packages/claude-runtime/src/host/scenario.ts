@@ -28,8 +28,21 @@ export interface CodeChoice {
   readonly platform: PlatformOption;
 }
 
-/** What a run authenticates with: the loopback gateway, which needs nothing, an Anthropic API key, or the token `claude setup-token` mints for a Claude subscription. */
-export type CredentialKind = "gateway" | "apiKey" | "oauthToken";
+/**
+ * What a run authenticates with: the loopback gateway, which needs nothing; an Anthropic API key (`ANTHROPIC_API_KEY`); the token `claude setup-token` mints for a Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN`); a bearer token (`ANTHROPIC_AUTH_TOKEN`); or Claude Code's own sign-in (`signIn`), where the page sets no credential at all and the CLI signs in as it does outside the page: with the claude.ai login `claude auth login` made in this page (see `HELD_PATHS`), an `apiKeyHelper` in its settings, or the credential variables the person types.
+ */
+export type CredentialKind = "gateway" | "apiKey" | "oauthToken" | "authToken" | "signIn";
+
+/** The kinds whose secret the person types into the credential control. */
+export const SECRET_KINDS = ["apiKey", "oauthToken", "authToken"] as const;
+
+/** A kind whose secret the person types. */
+export type SecretKind = (typeof SECRET_KINDS)[number];
+
+/** Whether a kind takes a secret typed into the credential control. */
+export function isSecretKind(kind: CredentialKind): kind is SecretKind {
+  return SECRET_KINDS.some((secret) => secret === kind);
+}
 
 /** The credential as typed: its kind and the secret. It is held in page memory only and is never part of a saved session. */
 export interface Credential {
@@ -40,10 +53,11 @@ export interface Credential {
 /** The credential of a page nobody has set one on: the gateway, with no secret. */
 export const noCredential: Credential = { kind: "gateway", value: "" };
 
-/** How a validated run reaches a model: a gateway port on this machine, or the Anthropic API with a key or a subscription token. */
+/** How a validated run reaches a model: a gateway port on this machine, the Anthropic API with a typed secret, or Claude Code's own sign-in, which the page gives nothing for. */
 export type Auth =
   | { readonly kind: "gateway"; readonly port: number }
-  | { readonly kind: "apiKey" | "oauthToken"; readonly secret: string };
+  | { readonly kind: SecretKind; readonly secret: string }
+  | { readonly kind: "signIn" };
 
 /** Options that have passed validation. */
 export interface RunOptions {
@@ -94,7 +108,7 @@ export const RESERVED_FLAGS: ReadonlySet<string> = new Set([
   "--resume",
 ]);
 
-/** The variables the credential control owns: where the run reaches a model, and what it signs in with. */
+/** The variables the credential control owns: where the run reaches a model, and what it signs in with. Under Claude Code's own sign-in the control sets none of them, and the person may type them. */
 export const RESERVED_ENV: ReadonlySet<string> = new Set([
   "ANTHROPIC_BASE_URL",
   "ANTHROPIC_API_KEY",
@@ -147,8 +161,8 @@ function checkFlags(text: string, exact: boolean): readonly string[] | string {
     : `${flagName(owned)} is set by the page, so it cannot be an extra flag`;
 }
 
-/** The extra variables the page may add, from lines of `NAME=value`: empty lines are skipped, a name the credential control owns is refused. */
-function checkEnv(text: string): Record<string, string> | string {
+/** The extra variables the page may add, from lines of `NAME=value`: empty lines are skipped, and a name the credential control owns is refused unless it sets none (`controlled` false). */
+function checkEnv(text: string, controlled: boolean): Record<string, string> | string {
   const env: Record<string, string> = {};
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
@@ -156,7 +170,7 @@ function checkEnv(text: string): Record<string, string> | string {
     const name = at === -1 ? line.trim() : line.slice(0, at).trim();
     if (!ENV_NAME.test(name)) return `"${name}" is not an environment variable name`;
     if (at === -1) return `${name} needs a value: write ${name}=value`;
-    if (RESERVED_ENV.has(name)) {
+    if (controlled && RESERVED_ENV.has(name)) {
       return `${name} is set by the credential control, so it cannot be an extra variable`;
     }
     env[name] = line.slice(at + 1);
@@ -221,9 +235,10 @@ const SHIM_PROGRAMS = [
 
 const SHIM_MARKER = "#!shim\n";
 
-/** How a run authenticates, from the typed options and credential: a real key or token needs a value and no port, the gateway needs a whole port from 1024 to 65535. */
+/** How a run authenticates, from the typed options and credential: a key or token needs a value and no port, Claude Code's own sign-in needs neither, the gateway needs a whole port from 1024 to 65535. */
 function authOf(options: Options, credential: Credential): Auth | string {
-  if (credential.kind !== "gateway") {
+  if (credential.kind === "signIn") return { kind: "signIn" };
+  if (isSecretKind(credential.kind)) {
     const secret = credential.value.trim();
 
     return secret === ""
@@ -253,7 +268,7 @@ export function validateOptions(
   if (typeof auth === "string") return { ok: false, message: auth };
   const flags = checkFlags(options.flags, exact);
   if (typeof flags === "string") return { ok: false, message: flags };
-  const env = checkEnv(options.env);
+  const env = checkEnv(options.env, auth.kind !== "signIn");
   if (typeof env === "string") return { ok: false, message: env };
   const minutes = Number(options.limit);
 
@@ -332,7 +347,14 @@ export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInp
   };
 }
 
-/** The environment that points the CLI at its model: the gateway relay with a throwaway key, or the person's own key or token with no base URL, so the CLI addresses the Anthropic API itself and the page server's host relay carries each request there (the only place the secret goes). */
+/** The variable each typed secret is passed as. */
+const SECRET_VARIABLES: Readonly<Record<SecretKind, string>> = {
+  apiKey: "ANTHROPIC_API_KEY",
+  oauthToken: "CLAUDE_CODE_OAUTH_TOKEN",
+  authToken: "ANTHROPIC_AUTH_TOKEN",
+};
+
+/** The environment that points the CLI at its model: the gateway relay with a throwaway key; the person's own key or token with no base URL, so the CLI addresses the Anthropic API itself and the page server's host relay carries each request there (the only place the secret goes); or, for Claude Code's own sign-in, nothing. */
 function authEnv(auth: Auth, origin: string): Record<string, string> {
   if (auth.kind === "gateway") {
     return {
@@ -341,9 +363,9 @@ function authEnv(auth: Auth, origin: string): Record<string, string> {
     };
   }
 
-  return auth.kind === "apiKey"
-    ? { ANTHROPIC_API_KEY: auth.secret }
-    : { CLAUDE_CODE_OAUTH_TOKEN: auth.secret };
+  if (auth.kind === "signIn") return {};
+
+  return { [SECRET_VARIABLES[auth.kind]]: auth.secret };
 }
 
 /** The variables the page sets in its default mode: the model field's model (none when the field is empty, so the CLI's own choice or a typed `ANTHROPIC_MODEL` stands), the effort, no updates and no telemetry or nonessential traffic. A typed variable replaces any of them; exact mode sets none. */

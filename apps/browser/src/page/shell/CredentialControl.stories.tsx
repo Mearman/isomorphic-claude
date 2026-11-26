@@ -3,7 +3,7 @@ import { fn } from "storybook/test";
 import { noCredential, type Credential } from "claude-runtime/host/scenario.ts";
 import { CredentialControl } from "./CredentialControl.tsx";
 
-/** What a run authenticates with: the loopback gateway, which needs nothing, or the person's own Anthropic API key or `claude setup-token` token, masked and held in page memory only. */
+/** What a run authenticates with: the loopback gateway, which needs nothing, the person's own Anthropic API key, `claude setup-token` token or bearer token, masked and held in page memory only, or Claude Code's own sign-in, which takes no secret. */
 const meta = {
   title: "Shell/CredentialControl",
   component: CredentialControl,
@@ -22,3 +22,9 @@ export const ApiKey: Story = { args: { credential: { kind: "apiKey", value: "sk-
 
 /** A subscription token, with the field still empty. */
 export const OauthToken: Story = { args: { credential: { kind: "oauthToken", value: "" } } };
+
+/** A bearer token for `ANTHROPIC_AUTH_TOKEN`. */
+export const AuthToken: Story = { args: { credential: { kind: "authToken", value: "" } } };
+
+/** Claude Code's own sign-in: no secret field. */
+export const SignIn: Story = { args: { credential: { kind: "signIn", value: "" } } };

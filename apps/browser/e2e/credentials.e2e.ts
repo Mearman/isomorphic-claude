@@ -21,6 +21,8 @@ export const ASSERTIONS: readonly string[] = [
   "[credential-not-persisted] no stored database or web storage holds the secret or its tail",
   "[credential-not-persisted] the page keeps no scenario on window after the run, and a reload clears the field",
   "[gateway-still-works] a gateway run still reaches the mock through /gw with the throwaway key",
+  "[credential-auth-token] a bearer token typed on the page reaches the model as ANTHROPIC_AUTH_TOKEN's bearer header and no api key",
+  "[sign-in-own] under Claude Code's own sign-in the page sends no credential of its own, and a typed ANTHROPIC_API_KEY reaches the model",
   "the page raised no errors",
 ];
 
@@ -83,7 +85,7 @@ async function runOnce(page: Page, prompt: string): Promise<{ status: string; ou
 }
 
 /**
- * Drives the credential control in a real browser, against the shim bundle in `dist`, with the page server's host relay pointing Anthropic's hosts at a mock: an API key and a subscription token each arrive as the right header, nothing of the secret is stored, and the gateway path still works.
+ * Drives the credential control in a real browser, against the shim bundle in `dist`, with the page server's host relay pointing Anthropic's hosts at a mock: an API key, a subscription token and a bearer token each arrive as the right header, nothing of the secret is stored, the gateway path still works, and Claude Code's own sign-in sends nothing of the page's.
  * Returns the outcome of each assertion; the caller decides the exit code. The harness is stopped before returning, even after an error.
  */
 export async function runCredentials(): Promise<Outcome[]> {
@@ -159,8 +161,49 @@ export async function runCredentials(): Promise<Outcome[]> {
       `status "${gatewayStatus}", ${String(viaGateway.length)} request(s) with the throwaway key${gatewayOutput}`,
     );
 
+    await page.click("#reset");
+    await chooseKind(page, "authToken");
+    await page.fill("#credential", CANARY);
+    const beforeBearer = messages().length;
+    const { status: bearerStatus, output: bearerOutput } = await runOnce(page, "say hi, bearer");
+    const asBearer = messages()
+      .slice(beforeBearer)
+      .filter(
+        (request) =>
+          request.auth.authorization === `Bearer ${CANARY}` && request.auth.apiKey === undefined,
+      );
     check(
       ASSERTIONS[5] ?? "",
+      bearerStatus === "exit 0" && asBearer.length > 0,
+      `status "${bearerStatus}", ${String(asBearer.length)} bearer request(s) and no key${bearerOutput}`,
+    );
+
+    await page.click("#reset");
+    await chooseKind(page, "signIn");
+    const beforeOwn = messages().length;
+    await runOnce(page, "say hi with nothing from the page");
+    const pageSecrets = messages()
+      .slice(beforeOwn)
+      .filter(
+        (request) => request.auth.apiKey !== undefined || request.auth.authorization !== undefined,
+      );
+    // The run without a credential ends without a turn saved, so the next starts a conversation of its own rather than resuming that one.
+    await page.click("#reset");
+    await page.fill("#env", `ANTHROPIC_API_KEY=${CANARY}`);
+    const beforeTyped = messages().length;
+    const { status: typedStatus } = await runOnce(page, "say hi with a typed key");
+    await page.fill("#env", "");
+    const typed = messages()
+      .slice(beforeTyped)
+      .filter((request) => request.auth.apiKey === CANARY);
+    check(
+      ASSERTIONS[6] ?? "",
+      pageSecrets.length === 0 && typedStatus === "exit 0" && typed.length > 0,
+      `${String(pageSecrets.length)} request(s) with a credential and none set; typed key run "${typedStatus}" with ${String(typed.length)} keyed request(s)`,
+    );
+
+    check(
+      ASSERTIONS[7] ?? "",
       errors.length === 0,
       errors.length === 0 ? "none" : errors.join(" | ").slice(0, 400),
     );
