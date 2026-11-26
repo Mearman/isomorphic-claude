@@ -1135,14 +1135,14 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN": {
-      "reason": "Read by `claude auth login`, which exact mode starts; the sign-in's token request goes through the CLI's own HTTP client (axios over Node's http and https), which the shims do not provide, so the run fails with 'http.request is not available in the browser shim' before any request is made. Waits on the shims' Node http client.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "CLAUDE_CODE_OAUTH_SCOPES": {
-      "reason": "Read only with CLAUDE_CODE_OAUTH_REFRESH_TOKEN by `claude auth login`, whose token request goes through the CLI's own HTTP client (axios over Node's http and https), which the shims do not provide. Waits on the shims' Node http client.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "CLAUDE_CODE_OAUTH_TOKEN": {
       "evidence": "observed",
@@ -1166,14 +1166,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: with telemetry on, every OTLP exporter pointed at the mock and every export held unanswered, a print run flushes once, at shutdown, and Claude Code reports that flush timing out after the 2000 ms default with the variable set to 100 as without it (CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS is what changes it), so nothing the variable bounds happens in the run",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS": {
-      "reason": "the runner cannot honour it, found on trying: the OTLP exports reach the mock without a headers helper, but with otelHeadersHelper set to a script in the working directory no export arrived at all and the helper left no trace of having run, so there is no refresh of its headers to space out; running the helper as a real program (limit group R1) is what would let it run",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS": {
       "evidence": "observed",
@@ -1996,9 +1996,9 @@
       "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_METRICS_INCLUDE_ACCOUNT_UUID": {
-      "reason": "the runner cannot honour it, found on trying: the OTLP exports reach the mock, and with the variable set they carry user.id and session.id but no user.account_uuid, because a run on the page signs in with an API key, which has no claude.ai account to name; a run signed in with a claude.ai login is what would carry it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "OTEL_METRICS_INCLUDE_ENTRYPOINT": {
       "evidence": "observed",
@@ -2006,9 +2006,9 @@
       "test": "apps/browser/e2e/effect-cases/telemetry.ts"
     },
     "OTEL_METRICS_INCLUDE_REPOSITORY": {
-      "reason": "the runner cannot honour it, found on trying: the OTLP exports reach the mock, but the repository attributes come from the working directory's git remote, and the page machine's git is a stand-in that answers git init and git remote with exit 128 (not a repository), so no record names a repository; a real git on the machine (limit group R1, real programs) is what would give it one",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES": {
       "evidence": "observed",

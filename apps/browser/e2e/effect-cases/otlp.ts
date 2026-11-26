@@ -154,9 +154,18 @@ export function exportsOf(view: Readonly<RunView>): readonly Readonly<RequestSum
   return view.requests.filter((request) => OTLP_EXPORT.test(request.url));
 }
 
+/** Every record of every OTLP export among `requests`. */
+export function otlpRecordsOf(
+  requests: readonly Readonly<RequestSummary>[],
+): readonly OtlpRecord[] {
+  return requests
+    .filter((request) => OTLP_EXPORT.test(request.url))
+    .flatMap((request) => recordsOf(request.text));
+}
+
 /** Every record of every OTLP export the run sent. */
 export function otlpRecords(view: Readonly<RunView>): readonly OtlpRecord[] {
-  return exportsOf(view).flatMap((request) => recordsOf(request.text));
+  return otlpRecordsOf(view.requests);
 }
 
 /** The value of `key` on the first log record named `event`, or undefined. */

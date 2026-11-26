@@ -74,6 +74,8 @@ export type TerminalStep =
       readonly waitFor: RegExp;
       readonly capture: string;
     }
+  /** Types a slash command that ends the run (`/logout`), sends it, waits for the run to end and reads the screen as `capture`; it is the last step, as no `/exit` follows it. */
+  | { readonly kind: "ends"; readonly text: string; readonly capture: string }
   /**
    * Types `text`, presses `keys`, waits for `shows`, and then does what a person's browser does with the sign-in address the screen shows (the first match of `link`, its first group, read across the screen's wrapped lines): opens it, and follows its redirect to the CLI's callback on this machine's loopback, under the callback's own host, as a browser does. Records how the callback answered as `<capture>-callback` (`answered <status>`, or `failed <reason>`), waits for `waitFor` (reading the screen as it is when that never shows), reads the screen as `capture` and leaves with Escape.
    */
@@ -97,6 +99,8 @@ export interface TerminalView {
   readonly requests: readonly Readonly<RequestSummary>[];
   /** The page's final status for the run. */
   readonly status: string;
+  /** The page's file tree text after the run: every path under the working directory and what it holds. */
+  readonly files: string;
 }
 
 /** The text of the terminal's screen. */
@@ -209,6 +213,44 @@ export interface TerminalRunSpec {
   readonly keep?: boolean | undefined;
   /** Ends the run with the page's Stop button once its steps are done, in place of `/exit`: for a program that still has background work or a goal to meet, which `/exit` does not end at once. */
   readonly stops?: boolean | undefined;
+  /** With `stopAt`, completes the sign-in the run waits at instead of stopping it, as the person's browser would (see `completeSignIn`), and reads the run once it ends. */
+  readonly signIn?: Readonly<SignInSpec> | undefined;
+}
+
+/** How a case completes a sign-in the run waits at. */
+export interface SignInSpec {
+  /** The authorisation code the sign-in service hands back. */
+  readonly code: string;
+}
+
+/** A sign-in address on a screen, its wrapped lines joined: the first `https` address with a `state` parameter. */
+const SIGN_IN_LINK = /(https:\/\/\S+?[?&]state=[^&\s]+\S*)/u;
+
+/**
+ * Does the person's part of a sign-in the run waits at, as a browser that has signed in would: reads the address the screen shows and, when its `redirect_uri` is the CLI's own callback on this machine's loopback, sends the sign-in service's redirect there with `code` and the address's `state`; otherwise types `code#state` at the run's prompt for a pasted code, as the person would. Returns how the callback answered, or what was typed.
+ */
+async function completeSignIn(
+  page: Page,
+  screen: string,
+  spec: Readonly<SignInSpec>,
+): Promise<string> {
+  const address = SIGN_IN_LINK.exec(screen.replaceAll("\n", ""))?.[1];
+  if (address === undefined) return "failed: no sign-in address on the screen";
+  const link = new URL(address);
+  const state = link.searchParams.get("state") ?? "";
+  const redirect = link.searchParams.get("redirect_uri");
+  const callback = redirect === null ? undefined : new URL(redirect);
+  if (callback !== undefined && ["localhost", "127.0.0.1"].includes(callback.hostname)) {
+    callback.searchParams.set("code", spec.code);
+    callback.searchParams.set("state", state);
+
+    return visitLoopback(callback.href);
+  }
+  await page.keyboard.type(`${spec.code}#${state}`);
+  await sleep(KEY_PAUSE_MS);
+  await press(page, ["Enter"]);
+
+  return "pasted";
 }
 
 /** Waits until the page says the run has ended. */
@@ -241,6 +283,13 @@ async function takeStep(
   }
   await page.keyboard.type(step.text);
   if (step.kind === "follow") return follow(page, step);
+  if (step.kind === "ends") {
+    await sleep(KEY_PAUSE_MS);
+    await press(page, ["Enter"]);
+    await untilExited(page);
+
+    return { [step.capture]: await screenOf(page) };
+  }
   if (step.kind === "message") {
     await sleep(KEY_PAUSE_MS);
     await press(page, ["Enter"]);
@@ -326,7 +375,7 @@ async function follow(
 
 /** The keys that leave what a step opened or typed, back at an empty prompt. */
 function keysAfter(
-  step: Readonly<Exclude<TerminalStep, { kind: "pause" | "away" | "follow" }>>,
+  step: Readonly<Exclude<TerminalStep, { kind: "pause" | "away" | "follow" | "ends" }>>,
 ): readonly string[] {
   if (step.kind === "type") return Array.from(step.text, () => "Backspace");
   if (step.kind === "keys") return ["Control+U"];
@@ -365,6 +414,7 @@ export async function runAtTerminal(
       tty: await takeTerminalOutput(page),
       requests: mock.requests.slice(before),
       status: await textOf(page, "status"),
+      files: await textOf(page, "files"),
     };
   }
   await page.waitForSelector("#terminal .xterm-rows", { timeout: screenTimeout });
@@ -378,6 +428,19 @@ export async function runAtTerminal(
   const first = await waitForScreen(page, opening, screenTimeout);
   if (spec.stopAt !== undefined) {
     const stopped = await waitForScreen(page, spec.stopAt, screenTimeout);
+    if (spec.signIn !== undefined) {
+      const callback = await completeSignIn(page, stopped, spec.signIn);
+      // A sign-in that does not complete leaves the run waiting: it is stopped once the wait is over, and read either way.
+      await untilExited(page).catch(async () => page.click("#stop"));
+
+      return {
+        screens: { first: stopped, callback, exit: await screenOf(page) },
+        tty: await takeTerminalOutput(page),
+        requests: mock.requests.slice(before),
+        status: await textOf(page, "status"),
+        files: await textOf(page, "files"),
+      };
+    }
     await page.click("#stop");
 
     return {
@@ -385,6 +448,7 @@ export async function runAtTerminal(
       tty: await takeTerminalOutput(page),
       requests: mock.requests.slice(before),
       status: await textOf(page, "status"),
+      files: await textOf(page, "files"),
     };
   }
   await passDialogs(page, { timeoutMs: screenTimeout });
@@ -396,7 +460,7 @@ export async function runAtTerminal(
   );
   if (spec.stops === true) {
     await page.click("#stop");
-  } else {
+  } else if (spec.steps.at(-1)?.kind !== "ends") {
     await page.keyboard.type("/exit");
     await sleep(KEY_PAUSE_MS);
     await press(page, ["Enter"]);
@@ -409,5 +473,6 @@ export async function runAtTerminal(
     tty: await takeTerminalOutput(page),
     requests: mock.requests.slice(before),
     status: await textOf(page, "status"),
+    files: await textOf(page, "files"),
   };
 }

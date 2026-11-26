@@ -3,7 +3,9 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import process from "node:process";
+import { otlpRecordsOf } from "./effect-cases/otlp.ts";
 import type {
   RequestSummary,
   Step,
@@ -31,7 +33,7 @@ export interface MachineView {
 
 /** What a case gives the page and the mock, in both runs or in the run with the setting. */
 export interface MachineSettings {
-  /** The extra flags, as typed. `{root}` stands for the agent's root and `{work}` for the working directory. */
+  /** The extra flags, as typed. `{root}` stands for the agent's root, `{work}` for the working directory and `{mock}` for the origin of the run's mock model. */
   readonly flags?: string;
   /** The extra variables, one `NAME=value` per line, with the same placeholders. */
   readonly env?: string;
@@ -43,6 +45,8 @@ export interface MachineConditions extends MachineSettings {
   readonly prepare?: (dirs: Readonly<MachineDirs>) => void;
   /** The scripted tool calls, one per model turn; without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+  /** Runs in the page's exact mode: the flags and variables are the whole argument list and environment besides the credential, with none of the page's own options or switches. */
+  readonly exact?: true;
   /** A run made first on the same machine, in the same conversation, which the run under test then resumes. */
   readonly setup?: MachineSettings & {
     readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
@@ -168,6 +172,49 @@ function blocks(view: Readonly<MachineView>): number {
   return machineText(path.join(view.dirs.work, "stop.log"))
     .split("\n")
     .filter((line) => line === "block").length;
+}
+
+/** A print run in exact mode on the machine with telemetry on and every OTLP exporter pointed at the mock: the page then passes only its credential (the gateway's base URL) besides these, none of its switches of telemetry or nonessential traffic. */
+const TELEMETRY_RUN: MachineConditions = {
+  exact: true,
+  flags: "-p --output-format stream-json --verbose",
+  env: [
+    "CLAUDE_CODE_ENABLE_TELEMETRY=1",
+    "OTEL_EXPORTER_OTLP_PROTOCOL=http/json",
+    "OTEL_EXPORTER_OTLP_ENDPOINT={mock}",
+    "OTEL_METRICS_EXPORTER=otlp",
+    "OTEL_LOGS_EXPORTER=otlp",
+    "OTEL_METRIC_EXPORT_INTERVAL=500",
+    "OTEL_LOGS_EXPORT_INTERVAL=500",
+  ].join("\n"),
+};
+
+/** The address of the remote the repository attributes name. */
+const REMOTE = "https://github.com/probe-owner/probe-repository.git";
+
+/** Gives the machine's repository a remote named origin. */
+function addRemote(dirs: Readonly<MachineDirs>): void {
+  const result = spawnSync("git", ["remote", "add", "origin", REMOTE], {
+    cwd: dirs.work,
+    encoding: "utf8",
+  });
+  if (result.status !== 0) throw new Error(`git remote add: ${result.stderr}`);
+}
+
+/** The headers helper script, which records each time it runs and prints one header. */
+function headersHelper(dirs: Readonly<MachineDirs>): void {
+  script(
+    path.join(dirs.bin, "otel-headers"),
+    `#!/bin/sh\necho ran >> ${JSON.stringify(path.join(dirs.root, "helper.log"))}\necho '{"x-probe-helper":"on"}'\n`,
+  );
+  projectSettings(dirs, { otelHeadersHelper: path.join(dirs.bin, "otel-headers") });
+}
+
+/** How many times the headers helper ran. */
+function helperRuns(dirs: Readonly<MachineDirs>): number {
+  return machineText(path.join(dirs.root, "helper.log"))
+    .split("\n")
+    .filter((line) => line !== "").length;
 }
 
 /** The CLI's default cap on consecutive Stop hook blocks, past which it ends the turn anyway. */
@@ -425,6 +472,28 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     setting: { env: "CLAUDE_CODE_BASH_EDIT_DIFF=1" },
     shows: ({ raw }: Readonly<MachineView>): string | undefined =>
       raw.includes('"bashEditDiff":') ? "the Bash result carries the edit diff report" : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["OTEL_METRICS_INCLUDE_REPOSITORY"],
+    // The repository attributes come from the working directory's git remote, which the machine's real git reads.
+    given: { ...TELEMETRY_RUN, prepare: addRemote },
+    setting: { env: "OTEL_METRICS_INCLUDE_REPOSITORY=1" },
+    shows: ({ requests }: Readonly<MachineView>): string | undefined =>
+      otlpRecordsOf(requests).some(
+        (record) => record.attributes["vcs.repository.name"] !== undefined,
+      )
+        ? "exported records name the repository"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS"],
+    // The exporters ask the helper for their headers again only once the debounce has passed since it last ran.
+    given: { ...TELEMETRY_RUN, prepare: headersHelper },
+    setting: { env: "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS=0" },
+    shows: ({ dirs }: Readonly<MachineView>): string | undefined =>
+      helperRuns(dirs) > 1 ? `the headers helper ran ${String(helperRuns(dirs))} times` : undefined,
   },
 ];
 

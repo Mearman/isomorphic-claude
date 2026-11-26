@@ -1,12 +1,17 @@
 import type { MockOptions, Step, StepContext } from "claude-runtime/testing/mock-server.ts";
-import type { TerminalStep, TerminalView } from "../terminal-run.ts";
+import type { SignInSpec, TerminalStep, TerminalView } from "../terminal-run.ts";
 
 /** The settings and conditions of one terminal run, as a case gives them. */
 export interface TerminalConditions {
   /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it, `{mockUrl}` for the mock's own origin. */
   readonly env?: string;
-  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report, an MCP server. A case with these gets a mock of its own. */
-  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream" | "inputTokens" | "mcp">>;
+  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report, an MCP server, held paths and the token its token endpoint hands out. A case with these gets a mock of its own. */
+  readonly mock?: Readonly<
+    Pick<
+      MockOptions,
+      "fault" | "bedrockStream" | "inputTokens" | "mcp" | "holdPaths" | "oauthToken"
+    >
+  >;
   /** The tool calls of a printed message sent before the interactive run, on the same page and after the conversation is reset, which prepare what the run needs at its start (settings under `/home/user`), because the page's files outlive one run. */
   readonly setup?: (context: Readonly<StepContext>) => Step | undefined;
   /** Print runs in exact mode made first on the same page, each with its words as its whole argument list, so what they leave (a server `claude mcp add` added) is there when the interactive run starts. `{mockUrl}` stands for the mock's own origin. */
@@ -25,6 +30,10 @@ export interface TerminalConditions {
   readonly firstParty?: true;
   /** Set for a run ended with Stop once its steps are done, because it still has work `/exit` does not end at once. */
   readonly stops?: true;
+  /** Runs under Claude Code's own sign-in, which sets no credential, so the run uses the login the page holds, or makes one. */
+  readonly signIn?: true;
+  /** With `stopAt`, completes the sign-in the run waits at there, as the person's browser would, and reads the run once it ends (see `SignInSpec`). */
+  readonly completeSignIn?: Readonly<SignInSpec>;
   /** Runs in the page's exact mode: `flags` are the whole argument list, so they can start a subcommand such as `auth login`, which then never reaches the prompt: the case stops at `stopAt` or ends on its own, with or without its settings. */
   readonly exact?: true;
 }
