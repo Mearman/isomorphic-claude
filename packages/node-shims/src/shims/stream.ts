@@ -24,11 +24,14 @@ export interface WritableDestination {
   end?: () => unknown;
 }
 
+/** The `destroy` option of any stream: runs when the stream is destroyed, and calls back with the error to emit, if any. */
+export type DestroyOption = (this: Stream, error: Error | null, callback: WriteCallback) => void;
+
 /** Options of a Readable: its source of chunks and its mode. */
 export interface ReadableOptions {
   objectMode?: boolean;
   read?: (this: Readable | Duplex, size: number) => void;
-  destroy?: (this: Readable | Duplex, error: Error | null, callback: WriteCallback) => void;
+  destroy?: DestroyOption;
 }
 
 /** Options of a Writable: how a chunk is consumed and what runs before `finish`. */
@@ -39,7 +42,14 @@ export interface WritableOptions {
     encoding: string,
     callback: WriteCallback,
   ) => void;
+  /** Consumes several chunks at once; used, as in Node, only when there is no `write`. */
+  writev?: (
+    this: Writable | Duplex,
+    chunks: readonly { chunk: unknown; encoding: string }[],
+    callback: WriteCallback,
+  ) => void;
   final?: (this: Writable | Duplex, callback: () => void) => void;
+  destroy?: DestroyOption;
 }
 
 /** Options of a Duplex: those of both sides. */
@@ -80,14 +90,67 @@ function isDestination(value: Stream): value is Stream & WritableDestination {
 /** The part of the stream classes that has a writable side. */
 type Sink = Writable | Duplex;
 
+/** A method a subclass defines in Node's way (`_write`, `_writev`, `_final`, `_destroy`), read from the stream at the time it is needed, since the base classes define none of these. */
+function subclassHook(
+  stream: object,
+  name: string,
+): ((...args: readonly unknown[]) => unknown) | undefined {
+  const method: unknown = Reflect.get(stream, name);
+
+  return typeof method === "function"
+    ? (...args: readonly unknown[]): unknown => Reflect.apply(method, stream, args)
+    : undefined;
+}
+
+/** A stream's destroy hook: the `destroy` option, else a `_destroy` its subclass defines. */
+type DestroyHook = (error: Error | null, callback: WriteCallback) => void;
+
 /**
- * The writable behaviour that Writable and Duplex share: a queue of chunks consumed one at a time through the user's `write` function, then a `final` step and the `finish` and `close` events. It is a class both hold, not a mixin, so each stream's type says exactly what it has. It emits on the stream that owns it.
+ * Finishes destroying `stream`, which its caller has marked destroyed, as Node does: runs `hook` (the `destroy` option or a subclass's `_destroy`) with the error, and once the hook calls back emits `error` with the error it calls back with, when there is one, then `close`, each in a microtask. Without a hook the error given is the one emitted.
+ */
+function destroyStream(
+  stream: Stream,
+  error: Error | undefined,
+  hook: DestroyHook | undefined,
+): void {
+  const done = (reported?: Error | null): void => {
+    queueMicrotask(() => {
+      if (reported) stream.emit("error", reported);
+      stream.emit("close");
+    });
+  };
+  if (hook) hook(error ?? null, done);
+  else done(error);
+}
+
+/** The destroy hook of `stream`: `option`, else the subclass's `_destroy`. */
+function destroyHookOf(stream: Stream, option: DestroyOption | undefined): DestroyHook | undefined {
+  if (option !== undefined) {
+    return (error, callback) => {
+      option.call(stream, error, callback);
+    };
+  }
+
+  const method = subclassHook(stream, "_destroy");
+
+  return method === undefined
+    ? undefined
+    : (error, callback): void => {
+        method(error, callback);
+      };
+}
+
+/**
+ * The writable behaviour that Writable and Duplex share: a queue of chunks consumed one at a time through the user's `write` function (the `write` option, else a subclass's `_write`, else its `_writev` given one chunk), then a `final` step (the `final` option, else a subclass's `_final`) and the `finish` and `close` events. It is a class both hold, not a mixin, so each stream's type says exactly what it has. It emits on the stream that owns it.
  */
 class WritableState {
   writer:
     ((this: Sink, chunk: unknown, encoding: string, callback: WriteCallback) => void) | undefined;
 
   finalizer: ((this: Sink, callback: () => void) => void) | undefined;
+
+  /** The `writev` option, used only when there is no writer. */
+  private readonly batchWriter: WritableOptions["writev"];
 
   writable = true;
 
@@ -104,6 +167,7 @@ class WritableState {
   constructor(owner: Sink, options: Readonly<WritableOptions>) {
     this.owner = owner;
     this.writer = options.write;
+    this.batchWriter = options.writev;
     this.finalizer = options.final;
   }
 
@@ -151,7 +215,9 @@ class WritableState {
             });
           });
         };
+        const final = subclassHook(this.owner, "_final");
         if (this.finalizer) this.finalizer.call(this.owner, finish);
+        else if (final) final(finish);
         else finish();
       }
 
@@ -165,8 +231,26 @@ class WritableState {
       if (error) this.owner.emit("error", error);
       else this.drain();
     };
-    if (this.writer) this.writer.call(this.owner, chunk, WRITE_ENCODING, next);
-    else next();
+    if (this.writer) {
+      this.writer.call(this.owner, chunk, WRITE_ENCODING, next);
+
+      return;
+    }
+    const write = subclassHook(this.owner, "_write");
+    if (write) {
+      write(chunk, WRITE_ENCODING, next);
+
+      return;
+    }
+    const batch: readonly { chunk: unknown; encoding: string }[] = [
+      { chunk, encoding: WRITE_ENCODING },
+    ];
+    if (this.batchWriter) this.batchWriter.call(this.owner, batch, next);
+    else {
+      const writev = subclassHook(this.owner, "_writev");
+      if (writev) writev(batch, next);
+      else next();
+    }
   }
 }
 
@@ -255,14 +339,14 @@ export class Readable extends Stream {
 
   _objectMode: boolean;
 
-  /** Accepted from the options and kept, but never called: the shim's `destroy` does not run it. */
-  _destroy: ReadableOptions["destroy"];
+  /** The `destroy` option, which `destroy` runs in place of a subclass's `_destroy`. */
+  private readonly destroyOption: ReadableOptions["destroy"];
 
   constructor(options: Readonly<ReadableOptions> = {}) {
     super();
     this._objectMode = Boolean(options.objectMode);
     if (options.read) this._read = options.read;
-    if (options.destroy) this._destroy = options.destroy;
+    this.destroyOption = options.destroy;
   }
 
   _read(size: number): void;
@@ -405,13 +489,11 @@ export class Readable extends Stream {
   }
 
   /** Marks the stream destroyed; in a microtask emits `error` (when given one) then `close`. */
+  /** Destroys the stream, running the `destroy` option or a subclass's `_destroy` first (see `destroyStream`). */
   destroy(error?: Error): this {
     if (this.destroyed) return this;
     this.destroyed = true;
-    queueMicrotask(() => {
-      if (error) this.emit("error", error);
-      this.emit("close");
-    });
+    destroyStream(this, error, destroyHookOf(this, this.destroyOption));
 
     return this;
   }
@@ -463,9 +545,13 @@ export class Writable extends Stream {
 
   readonly writableState: WritableState;
 
+  /** The `destroy` option, which `destroy` runs in place of a subclass's `_destroy`. */
+  private readonly destroyOption: WritableOptions["destroy"];
+
   constructor(options: Readonly<WritableOptions> = {}) {
     super();
     this.writableState = new WritableState(this, options);
+    this.destroyOption = options.destroy;
   }
 
   get writable(): boolean {
@@ -499,13 +585,11 @@ export class Writable extends Stream {
   }
 
   /** Marks the stream destroyed; in a microtask emits `error` (when given one) then `close`. */
+  /** Destroys the stream, running the `destroy` option or a subclass's `_destroy` first (see `destroyStream`). */
   destroy(error?: Error): this {
     if (this.destroyed) return this;
     this.destroyed = true;
-    queueMicrotask(() => {
-      if (error) this.emit("error", error);
-      this.emit("close");
-    });
+    destroyStream(this, error, destroyHookOf(this, this.destroyOption));
 
     return this;
   }
