@@ -1,3 +1,4 @@
+import http from "node:http";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
@@ -135,6 +136,31 @@ describe("startHarness", () => {
     expect(route.headers["cross-origin-embedder-policy"]).toBe("require-corp");
     expect((await call({ port: harness.port, path: "/" })).body).toBe("<p>page</p>");
     expect((await call({ port: harness.port, path: "/missing" })).status).toBe(404);
+  });
+
+  it("hands upgrade requests to the server, which refuses one outside its agent relay", async () => {
+    const harness = await start({ pageDir: directory, extraRoutes: { "/ping": () => undefined } });
+    const status = await new Promise<number>((resolve, reject) => {
+      const outgoing = http.request({
+        host: "127.0.0.1",
+        port: harness.port,
+        path: "/agent/80",
+        headers: {
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-version": "13",
+          "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        },
+      });
+      outgoing.on("response", (incoming) => {
+        incoming.resume();
+        resolve(incoming.statusCode ?? 0);
+      });
+      outgoing.on("error", reject);
+      outgoing.end();
+    });
+
+    expect(status).toBe(403);
   });
 });
 
