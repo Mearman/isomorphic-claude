@@ -23,6 +23,21 @@ describe("steadyScreen", () => {
   });
 });
 
+describe("steadyScreen beside a running tool", () => {
+  it("reads the same whether the blinking bullet is on or off", () => {
+    expect(steadyScreen("\u25cf Running 1 shell command\u2026")).toBe(
+      steadyScreen("  Running 1 shell command\u2026"),
+    );
+    expect(steadyScreen("\u23fa Running 1 shell command\u2026")).toBe(
+      steadyScreen("  Running 1 shell command\u2026"),
+    );
+  });
+
+  it("keeps the bullet of a reply", () => {
+    expect(steadyScreen("\u25cf done")).not.toBe(steadyScreen("  done"));
+  });
+});
+
 describe("sequenceKinds", () => {
   it("folds cursor moves, positions and colour values, and keeps modes, window commands and attributes", () => {
     const tty = ["[?1049h", "[12;3H", "[4B", "[38;5;174m", "[38;2;1;2;3m", "]0;title", "[7m"]
