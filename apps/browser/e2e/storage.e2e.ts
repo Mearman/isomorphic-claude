@@ -4,11 +4,12 @@ import { startHarness } from "../src/testing/browser-harness.ts";
 import type { MockMessages } from "claude-runtime/testing/mock-server.ts";
 import {
   finished,
+  namingTabs,
+  type Outcome,
   POLL_MS,
   STARTED_TIMEOUT_MS,
   textOf,
   waitForPage,
-  type Outcome,
 } from "./driver.ts";
 
 /** The tags the gate looks for in the assertion names: what each one proves about the IndexedDB provider behind the page. */
@@ -117,11 +118,14 @@ export async function runStorage(): Promise<Outcome[]> {
     };
 
     // Two tabs of one session and a tab of another run a message each at the same time.
-    const [statusA, statusB, statusC] = await Promise.all([
-      run(pages.a, tools.port, "from tab A"),
-      run(pages.b, textB.port, "from tab B"),
-      run(pages.c, textC.port, "from tab C"),
-    ]);
+    const [statusA, statusB, statusC] = await namingTabs(
+      Promise.all([
+        run(pages.a, tools.port, "from tab A"),
+        run(pages.b, textB.port, "from tab B"),
+        run(pages.c, textC.port, "from tab C"),
+      ]),
+      new Map(Object.entries(pages)),
+    );
     check(
       `${TAGS.twoTabs} two tabs of one session ran a message at the same time and both ended exit 0`,
       statusA === "exit 0" && statusB === "exit 0",
