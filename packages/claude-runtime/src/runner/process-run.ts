@@ -31,6 +31,8 @@ export interface ProcessRun {
   readonly post: (message: FrameMessage) => void;
   /** The files to report with the progress and the end, or none when the process runs on a session and the page reads them from it. */
   readonly files: (() => Record<string, string>) | undefined;
+  /** The sign-in files the process holds (see `host/held.ts`), read once when it ends; none for a run that holds none. */
+  readonly held: (() => Record<string, string>) | undefined;
   /** Subscribes to what is typed at the process's terminal; read only when the scenario has one. */
   readonly input: (deliver: (message: TerminalInput) => void) => void;
 }
@@ -78,7 +80,13 @@ function connectTerminal(post: ProcessRun["post"], input: ProcessRun["input"]): 
 /**
  * Runs the CLI bundle in the realm that calls this (a frame or a worker): sets what the shims read from the global object, captures the console, loads the bundle, and posts progress until the process exits, throws or runs out of time, then the outcome. Whatever file system the shims run on must be in place before the call.
  */
-export async function runProcess({ scenario, post, files, input }: ProcessRun): Promise<void> {
+export async function runProcess({
+  scenario,
+  post,
+  files,
+  held,
+  input,
+}: ProcessRun): Promise<void> {
   globalThis.__PROCESS_INIT = {
     argv: ["node", "/$bunfs/root/cli", ...scenario.args],
     env: scenario.env,
@@ -144,5 +152,12 @@ export async function runProcess({ scenario, post, files, input }: ProcessRun): 
     setTimeout(resolve, SETTLE_MS);
   });
   clearInterval(ticker);
-  post({ type: "done", out, exit: globalThis.__EXIT ?? null, errors, ...filesNow() });
+  post({
+    type: "done",
+    out,
+    exit: globalThis.__EXIT ?? null,
+    errors,
+    ...filesNow(),
+    ...(held === undefined ? {} : { held: held() }),
+  });
 }

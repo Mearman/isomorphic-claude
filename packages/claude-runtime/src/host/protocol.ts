@@ -51,6 +51,8 @@ export const scenarioSchema = z.object({
   tty: terminalSizeSchema.optional(),
   /** The page server's host relay (`<origin>/relay`): every `http` or `https` address the process asks for on another origin is sent there as `<relay>/<scheme>/<authority><path>`, and the server carries it only to the hosts its own policy admits (see `relay.ts`). Absent means the process's requests go out as they are. */
   relay: z.string().optional(),
+  /** The CLI's sign-in files the page holds (see `held.ts`), by name in the CLI's configuration directory: the run has them in memory only, never written to the session's store or to a sandbox agent, and hands them back in its `done` message. Absent means none. */
+  held: filesSchema.optional(),
   /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's (see `onMachine` in `machine.ts`). Absent means the machine in memory. */
   machine: remoteMachineSchema.optional(),
 });
@@ -64,7 +66,7 @@ export const outputSchema = z.object({ stdout: z.string(), stderr: z.string() })
 /** The CLI's output so far. */
 export type Output = z.infer<typeof outputSchema>;
 
-/** The messages a runner frame posts to the page: the bytes a process with a terminal writes to it, progress while the process runs, then one final outcome. `files` is the process's files by path when it runs on a file system of its own in memory, and absent when it runs on a session, whose files the page reads from the session. */
+/** The messages a runner frame posts to the page: the bytes a process with a terminal writes to it, progress while the process runs, then one final outcome. `files` is the process's files by path when it runs on a file system of its own in memory, and absent when it runs on a session, whose files the page reads from the session; `held` is the sign-in files it held at the end. */
 export const frameMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tty"), data: z.instanceof(Uint8Array) }),
   z.object({ type: z.literal("progress"), out: outputSchema, files: filesSchema.optional() }),
@@ -73,6 +75,8 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     out: outputSchema,
     exit: z.number().nullable(),
     files: filesSchema.optional(),
+    /** The sign-in files the run held when it ended, by name (see `held.ts`); absent from a run that held none, such as a smoke test. */
+    held: filesSchema.optional(),
     errors: z.array(z.string()),
   }),
 ]);

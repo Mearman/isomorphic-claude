@@ -18,9 +18,15 @@ function serving(scenario: Readonly<Scenario>): {
   failure: (message: string) => string;
 } {
   const { machine, session } = scenario;
+  const held = {
+    held: scenario.held ?? {},
+    ...(scenario.env["CLAUDE_CONFIG_DIR"] === undefined
+      ? {}
+      : { configDir: scenario.env["CLAUDE_CONFIG_DIR"] }),
+  };
   if (machine !== undefined) {
     return {
-      request: { type: "serve-machine", machine },
+      request: { type: "serve-machine", machine, ...held },
       failure: (message) =>
         `runner: the sandbox agent at ${machine.url} could not be reached or refused the token: ${message}`,
     };
@@ -31,6 +37,7 @@ function serving(scenario: Readonly<Scenario>): {
     request: {
       type: "serve",
       session,
+      ...held,
       env: scenario.env,
       cwd: scenario.cwd,
       cpuCount: navigator.hardwareConcurrency > 0 ? navigator.hardwareConcurrency : FALLBACK_CORES,
