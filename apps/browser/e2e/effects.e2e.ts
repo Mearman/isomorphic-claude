@@ -17,40 +17,38 @@ import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { IGNORED_CASES } from "./effect-cases/core.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
+import { selection } from "./effect-cases/slices.ts";
 import type { EffectCase, RunView } from "./effect-cases/types.ts";
 
-/** A narrowed run: `EFFECT_ONLY` keeps the cases that cover a name containing it (a development aid, which skips the checks that need every case), and `EFFECT_SLICE=from:to` keeps the cases at those positions of the full list, so CI runs the suite in parts: the manifest check always runs, and the session-flag cases run in the part that starts at 0. Both are read from the environment: `EFFECT_ONLY` keeps the cases that cover a name containing it, and `EFFECT_SLICE=from:to` keeps the cases at those positions of the full list, so a long suite can be run in parts. */
+/** A narrowed run: see `Narrowing` for what `EFFECT_ONLY`, `EFFECT_SLICE` and `LIMIT_SLICE` keep. CI runs the suite in parts by the two slices; the manifest check runs in every part. */
 const ONLY = process.env["EFFECT_ONLY"];
-const SLICE = process.env["EFFECT_SLICE"] === "" ? undefined : process.env["EFFECT_SLICE"];
-const [SLICE_FROM, SLICE_TO] = (SLICE ?? "0:")
-  .split(":")
-  .map((part) => (part === "" ? Infinity : Number(part)));
+const SELECTED = selection({
+  only: ONLY,
+  effects: process.env["EFFECT_SLICE"],
+  limits: process.env["LIMIT_SLICE"],
+});
 
 /** Every case that runs in the full suite, the ones that show an effect and the ones that show it ignored. */
 const ALL_CASES: readonly EffectCase[] = [...EFFECT_CASES, ...IGNORED_CASES];
 
-/** The cases a development run's narrowing lets run. */
+/** The cases this run drives. */
 function chosen(): readonly EffectCase[] {
   return ALL_CASES.filter(
     (effect, index) =>
       (ONLY === undefined || effect.covers.some((name) => name.includes(ONLY))) &&
-      index >= (SLICE_FROM ?? 0) &&
-      index < (SLICE_TO ?? Infinity),
+      index >= SELECTED.effects.from &&
+      index < SELECTED.effects.to,
   );
 }
 
-/** Whether this run drives the session-flag cases: the whole suite, or the part of it that starts at the first case. */
-function runsSessionCases(): boolean {
-  return ONLY === undefined && (SLICE_FROM ?? 0) === 0;
-}
-
-/** The limit cases this run drives: every one in the part of the suite that starts at the first case or in a run whose `EFFECT_ONLY` is `limit`, and those whose title contains the text after the colon in a run whose `EFFECT_ONLY` is `limit:<text>`, a development aid for working on one case. */
+/** The limit cases this run drives; a run whose `EFFECT_ONLY` is `limit:<text>` keeps those whose title contains the text, a development aid for working on one case. */
 function chosenLimits(): readonly LimitCase[] {
-  if (runsSessionCases() || ONLY === "limit") return LIMIT_CASES;
-  if (ONLY?.startsWith("limit:") !== true) return [];
-  const part = ONLY.slice("limit:".length);
+  const part = ONLY?.startsWith("limit:") === true ? ONLY.slice("limit:".length) : "";
 
-  return LIMIT_CASES.filter((limit) => limit.title.includes(part));
+  return LIMIT_CASES.filter(
+    (limit, index) =>
+      index >= SELECTED.limits.from && index < SELECTED.limits.to && limit.title.includes(part),
+  );
 }
 
 /** The assertion that a limit case's recorded reason still holds. */
@@ -66,7 +64,7 @@ export const ASSERTIONS: readonly string[] = [
     ? ["the manifest marks exactly the names these cases cover as observed"]
     : []),
   ...chosenLimits().map(limitName),
-  ...(runsSessionCases()
+  ...(SELECTED.sessions
     ? [
         "[effect:--continue] a continued run carries the earlier turn in the same session",
         "[effect:--fork-session] a forked continue answers in a new session",
@@ -540,7 +538,7 @@ export async function runEffects(): Promise<Outcome[]> {
           : `differs: ${mismatch.join(", ")}`,
     });
 
-    if (!runsSessionCases()) return outcomes;
+    if (!SELECTED.sessions) return outcomes;
 
     await withPage(harness, async (page) => {
       await startNewConversation(page);
