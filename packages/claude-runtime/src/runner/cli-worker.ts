@@ -4,6 +4,7 @@
 import { toAsync } from "providers-contract/adapt.ts";
 import type { SyncProvider } from "providers-contract/provider.ts";
 import { createMemoryExec } from "provider-memory/exec/memory-exec.ts";
+import { SHIM_MARKER, SHIM_PROGRAM_MODE } from "provider-memory/shim-program.ts";
 import { createSyncRemote } from "provider-remote/bridge.ts";
 import { describeError, isKeptPath } from "./dump.ts";
 import { heldLocations } from "../host/held.ts";
@@ -53,6 +54,8 @@ self.addEventListener(
       if (isKeptPath(path)) continue;
       sync.fs.mkdir({ path: path.slice(0, path.lastIndexOf("/")) || "/", recursive: true });
       sync.fs.writeFile({ path, data: encoder.encode(text), flag: "w" });
+      // A program's file is an installed executable, whether this run made it or an earlier one did.
+      if (text === SHIM_MARKER) sync.fs.chmod({ path, mode: SHIM_PROGRAM_MODE });
     }
     globalThis.__PROVIDER = {
       sync,

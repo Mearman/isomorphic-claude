@@ -1,6 +1,6 @@
 import { spawnSync as nodeSpawnSync } from "node:child_process";
 import { afterAll, describe, expect, it } from "vitest";
-import { SHIM_MARKER } from "provider-memory/exec/coreutils.ts";
+import { SHIM_MARKER } from "provider-memory/shim-program.ts";
 import {
   ChildProcess,
   exec,

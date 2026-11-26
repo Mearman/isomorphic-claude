@@ -7,7 +7,7 @@ import {
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import { CLI_EXECUTABLE, type Files, type Scenario, type TerminalSize } from "./protocol.ts";
-import { SHIM_MARKER } from "provider-memory/exec/coreutils.ts";
+import { SHIM_MARKER } from "provider-memory/shim-program.ts";
 import { bridgeBase } from "./loopback-bridge.ts";
 import { RELAY_PREFIX } from "./relay.ts";
 

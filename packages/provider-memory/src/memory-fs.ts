@@ -7,6 +7,7 @@ import type { RequestOf, SyncFileSystem } from "providers-contract/provider.ts";
 import { resolveFrom, segmentsOf } from "providers-contract/paths.ts";
 import { Watches } from "providers-contract/watches.ts";
 import type { WatchEvent } from "providers-contract/watches.ts";
+import { SHIM_MARKER, SHIM_PROGRAM_MODE } from "./shim-program.ts";
 import { DIRECTORY_MODE, FILE_MODE, Tree, UMASK } from "./tree.ts";
 import type { DirNode, FileNode, Located, TreeNode } from "./tree.ts";
 
@@ -49,7 +50,7 @@ interface OpenFile {
 
 /** The file system and what only the memory provider offers beside the contract. */
 export interface MemoryFileSystem extends SyncFileSystem {
-  /** Creates each file of `files` (absolute path to text or bytes) and the directories above it. */
+  /** Creates each file of `files` (absolute path to text or bytes) and the directories above it; a file holding the shim marker is made executable (see `shim-program.ts`). */
   seed: (files: Readonly<Record<string, string | Uint8Array>>) => void;
   /** Every regular file of the tree, by absolute path. */
   dump: () => Record<string, Uint8Array>;
@@ -517,6 +518,7 @@ export function createMemoryFileSystem(): MemoryFileSystem {
               : Uint8Array.from(content),
           flag: "w",
         });
+        if (content === SHIM_MARKER) fileSystem.chmod({ path, mode: SHIM_PROGRAM_MODE });
       }
     },
 

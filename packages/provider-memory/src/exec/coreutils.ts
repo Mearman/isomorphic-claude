@@ -696,9 +696,6 @@ const tmux: Program = (context) => {
   return SHELL_ERROR_STATUS;
 };
 
-/** The text of a file that stands for the built-in program of its name: run by path, it runs that program, as an executable at that path would. */
-export const SHIM_MARKER = "#!shim\n";
-
 /** The programs a spawn can run by name, besides the shell itself. */
 export const programs = new Map<string, Program>([
   ["rg", rg],
