@@ -4,6 +4,7 @@
 import path from "path-browserify";
 import * as fs from "../fs-port.ts";
 import { SHIM_MARKER, programs } from "../coreutils.ts";
+import { findOnPath } from "../path-lookup.ts";
 import type { Environment, Program, ProgramContext } from "../types.ts";
 import { evaluateArithmetic } from "./arith.ts";
 import type { ArithmeticScope } from "./arith.ts";
@@ -1001,7 +1002,7 @@ export class Shell {
     };
   }
 
-  /** Runs a script file, a shell, or a JavaScript program; reports a missing command. A shell runs by its name wherever it is asked for, as the shim's own; any other command given as a path runs only when that file exists, as on a system. */
+  /** Runs a script file, a shell, or a JavaScript program; reports a missing command. A shell runs by its name wherever it is asked for, as the shim's own; any other command given as a path runs only when that file exists, and one given by name is the first file of that name on `PATH`, else the built-in program of that name, as on a system with the built-in programs installed. */
   private external(command: string, args: readonly string[], io: Io): number {
     const base = command.split("/").pop() ?? "";
     if (SHELL_NAMES.has(base)) return this.runShellProgram(args, io);
@@ -1020,6 +1021,8 @@ export class Shell {
 
       return this.runScriptFile(file, command, args, io);
     }
+    const found = findOnPath(command, this.exportedEnvironment()["PATH"], this.cwd);
+    if (found !== undefined) return this.runScriptFile(found, command, args, io);
     const program = programs.get(base);
     if (program !== undefined) return this.runBuiltIn(program, command, args, io);
     io.err(`bash: ${command}: command not found\n`);

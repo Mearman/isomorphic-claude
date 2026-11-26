@@ -4,6 +4,7 @@
 import path from "path-browserify";
 import * as fs from "./fs-port.ts";
 import { programs } from "./coreutils.ts";
+import { findOnPath } from "./path-lookup.ts";
 import type { Environment } from "./types.ts";
 import { SHELL_NAMES, Shell } from "./shell/interpreter.ts";
 import type { ShellIo } from "./shell/interpreter.ts";
@@ -36,7 +37,7 @@ export interface RunOptions {
   cwd?: string | undefined;
 }
 
-/** Runs a program by name to completion and returns its exit status. A shell (`bash`, `sh`) runs its `-c` script, a script file or standard input, by its name wherever it is asked for; a path to a file in the in-memory file system runs as a script, and a path to nothing throws the spawn error Node raises for a missing executable, as does any other name that is not one of the shim's programs. */
+/** Runs a program by name to completion and returns its exit status. A shell (`bash`, `sh`) runs its `-c` script, a script file or standard input, by its name wherever it is asked for; a path to a file in the in-memory file system runs as a script, and a path to nothing throws the spawn error Node raises for a missing executable; any other name runs the first file of that name in the directories of `PATH`, else the shim's program of that name, else throws that error. */
 export function runProgram(
   command: string,
   args: readonly string[],
@@ -53,6 +54,8 @@ export function runProgram(
   if (command.includes("/") && fs.statSync(path.resolve(cwd, command)).isFile()) {
     return new Shell(env, cwd, io).runFile(command, [...args]);
   }
+  const found = command.includes("/") ? undefined : findOnPath(command, env["PATH"], cwd);
+  if (found !== undefined) return new Shell(env, cwd, io).runFile(found, [...args]);
   const program = programs.get(base);
   if (!program) throw new SpawnError(command, args);
 
