@@ -160,9 +160,12 @@ async function runUnder(
       mock,
       {
         env: (conditions.env ?? "").replaceAll("{mock}", address).replaceAll("{mockUrl}", mockUrl),
-        flags: (conditions.flags ?? "").replaceAll("{mockUrl}", mockUrl),
+        flags: (conditions.flags ?? "")
+          .replaceAll("{mock}", address)
+          .replaceAll("{mockUrl}", mockUrl),
         steps: conditions.steps ?? [MESSAGE],
         stopAt: conditions.stopAt,
+        heldMs: conditions.heldMs,
         exits: conditions.exits,
         keep: conditions.setup !== undefined,
         stops: conditions.stops,

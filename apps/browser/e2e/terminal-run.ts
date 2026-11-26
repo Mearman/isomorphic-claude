@@ -40,6 +40,15 @@ export type TerminalStep =
   | { readonly kind: "away"; readonly ms: number; readonly capture: string }
   /** Waits `ms` milliseconds at the prompt: for what the program does on its own clock, such as noticing a changed file. */
   | { readonly kind: "pause"; readonly ms: number }
+  /** Types a message, sends it, reads the screen as `capture` once `ms` milliseconds have passed, whatever is on it by then, and waits for the model's reply and the prompt: for what holds a drawing back. */
+  | {
+      readonly kind: "glance";
+      readonly text: string;
+      readonly ms: number;
+      readonly capture: string;
+    }
+  /** Turns the mouse wheel over the terminal by `notches` notches, up when negative, and reads the screen as `capture`: for a program that scrolls its own view. */
+  | { readonly kind: "wheel"; readonly notches: number; readonly capture: string }
   /** Types a message, sends it and waits for the model's reply to be drawn. */
   | { readonly kind: "message"; readonly text: string }
   /** Types text without sending it, waits for `waitFor` and reads the screen as `capture`, then takes the text back with Backspace. */
@@ -98,6 +107,9 @@ export interface TerminalView {
   /** The page's final status for the run. */
   readonly status: string;
 }
+
+/** The scroll distance, in CSS pixels, one notch of a mouse wheel reports. */
+const WHEEL_NOTCH_PX = 100;
 
 /** The text of the terminal's screen. */
 export async function screenOf(page: Page): Promise<string> {
@@ -203,6 +215,8 @@ export interface TerminalRunSpec {
   readonly steps: readonly TerminalStep[];
   /** A screen the run shows in place of its prompt: the run is read there and stopped. */
   readonly stopAt?: RegExp | undefined;
+  /** For a run whose first drawing may be held back: the screen is read as `first` this long after the terminal opens, whatever it holds, and the run is stopped. */
+  readonly heldMs?: number | undefined;
   /** Set when the run ends on its own before any prompt: it is read once it has. */
   readonly exits?: boolean | undefined;
   /** Starts the run without first resetting the page's conversation and files, so what an earlier message wrote is there. */
@@ -239,8 +253,29 @@ async function takeStep(
 
     return seen;
   }
+  if (step.kind === "wheel") {
+    await page.hover("#terminal .xterm-screen");
+    await Array.from({ length: Math.abs(step.notches) }).reduce<Promise<void>>(async (earlier) => {
+      await earlier;
+      await page.mouse.wheel(0, Math.sign(step.notches) * WHEEL_NOTCH_PX);
+      await sleep(KEY_PAUSE_MS);
+    }, Promise.resolve());
+    await sleep(SETTLE_MS);
+
+    return { [step.capture]: await screenOf(page) };
+  }
   await page.keyboard.type(step.text);
   if (step.kind === "follow") return follow(page, step);
+  if (step.kind === "glance") {
+    await sleep(KEY_PAUSE_MS);
+    await press(page, ["Enter"]);
+    await sleep(step.ms);
+    const seen = { [step.capture]: await screenOf(page) };
+    await waitForScreen(page, REPLY);
+    await waitForScreen(page, PROMPT_FOOTER);
+
+    return seen;
+  }
   if (step.kind === "message") {
     await sleep(KEY_PAUSE_MS);
     await press(page, ["Enter"]);
@@ -326,7 +361,7 @@ async function follow(
 
 /** The keys that leave what a step opened or typed, back at an empty prompt. */
 function keysAfter(
-  step: Readonly<Exclude<TerminalStep, { kind: "pause" | "away" | "follow" }>>,
+  step: Readonly<Exclude<TerminalStep, { kind: "pause" | "away" | "follow" | "wheel" | "glance" }>>,
 ): readonly string[] {
   if (step.kind === "type") return Array.from(step.text, () => "Backspace");
   if (step.kind === "keys") return ["Control+U"];
@@ -369,6 +404,18 @@ export async function runAtTerminal(
   }
   await page.waitForSelector("#terminal .xterm-rows", { timeout: screenTimeout });
   await page.focus("#terminal .xterm-helper-textarea");
+  if (spec.heldMs !== undefined) {
+    await sleep(spec.heldMs);
+    const held = await screenOf(page);
+    await page.click("#stop");
+
+    return {
+      screens: { first: held },
+      tty: await takeTerminalOutput(page),
+      requests: mock.requests.slice(before),
+      status: await textOf(page, "status"),
+    };
+  }
   const opening = new RegExp(
     [...DIALOGS.map(({ shows }) => shows.source), PROMPT_FOOTER.source, spec.stopAt?.source]
       .filter((source) => source !== undefined)

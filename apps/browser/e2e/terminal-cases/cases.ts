@@ -2,6 +2,7 @@ import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 import { TERMINAL_SIZE } from "../../src/page/terminal-link.ts";
 import { REPLY, type TerminalStep, type TerminalView } from "../terminal-run.ts";
 import { ESC } from "./fingerprint.ts";
+import { SIGN_IN_TERMINAL_CASES } from "./sign-in.ts";
 import type { TerminalCase } from "./types.ts";
 
 /** How long the CLI's watcher is given to notice a skill written during the session. */
@@ -15,6 +16,35 @@ const SUBAGENT_HELD_MS = 75_000;
 const GOAL_SETTLE_MS = 10_000;
 /** How long the terminal is left out of focus: past the three minutes after which the CLI writes a recap. */
 const AWAY_MS = 200_000;
+
+/** How many lines the long reply has: several screens of them. */
+const LONG_REPLY_LINES = 120;
+/** A reply of numbered paragraphs, more than a screen holds, so the number on a line says how far a view has scrolled. */
+const LONG_REPLY = Array.from(
+  { length: LONG_REPLY_LINES },
+  (_, index) => `line-${String(index).padStart(3, "0")}`,
+).join("\n\n");
+/** The wheel notches a scrolling case turns, and the number below which the first line then drawn shows that each moved several lines, not the one or two of the default speed. */
+const SCROLL_NOTCHES = 5;
+const SCROLLED_FAR_LINE = 90;
+
+/** How long the model list is held: past the CLI's default timeout of three seconds. */
+const MODEL_LIST_DELAY_MS = 6_000;
+/** How long the prompt is left before the picker is opened, past the held list. */
+const MODEL_LIST_WAIT_MS = MODEL_LIST_DELAY_MS + 3_000;
+/** How long the MCP server's task takes to complete. */
+const MCP_TASK_MS = 6_000;
+/** The delay, in seconds, the model asks of the loop's one wakeup: the smallest the CLI accepts. */
+const LOOP_DELAY_SECONDS = 60;
+/** How long the loop case waits: past the wakeup, which fires at the next whole minute at or after its delay, and the iteration it starts. */
+const LOOP_WAIT_MS = 135_000;
+
+/** How long the screen reader mode is asked to wait before it writes a line, and how soon after a message the screen is read: before that wait has passed, and long after a reply is otherwise drawn. */
+const PREPARK_MS = 5_000;
+const BEFORE_PREPARK_MS = 2_500;
+/** How long the first drawing is asked to be held, the longest the CLI accepts, and how long the terminal is watched: far longer than a start otherwise takes to draw its prompt. */
+const HELD_DRAWING_MS = 600_000;
+const HELD_WATCH_MS = 20_000;
 
 /** A message sent at the prompt, the step most cases take. */
 const MESSAGE: TerminalStep = { kind: "message", text: "hello from the page" };
@@ -101,52 +131,6 @@ const ALIAS_MODELS =
 
 /** A tmux session as the CLI recognises one, with a terminal that reports 24-bit colour. */
 const IN_TMUX = "TMUX=/tmp/tmux-1000/default,1,0\nCOLORTERM=truecolor";
-
-/** The MCP server the OAuth cases sign in to: one tool, guarded by an OAuth sign-in on the mock. */
-const OAUTH_MCP = {
-  tools: [{ name: "probe_tool", description: "A tool behind a sign-in.", output: "signed-in-ok" }],
-  oauth: { accessToken: "mock-mcp-access-token" },
-};
-
-/** The callback ports the OAuth cases name: free ports above the ephemeral range's start that nothing else in the scripts takes. */
-const ENV_CALLBACK_PORT = 45_681;
-const FLAG_CALLBACK_PORT = 45_682;
-
-/** Signs in to the configured MCP server from /mcp: the server's view, Authenticate, then the browser's part of the sign-in. */
-const SIGN_IN_TO_MCP: TerminalStep = {
-  kind: "follow",
-  text: "/mcp",
-  keys: ["Enter", "Enter", "Enter"],
-  shows: /Waiting for you to sign in/u,
-  link: /(http:\/\/127\.0\.0\.1:\d+\/mcp-oauth\/authorize\?\S+)/u,
-  waitFor: /✘|✔|Authenticated|connected/u,
-  capture: "signed-in",
-};
-
-/** What the OAuth cases see: the sign-in asked to be sent back to the CLI on `port`, and the CLI's own listener there answered the redirect through the page server's loopback bridge. */
-function signedInAt(
-  { requests, screens }: Readonly<TerminalView>,
-  port: number,
-): string | undefined {
-  const asked = requests.find((request) => request.url.includes("/mcp-oauth/authorize"));
-  const backTo =
-    asked === undefined
-      ? undefined
-      : new URL(asked.url, "http://mock").searchParams.get("redirect_uri");
-
-  return backTo === `http://localhost:${String(port)}/callback` &&
-    (screens["signed-in-callback"] ?? "").startsWith("answered")
-    ? `the sign-in came back to the CLI's listener on ${String(port)}`
-    : undefined;
-}
-
-/** What `claude auth login` asks once it has printed the address to sign in at. */
-const SIGN_IN_PROMPT = /Paste code here if prompted/u;
-
-/** A screen's text with the line breaks the terminal put where a long line wrapped taken out, so an address that wrapped reads whole. */
-function unwrapped(screen: string): string {
-  return screen.replaceAll("\n", "");
-}
 
 /** The cases of the terminal effects script, each run in an interactive run at the page's terminal. */
 export const TERMINAL_CASES: readonly TerminalCase[] = [
@@ -435,6 +419,242 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "effect",
+    covers: [
+      "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION",
+      "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION",
+    ],
+    given: ALIAS_MODELS,
+    env: "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION=PROBE-FABLE-DESC\nANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION=PROBE-SONNET-DESC",
+    steps: [MODEL_PICKER],
+    shows: ({ screens }: Readonly<TerminalView>): string | undefined => {
+      const picker = screens["model"] ?? "";
+
+      return picker.includes("PROBE-FABLE-DESC") && picker.includes("PROBE-SONNET-DESC")
+        ? "the picker described both aliases"
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_FORCE_STRIKETHROUGH"],
+    // A reply with markdown strikethrough keeps its tilde markers on a terminal the CLI does not know to support it.
+    mock: { reply: "before ~~struck-words~~ after" },
+    env: "CLAUDE_CODE_FORCE_STRIKETHROUGH=1",
+    steps: [
+      { kind: "send", text: "hello from the page", waitFor: /before .*after/u, capture: "reply" },
+    ],
+    shows: ({ screens }) =>
+      screens["reply"]?.includes("before struck-words after") === true
+        ? "the struck words were drawn without their markers"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SUBAGENT_HISTORY"],
+    // After a subagent has ended, the panel of background work keeps a row for reopening earlier ones unless the variable is 0.
+    env: "CLAUDE_CODE_SUBAGENT_HISTORY=0",
+    plan: ({ toolNames, results }: Readonly<StepContext>): Step | undefined =>
+      toolNames.includes("Agent") && results.length === 0
+        ? {
+            tool: "Agent",
+            input: { description: "probe", prompt: "say hi", subagent_type: "general-purpose" },
+          }
+        : undefined,
+    steps: [MESSAGE, { kind: "command", text: "/tasks", waitFor: /Completed/u, capture: "tasks" }],
+    // The subagent runs in the background, so the run may still hold work that `/exit` asks about.
+    stops: true,
+    shows: ({ screens }) =>
+      screens["tasks"]?.includes("Completed") === true &&
+      !screens["tasks"].includes("Earlier in this session")
+        ? "the panel offered no earlier subagents"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["DISABLE_FEEDBACK_COMMAND"],
+    // The page switches non-essential traffic off, which disables the command too; the command then names the variable that disabled it.
+    env: "DISABLE_FEEDBACK_COMMAND=1",
+    steps: [
+      MESSAGE,
+      { kind: "command", text: "/feedback", waitFor: /has been disabled/u, capture: "feedback" },
+    ],
+    shows: ({ screens }) =>
+      /disabled\s+via\s+the\s+DISABLE_FEEDBACK_COMMAND/u.test(screens["feedback"] ?? "")
+        ? "the command was disabled by the variable"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SCROLL_SPEED"],
+    // The wheel scrolls the fullscreen renderer's own view, so the first line drawn says how far the notches moved it.
+    given: "CLAUDE_CODE_NO_FLICKER=1",
+    env: "CLAUDE_CODE_SCROLL_SPEED=15",
+    mock: { reply: LONG_REPLY },
+    steps: [
+      {
+        kind: "send",
+        text: "hello from the page",
+        waitFor: new RegExp(`line-${String(LONG_REPLY_LINES - 1)}`, "u"),
+        capture: "reply",
+        then: [],
+      },
+      { kind: "wheel", notches: -SCROLL_NOTCHES, capture: "scrolled" },
+    ],
+    shows: ({ screens }: Readonly<TerminalView>): string | undefined => {
+      const first = /line-(\d+)/u.exec(screens["scrolled"] ?? "")?.[1];
+
+      return first !== undefined && Number(first) < SCROLLED_FAR_LINE
+        ? `the wheel scrolled back to line ${first}`
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS"],
+    // The gateway's model list is held past the default timeout, so the picker holds its models only when the variable allows longer.
+    given: "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
+    env: "CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS=30000",
+    mock: { models: { ids: ["claude-probe-model"], delayMs: MODEL_LIST_DELAY_MS } },
+    steps: [{ kind: "pause", ms: MODEL_LIST_WAIT_MS }, MODEL_PICKER],
+    shows: ({ screens }) =>
+      screens["model"]?.includes("claude-probe-model (mock)") === true
+        ? "the picker offered the model of a list that arrived late"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND"],
+    // An MCP server of the tasks extension answers the call with a task, which an interactive session moves to the background unless told to wait for its result.
+    env: "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1",
+    givenFlags: `--mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}' --allowedTools mcp__probe__job`,
+    mock: {
+      mcp: {
+        tasks: true,
+        tools: [
+          { name: "job", description: "Runs a job.", output: "job-finished", taskMs: MCP_TASK_MS },
+        ],
+      },
+    },
+    plan: ({ toolNames, results }: Readonly<StepContext>): Step | undefined => {
+      if (!toolNames.includes("mcp__probe__job")) {
+        return results.length === 0
+          ? { tool: "ToolSearch", input: { query: "select:mcp__probe__job" } }
+          : undefined;
+      }
+
+      return results.every((result) => result.text.includes("tool_reference"))
+        ? { tool: "mcp__probe__job", input: {} }
+        : undefined;
+    },
+    steps: [MESSAGE],
+    stops: true,
+    shows: ({ requests }) =>
+      requests.some((request) => request.result?.includes("job-finished") === true)
+        ? "the call returned the task's result to the same turn"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_LOOP_KEEPALIVE"],
+    // The first iteration of a self-paced loop schedules one wakeup and the second schedules nothing; the keepalive then schedules another, which Escape at the idle prompt cancels with a notice.
+    env: "CLAUDE_CODE_LOOP_KEEPALIVE=1",
+    plan: ({ toolNames, results }: Readonly<StepContext>): Step | undefined =>
+      toolNames.includes("ScheduleWakeup") && results.length === 0
+        ? {
+            tool: "ScheduleWakeup",
+            input: { delaySeconds: LOOP_DELAY_SECONDS, reason: "probe", prompt: "/loop check" },
+          }
+        : undefined,
+    steps: [
+      { kind: "send", text: "/loop check", waitFor: REPLY, capture: "first", then: [] },
+      { kind: "pause", ms: LOOP_WAIT_MS },
+      { kind: "keys", text: "", keys: ["Escape"], waitFor: REPLY, capture: "escaped" },
+    ],
+    stops: true,
+    shows: ({ screens }) =>
+      screens["escaped"]?.includes("Pending wakeup cancelled") === true
+        ? "a wakeup was pending after an iteration that scheduled none"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["IS_DEMO"],
+    // A configuration directory of the case's own makes the run a first start, which asks for a theme unless in demo mode, and leaves the page's own configuration as it was.
+    given: "CLAUDE_CONFIG_DIR=/work/first-start",
+    env: "IS_DEMO=1",
+    // Demo mode skips the step of the first start that approves the API key, so no message is sent.
+    steps: [],
+    shows: ({ screens }) =>
+      screens["first"]?.includes("Choose the text style") === false
+        ? "the first start asked for no theme"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_AX_PREPARK_MS"],
+    // In screen reader mode each new line waits this long before it is written, so the reply is not yet on the screen soon after the message.
+    givenFlags: "--ax-screen-reader",
+    env: `CLAUDE_AX_PREPARK_MS=${String(PREPARK_MS)}`,
+    steps: [
+      { kind: "glance", text: "hello from the page", ms: BEFORE_PREPARK_MS, capture: "glance" },
+    ],
+    shows: ({ screens }) =>
+      screens["glance"] !== undefined && !screens["glance"].includes("scripted-reply-ok")
+        ? "the reply was still held back"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_AX_STARTUP_QUIET_MS"],
+    // In screen reader mode the first drawing of the interface is held this long unless a key is pressed.
+    givenFlags: "--ax-screen-reader",
+    env: `CLAUDE_AX_STARTUP_QUIET_MS=${String(HELD_DRAWING_MS)}`,
+    heldMs: HELD_WATCH_MS,
+    shows: ({ screens }) =>
+      screens["first"]?.trim() === "" ? "nothing was drawn while the start was held" : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL"],
+    // The fullscreen renderer's virtual scroll keeps the prompt a reply answers at the top of the view once it has scrolled away; with every message rendered it does not.
+    given: "CLAUDE_CODE_NO_FLICKER=1",
+    env: "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL=1",
+    mock: { reply: LONG_REPLY },
+    steps: [
+      {
+        kind: "send",
+        text: "hello from the page",
+        waitFor: new RegExp(`line-${String(LONG_REPLY_LINES - 1)}`, "u"),
+        capture: "reply",
+        then: [],
+      },
+      { kind: "wheel", notches: -SCROLL_NOTCHES, capture: "scrolled" },
+    ],
+    shows: ({ screens }: Readonly<TerminalView>): string | undefined => {
+      const scrolled = screens["scrolled"] ?? "";
+
+      return /line-\d+/u.test(scrolled) && !scrolled.includes("hello from the page")
+        ? "the scrolled view kept no heading of the prompt"
+        : undefined;
+    },
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_FORCE_SESSION_PERSISTENCE"],
+    // An interactive session that inherits the marker of being started from inside another saves no transcript unless persistence is forced.
+    given: "CLAUDE_CODE_CHILD_SESSION=1\nCLAUDECODE=1",
+    env: "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1",
+    plan: steps({
+      tool: "Bash",
+      input: { command: "ls /home/user/.claude/projects/-work; true", description: "probe" },
+    }),
+    shows: ({ requests }) =>
+      requests.some((request) => request.result?.includes(".jsonl") === true)
+        ? "the nested session's transcript was written"
+        : undefined,
+  },
+  {
+    kind: "effect",
     covers: ["DISABLE_COST_WARNINGS"],
     // A preparing message writes the configuration file, saying that the signed-in account is an organisation's administrator and keeping the first start done, which a file without that would undo. The CLI warns such an account once a session has cost more than a few dollars; the mock reports usage that costs more in one reply.
     setup: steps({
@@ -458,18 +678,12 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     // Each of these acts on rendering, timing or a notice that an interactive run on the page does not draw differently.
     title: "interface settings with nothing drawn differently",
     env: {
-      CLAUDE_AX_PREPARK_MS: "50",
-      CLAUDE_AX_STARTUP_QUIET_MS: "50",
       CLAUDE_CLIENT_PRESENCE_FILE: "/work/presence",
-      CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
-      CLAUDE_CODE_LOOP_KEEPALIVE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
-      CLAUDE_CODE_SCROLL_SPEED: "3",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
-      IS_DEMO: "1",
     },
   },
   {
@@ -483,11 +697,9 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF: "1",
       CLAUDE_CODE_DISABLE_BG_STABLE_PATH: "1",
       CLAUDE_CODE_DISABLE_CFC_PROMPT: "1",
-      CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND: "1",
       CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK: "1",
       CLAUDE_CODE_ENABLE_TELEMETRY: "1",
       CLAUDE_CODE_PROCESS_WRAPPER: "/usr/bin/env",
-      CLAUDE_CODE_SUBAGENT_HISTORY: "1",
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
       CLAUDE_CODE_WARN_MEMORY_FREE_GIB: "100000",
       CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX: "probe",
@@ -496,14 +708,13 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "limit",
-    // The commands these remove are not offered in the page's interactive run with or without them, and /feedback and /bug stay offered.
+    // The commands these remove are not offered in the page's interactive run with or without them, and /bug stays offered.
     title: "slash command settings",
     env: {
       CLAUDE_CODE_DISABLE_SHIP: "1",
       CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK: "1",
       CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
-      DISABLE_FEEDBACK_COMMAND: "1",
       DISABLE_UPGRADE_COMMAND: "1",
     },
     given: {
@@ -513,26 +724,8 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
         commandList("/extra", "extra-usage"),
         commandList("/shi", "ship"),
         commandList("/ultrar", "ultrareview"),
-        commandList("/feedb", "feedback"),
         commandList("/bug", "bug"),
       ],
-    },
-  },
-  {
-    kind: "limit",
-    // Completed to-do items are drawn the same way with strikethrough forced.
-    title: "strikethrough",
-    env: { CLAUDE_CODE_FORCE_STRIKETHROUGH: "1" },
-    given: {
-      plan: steps({
-        tool: "TodoWrite",
-        input: {
-          todos: [
-            { content: "probe done item", status: "completed", activeForm: "probing" },
-            { content: "probe open item", status: "pending", activeForm: "probing" },
-          ],
-        },
-      }),
     },
   },
   {
@@ -545,16 +738,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
         { tool: "Bash", input: { command: "echo more >> /work/a.txt", description: "probe" } },
         { tool: "Bash", input: { command: "sh -c 'rm -f /work/none-1'", description: "probe" } },
       ),
-    },
-  },
-  {
-    kind: "limit",
-    // The capability list of the custom model changes nothing its row of the picker shows.
-    title: "custom model capabilities",
-    env: { ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES: "effort,thinking" },
-    given: {
-      env: "ANTHROPIC_CUSTOM_MODEL_OPTION=probe-custom-id",
-      steps: [MODEL_PICKER],
     },
   },
   {
@@ -654,42 +837,5 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
         ? "a recap was written while the terminal was out of focus"
         : undefined,
   },
-  {
-    kind: "effect",
-    covers: ["CLAUDE_CODE_FULL_SIGN_IN_LINK"],
-    // `claude auth login` in exact mode prints the address to sign in at and waits for the code pasted back; the shortened link it prints by default carries none of the sign-in's parameters.
-    exact: true,
-    flags: "auth login",
-    env: "CLAUDE_CODE_FULL_SIGN_IN_LINK=1",
-    stopAt: SIGN_IN_PROMPT,
-    shows: ({ screens }) =>
-      unwrapped(screens["first"] ?? "").includes("response_type=code")
-        ? "the sign-in link printed in full"
-        : undefined,
-  },
-  // An MCP server an OAuth sign-in guards: /mcp signs in to it, the CLI listens for the sign-in's redirect and shows the address to sign in at, and the case does the browser's part. These two run last: the servers they add stay in the CLI's configuration.
-  {
-    kind: "effect",
-    covers: ["MCP_OAUTH_CALLBACK_PORT"],
-    mock: { mcp: OAUTH_MCP },
-    commands: [`mcp add --transport http probe-oauth-env {mockUrl}/mcp`],
-    env: `MCP_OAUTH_CALLBACK_PORT=${String(ENV_CALLBACK_PORT)}`,
-    steps: [SIGN_IN_TO_MCP],
-    shows: (view) => signedInAt(view, ENV_CALLBACK_PORT),
-  },
-  {
-    kind: "effect",
-    covers: ["--callback-port"],
-    mock: { mcp: OAUTH_MCP },
-    commands: [
-      "mcp remove probe-oauth-env",
-      `mcp add --transport http --callback-port ${String(FLAG_CALLBACK_PORT)} probe-oauth-flag {mockUrl}/mcp`,
-    ],
-    commandsWithout: [
-      "mcp remove probe-oauth-env",
-      "mcp add --transport http probe-oauth-flag {mockUrl}/mcp",
-    ],
-    steps: [SIGN_IN_TO_MCP],
-    shows: (view) => signedInAt(view, FLAG_CALLBACK_PORT),
-  },
+  ...SIGN_IN_TERMINAL_CASES,
 ];

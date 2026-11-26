@@ -12,6 +12,7 @@ import {
   startMockMessages,
   type MockMessages,
   type RequestSummary,
+  type ToolResult,
 } from "claude-runtime/testing/mock-server.ts";
 import { chooseKind, textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
@@ -360,6 +361,27 @@ export async function startNewConversation(
 /** The port of the mock that the page server's Anthropic relays reach: the one the run in progress uses, so a run that addresses the Anthropic API reaches the same mock as a gateway run would. */
 const upstream = { current: 0 };
 
+/** Makes a case's `after` run in the conversation the real run left, on a mock of its own, and returns what its tool calls returned. */
+async function runAfter(
+  page: Page,
+  after: NonNullable<EffectCase["after"]>,
+  mode: Readonly<RunMode>,
+): Promise<readonly ToolResult[]> {
+  const mock = await startMockMessages({ script: "tools", plan: after.plan });
+  try {
+    upstream.current = mock.port;
+    await runWith(page, mock.port, "read what the run left", {
+      ...mode,
+      loaded: true,
+      flags: `${SETUP_PERMISSIONS} ${withMock(after.flags, mock.port)}`,
+    });
+
+    return mock.toolResults();
+  } finally {
+    await mock.close();
+  }
+}
+
 /** Runs one case on the page: the shared text mock, or a mock of its own when the case needs the mock to do more than answer with text. Starts a new conversation first so no earlier session changes the request. A case with a `setup` makes that run first, on its own mock or the case's, without a reset in between, so what it wrote is there when the real run starts. */
 async function runCase(
   page: Page,
@@ -382,6 +404,7 @@ async function runCase(
     effect.fault === undefined &&
     effect.inputTokens === undefined &&
     effect.cacheReadTokens === undefined &&
+    effect.reply === undefined &&
     effect.bedrockStream === undefined &&
     effect.mcp === undefined &&
     effect.pluginZip === undefined &&
@@ -397,6 +420,7 @@ async function runCase(
           ...(effect.cacheReadTokens === undefined
             ? {}
             : { cacheReadTokens: effect.cacheReadTokens }),
+          ...(effect.reply === undefined ? {} : { reply: effect.reply }),
           ...(effect.bedrockStream === undefined ? {} : { bedrockStream: effect.bedrockStream }),
           ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
@@ -448,6 +472,7 @@ async function runCase(
       },
     );
     const requests = mock.requests.slice(before);
+    const afterResults = effect.after === undefined ? [] : await runAfter(page, effect.after, mode);
 
     return {
       request: turnsOf(requests).at(-1),
@@ -456,6 +481,7 @@ async function runCase(
       status: run.status,
       toolResults: mock.toolResults(),
       files: run.files,
+      afterResults,
     };
   } finally {
     await own?.close();
