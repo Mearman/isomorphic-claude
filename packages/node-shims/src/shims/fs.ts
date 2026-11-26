@@ -1165,10 +1165,26 @@ export interface WatchFileOptions {
 /** The listener of `fs.watchFile`: the stats now and before. */
 export type WatchFileListener = (current: Stats, previous: Stats) => void;
 
-/** The files being polled, by absolute path, each with its listeners and timer. */
+/** What `fs.watchFile` returns, as Node's does: one emitter per polled path, shared by every listener of that path, whose `ref` and `unref` say whether it keeps the process alive. A caller that keeps it (chokidar does, and stops polling only once it has one) reads it back to tell a live watch. */
+export class StatWatcher extends EventEmitter {
+  ref(): this {
+    return this;
+  }
+
+  unref(): this {
+    return this;
+  }
+}
+
+/** The files being polled, by absolute path, each with its listeners, its watcher and its timer. */
 const polled = new Map<
   string,
-  { listeners: Set<WatchFileListener>; timer: ReturnType<typeof setInterval>; last: Stats }
+  {
+    listeners: Set<WatchFileListener>;
+    watcher: StatWatcher;
+    timer: ReturnType<typeof setInterval>;
+    last: Stats;
+  }
 >();
 
 /** The stats of a path, or a zeroed set for one that is not there, as `watchFile` reports it. */
@@ -1191,12 +1207,12 @@ function statOrNothing(target: string): Stats {
   );
 }
 
-/** Looks at a file every `interval` milliseconds and calls `listener` when its modification time, size or identity changed. */
+/** Looks at a file every `interval` milliseconds and calls `listener` when its modification time, size or identity changed; returns the path's watcher, the same one for every listener of the path, as Node does. */
 export function watchFile(
   target: PathLike,
   second?: WatchFileOptions | WatchFileListener,
   third?: WatchFileListener,
-): void {
+): StatWatcher {
   const options = typeof second === "object" ? second : {};
   const listener = typeof second === "function" ? second : third;
   if (listener === undefined) throw new TypeError("watchFile needs a listener");
@@ -1205,10 +1221,11 @@ export function watchFile(
   if (known !== undefined) {
     known.listeners.add(listener);
 
-    return;
+    return known.watcher;
   }
   const entry = {
     listeners: new Set([listener]),
+    watcher: new StatWatcher(),
     last: statOrNothing(absolute),
     timer: setInterval(() => {
       const current = statOrNothing(absolute);
@@ -1224,6 +1241,8 @@ export function watchFile(
     }, options.interval ?? WATCH_FILE_INTERVAL_MS),
   };
   polled.set(absolute, entry);
+
+  return entry.watcher;
 }
 
 /** Stops polling a file for one listener, or for all of them when none is named. */
@@ -1235,6 +1254,7 @@ export function unwatchFile(target: PathLike, listener?: WatchFileListener): voi
   if (listener === undefined || entry.listeners.size === 0) {
     clearInterval(entry.timer);
     polled.delete(absolute);
+    entry.watcher.emit("stop");
   }
 }
 
