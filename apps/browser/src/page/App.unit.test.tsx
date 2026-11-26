@@ -457,6 +457,36 @@ describe("App choosing a Claude Code version", () => {
       };
     }
 
+    it("neither sends nor starts a new conversation before the store has been read, which would bring the old conversation back", async () => {
+      const heldReads: (() => void)[] = [];
+      const session = {
+        id: "s",
+        load: async () =>
+          new Promise((resolve) => {
+            heldReads.push(() => {
+              resolve({ files: {}, turns: [], sessionId: null });
+            });
+          }),
+        adopt: () => undefined,
+        seed: async () => Promise.resolve(),
+        replaceFiles: async () => Promise.resolve(),
+        save: async () => Promise.resolve(),
+        watch: () => () => undefined,
+      } as unknown as PageSession;
+      renderApp({ session });
+      const controls = (): readonly boolean[] =>
+        ["Send", "New chat"].map(
+          (name) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
+        );
+
+      expect(controls()).toEqual([true, true]);
+      await act(async () => {
+        heldReads.shift()?.();
+        await pause(0);
+      });
+      expect(controls()).toEqual([false, false]);
+    });
+
     it("a read of the store that began before a new conversation and ends after its save landed does not bring the old conversation back", async () => {
       let stored: { turns: unknown; sessionId: string | null } = { turns: [], sessionId: null };
       const heldReads: (() => void)[] = [];

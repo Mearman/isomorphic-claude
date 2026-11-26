@@ -8,6 +8,8 @@ export interface ComposerProps {
   readonly draft: string;
   /** Whether a process is running, which disables sending and starting a new chat. */
   readonly running: boolean;
+  /** Whether sending and starting a new chat wait for something else, such as the stored conversation being read. */
+  readonly disabled?: boolean;
   readonly onDraft: (value: string) => void;
   readonly onSend: () => void;
   readonly onReset: () => void;
@@ -19,6 +21,7 @@ export interface ComposerProps {
 export function Composer({
   draft,
   running,
+  disabled = false,
   onDraft,
   onSend,
   onReset,
@@ -43,14 +46,14 @@ export function Composer({
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          if (!running) onSend();
+          if (!running && !disabled) onSend();
         }}
       />
-      <Button id="run" variant="primary" isDisabled={running} onPress={onSend}>
+      <Button id="run" variant="primary" isDisabled={running || disabled} onPress={onSend}>
         Send
       </Button>
       {children}
-      <Button id="reset" isDisabled={running} onPress={onReset}>
+      <Button id="reset" isDisabled={running || disabled} onPress={onReset}>
         New chat
       </Button>
     </div>

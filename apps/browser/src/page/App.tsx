@@ -105,6 +105,8 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
   // Ticks whenever this tab changes what it stores (a new conversation, a save starting, a save ending): a read of the store that began before a tick and ended after it saw an older state than the page shows, and is left out.
   const clock = useRef(0);
   const signature = JSON.stringify([state.turns, state.sessionId]);
+  // Until the stored session has been read once, a message or a new conversation would be lost: nothing is saved over a conversation this tab has not seen, and the read would bring it back.
+  const [restored, setRestored] = useState(session === undefined);
   const reload = useCallback(() => {
     if (session === undefined) return;
     const started = clock.current;
@@ -119,6 +121,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
       if (busy.current || savingAtStart || saving.current > 0 || clock.current !== started) return;
       session.adopt(snapshot);
       stored.current = JSON.stringify([snapshot.turns, snapshot.sessionId]);
+      setRestored(true);
       dispatch({ type: "restore", snapshot });
     });
   }, [session]);
@@ -231,6 +234,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
           <Composer
             draft={state.draft}
             running={running}
+            disabled={!restored}
             onDraft={(value) => {
               dispatch({ type: "draft", value });
             }}
