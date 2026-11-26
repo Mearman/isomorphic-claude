@@ -203,8 +203,9 @@ async function runCase(
   }
   if (terminalCase.kind === "failure") {
     const view = await runUnder(page, text, {
-      env: envText(terminalCase.env),
+      env: joined(terminalCase.given, envText(terminalCase.env), "\n"),
       flags: flagText(terminalCase.flags),
+      ...(terminalCase.heldMs === undefined ? {} : { heldMs: terminalCase.heldMs }),
       ...(terminalCase.stopAt === undefined ? {} : { stopAt: terminalCase.stopAt }),
       ...(terminalCase.exits === undefined ? {} : { exits: terminalCase.exits }),
     });

@@ -417,6 +417,16 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     shows: /^exit 1/u,
   },
   {
+    kind: "failure",
+    // /share and the session surveys are off while non-essential traffic is, and with it allowed an interactive run draws nothing, so neither setting has anywhere to act.
+    title: "an interactive run with non-essential traffic allowed draws nothing",
+    env: { CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1", CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1" },
+    given: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\nDISABLE_TELEMETRY=",
+    heldMs: HELD_WATCH_MS,
+    // The status after the run is stopped, then a screen with nothing on it.
+    shows: /^stopped\s*$/u,
+  },
+  {
     kind: "effect",
     covers: [
       "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION",
@@ -681,7 +691,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
-      CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
     },
   },
@@ -710,12 +719,11 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "limit",
-    // The commands these remove are not offered in the page's interactive run with or without them, and /bug stays offered.
+    // The commands these remove are not offered in the page's interactive run with or without them.
     title: "slash command settings",
     env: {
       CLAUDE_CODE_DISABLE_SHIP: "1",
       CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK: "1",
-      CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
       DISABLE_UPGRADE_COMMAND: "1",
     },

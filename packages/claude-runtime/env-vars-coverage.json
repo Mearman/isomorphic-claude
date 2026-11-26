@@ -631,7 +631,7 @@
       "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
-      "reason": "the runner cannot honour it, found on trying: no survey shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "an interactive run with non-essential traffic allowed draws nothing in the page, and with that traffic off, as the page leaves it, no session survey is shown",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -869,7 +869,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
-      "reason": "the runner cannot honour it, found on trying: /bug is offered as the share command with or without it; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
+      "reason": "an interactive run with non-essential traffic allowed draws nothing in the page, and with that traffic off, as the page leaves it, /share is disabled",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -1112,7 +1112,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_NONBLOCKING_STDOUT": {
-      "reason": "the runner cannot honour it, found on trying: it opens a second, non-blocking descriptor for the terminal's output, which the page's terminal does not distinguish, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "the runner cannot honour it, found on trying, and what it needs is not identified: an interactive run drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, and opened no file in either, although the documented behaviour is a second descriptor for the terminal",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -1339,9 +1339,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
-      "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools or request",
+      "reason": "drafted feedback exists only where a feature flag that Anthropic serves grants it to the account, off by default, and the variable cannot grant it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
       "evidence": "observed",
@@ -1350,9 +1350,10 @@
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_SESSION_ID": {
-      "reason": "the runner cannot honour it, found on trying: an output variable the CLI sets for tool subprocesses: a Bash echo showed the CLI's own session id even when the page passed another value, so a case would pass without the setting",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "an output: the CLI sets it for the commands it runs",
+      "status": "output",
+      "test": "apps/browser/e2e/effect-cases/triggers.ts"
     },
     "CLAUDE_CODE_SHELL": {
       "evidence": "observed",
@@ -1613,17 +1614,17 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS": {
-      "reason": "the runner cannot honour it, found on trying: under bypassPermissions a Workflow call whose script starts two agents returned the same result and the run made the same requests with the variable at 1 and without it, so there is no agent concurrency to bound",
+      "reason": "a workflow's script runs in a vm context, which the shims do not provide: the CLI runs in a Web Worker, which can create no second JavaScript realm synchronously, so a Workflow run fails on the missing function before it starts an agent and there is no concurrency to bound",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS": {
-      "reason": "the runner cannot honour it, found on trying: under bypassPermissions a Workflow call whose script starts two agents returned the same result and the run made the same requests with the variable set and without it, so there are no sibling requests to space",
+      "reason": "a workflow's script runs in a vm context, which the shims do not provide: the CLI runs in a Web Worker, which can create no second JavaScript realm synchronously, so a Workflow run fails on the missing function before it starts an agent and there are no sibling requests to space",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG": {
-      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, with no line above the prompt",
+      "reason": "it draws lines for the built-in You should know mod, which the CLI offers only to an account whose Anthropic-served feature flags make it available, never through a gateway; an interactive run on the page drew the same screens and made the same requests with it as without it",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },

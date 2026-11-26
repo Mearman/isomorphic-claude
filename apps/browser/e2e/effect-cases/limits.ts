@@ -266,13 +266,12 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION: "1" },
   },
   {
-    // The variables the CLI sets for its own tool subprocesses: a Bash step sees the CLI's own values whatever the page passed.
+    // A variable the CLI sets for its own tool subprocesses: a Bash step sees no job directory whatever the page passed.
     title: "the CLI's own session variables",
     given: {
-      plan: steps(bash('echo "id=$CLAUDE_CODE_SESSION_ID shell=$0"; ls -R /work/job 2>&1')),
+      plan: steps(bash('echo "shell=$0"; ls -R /work/job 2>&1')),
     },
     env: {
-      CLAUDE_CODE_SESSION_ID: "probe-session-id",
       CLAUDE_JOB_DIR: "/work/job",
     },
   },
@@ -386,7 +385,7 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_TOOL_MEMORY_LIMIT: "100M", CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE: "bash" },
   },
   {
-    // A Workflow call in a print run starts no agent either way, so there is nothing to bound or space.
+    // A workflow's script runs in a `vm` context, which the shims do not provide in the worker the CLI runs in, so the run fails before it starts an agent: there is nothing to bound or space until it can.
     title: "workflow agent limits",
     given: {
       flags: "--permission-mode bypassPermissions",
@@ -394,7 +393,10 @@ export const LIMIT_CASES: readonly LimitCase[] = [
         toolNames.includes("Workflow") && results.length === 0
           ? {
               tool: "Workflow",
-              input: { script: "await Promise.all([agent('say hi'), agent('say hi')])" },
+              input: {
+                script:
+                  'export const meta = { name: "probe", description: "probe" };\nawait parallel([() => agent("say hi"), () => agent("say hi")]);',
+              },
             }
           : undefined,
     },
@@ -402,6 +404,10 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: "1",
       CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS: "100",
     },
+    contradicts: (view: Readonly<RunView>): string | undefined =>
+      /"status":"failed"[^\n]*is not a function/u.test(view.raw)
+        ? undefined
+        : "the workflow's script no longer fails on a missing function",
   },
   {
     // A Write outside the working directory needs no permission prompt in the page run, so there is no prompt to route.

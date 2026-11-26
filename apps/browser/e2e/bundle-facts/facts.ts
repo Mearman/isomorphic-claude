@@ -69,6 +69,9 @@ const UNREAD = [
 /** How far after a read of the client secret the prompt's message is looked for. */
 const PROMPT_WINDOW = 200;
 
+/** How far after a read of the feedback-drafting variable the flag that grants the feature is looked for. */
+const GRANT_WINDOW = 300;
+
 /** The bundle facts the bundle-facts script checks. */
 export const BUNDLE_FACTS: readonly BundleFact[] = [
   {
@@ -78,6 +81,26 @@ export const BUNDLE_FACTS: readonly BundleFact[] = [
       const read = UNREAD.filter((name) => !onlyListed(bundle, name));
 
       return read.length === 0 ? undefined : `read outside a list of names: ${read.join(", ")}`;
+    },
+  },
+  {
+    title:
+      "the CLI offers drafted feedback only where a flag Anthropic serves grants it, which is off by default",
+    names: ["CLAUDE_CODE_SEND_FEEDBACK"],
+    holds: (bundle: string): string | undefined => {
+      const { reads, near } = readsNear(
+        bundle,
+        "CLAUDE_CODE_SEND_FEEDBACK",
+        "tengu_juniper_relay",
+        GRANT_WINDOW,
+      );
+      if (reads === 0 || near !== reads) {
+        return `${String(near)} of ${String(reads)} reads are at the flag`;
+      }
+
+      return /["']tengu_juniper_relay["']\s*,\s*(?:false|!1)/u.test(bundle)
+        ? undefined
+        : "the flag is no longer off by default";
     },
   },
   {
