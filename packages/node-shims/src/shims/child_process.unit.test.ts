@@ -298,6 +298,20 @@ describe("coreutils, git, ps and tmux stubs", () => {
     expect(other.status).toBeNull();
   });
 
+  it("runs a program other than a shell given as a path only when that file exists, as a system does", () => {
+    const base = vfsDirectory({ "f.txt": "needle\n" });
+    const typed = shell(`${base}/gone/rg needle f.txt`, base);
+
+    expect(run(`${base}/gone/rg`, ["needle", "f.txt"], base).status).toBeNull();
+    // A shell is the shim's own, found by its name wherever it is asked for.
+    expect(run(`${base}/gone/bash`, ["-c", "echo ran"], base).stdout).toBe("ran\n");
+    expect([typed.status, typed.stdout, typed.stderr]).toEqual([
+      127,
+      "",
+      `bash: ${base}/gone/rg: No such file or directory\n`,
+    ]);
+  });
+
   it("runs a file holding the shim marker as the built-in program of its name, by path", () => {
     const base = vfsDirectory({
       "bin/rg": SHIM_MARKER,

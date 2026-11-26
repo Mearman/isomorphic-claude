@@ -1001,26 +1001,28 @@ export class Shell {
     };
   }
 
-  /** Runs a script file, a shell, or a JavaScript program; reports a missing command. */
+  /** Runs a script file, a shell, or a JavaScript program; reports a missing command. A shell runs by its name wherever it is asked for, as the shim's own; any other command given as a path runs only when that file exists, as on a system. */
   private external(command: string, args: readonly string[], io: Io): number {
     const base = command.split("/").pop() ?? "";
     if (SHELL_NAMES.has(base)) return this.runShellProgram(args, io);
     if (command.includes("/")) {
       const file = this.abs(command);
-      if (fs.existsSync(file)) {
-        if (fs.statSync(file).isDirectory()) {
-          io.err(`bash: ${command}: Is a directory\n`);
+      if (!fs.existsSync(file)) {
+        io.err(`bash: ${command}: No such file or directory\n`);
 
-          return NOT_EXECUTABLE_STATUS;
-        }
-
-        return this.runScriptFile(file, command, args, io);
+        return NOT_FOUND_STATUS;
       }
+      if (fs.statSync(file).isDirectory()) {
+        io.err(`bash: ${command}: Is a directory\n`);
+
+        return NOT_EXECUTABLE_STATUS;
+      }
+
+      return this.runScriptFile(file, command, args, io);
     }
     const program = programs.get(base);
     if (program !== undefined) return this.runBuiltIn(program, command, args, io);
-    if (command.includes("/")) io.err(`bash: ${command}: No such file or directory\n`);
-    else io.err(`bash: ${command}: command not found\n`);
+    io.err(`bash: ${command}: command not found\n`);
 
     return NOT_FOUND_STATUS;
   }
