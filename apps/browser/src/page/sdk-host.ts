@@ -23,11 +23,23 @@ export interface PermissionRequest {
   readonly input: Readonly<Record<string, unknown>>;
 }
 
+/** An MCP server's request for input the CLI passed to the page (`elicitation`), waiting for the person to decline or cancel it. */
+export interface InputRequest {
+  readonly requestId: string;
+  readonly server: string;
+  readonly message: string;
+}
+
+/** How the person answers an MCP server's request for input: the page offers no form, so it can be declined or cancelled. */
+export type InputAnswer = "decline" | "cancel";
+
 /** What the page holds of a run it hosts: how much of the output it has read, the requests the person has still to answer, and what the CLI asked it to show. */
 export interface HostState {
   /** How many characters of standard output have been read: a line is read once it is complete. */
   readonly read: number;
   readonly pending: readonly PermissionRequest[];
+  /** The MCP servers' requests for input the person has still to answer. */
+  readonly inputs: readonly InputRequest[];
   /** What the page's MCP tool and the CLI's notifications asked the page to show, in order. */
   readonly shown: readonly string[];
   /** Lines the page has still to write to standard input. */
@@ -66,6 +78,12 @@ const mcpMessageSchema = z.looseObject({
     id: z.union([z.string(), z.number()]).optional(),
     params: recordSchema.optional(),
   }),
+});
+
+const elicitationSchema = z.looseObject({
+  subtype: z.literal("elicitation"),
+  mcp_server_name: z.string(),
+  message: z.string(),
 });
 
 const hookCallbackSchema = z.looseObject({
@@ -177,6 +195,7 @@ export function startHost(prompt: string): HostState {
   return {
     read: 0,
     pending: [],
+    inputs: [],
     shown: [],
     outbox: [initializeLine(), ...(prompt === "" ? [] : [userMessageLine(prompt)])],
     ended: false,
@@ -196,6 +215,7 @@ function readLine(host: HostState, text: string): HostState {
     return {
       ...host,
       pending: host.pending.filter((request) => request.requestId !== cancel.data.request_id),
+      inputs: host.inputs.filter((request) => request.requestId !== cancel.data.request_id),
     };
   }
   const control = controlRequestSchema.safeParse(value);
@@ -209,6 +229,16 @@ function readLine(host: HostState, text: string): HostState {
       pending: [
         ...host.pending,
         { requestId: id, toolName: permission.data.tool_name, input: permission.data.input },
+      ],
+    };
+  }
+  const input = elicitationSchema.safeParse(request);
+  if (input.success) {
+    return {
+      ...host,
+      inputs: [
+        ...host.inputs,
+        { requestId: id, server: input.data.mcp_server_name, message: input.data.message },
       ],
     };
   }
@@ -272,6 +302,18 @@ export function answerPermission(
           : { behavior: "deny", message: "The person declined this in the page." },
       ),
     ],
+  };
+}
+
+/** The host once the person has declined or cancelled the MCP server's request for input `requestId`; an answer to a request no longer waiting changes nothing. */
+export function answerInput(host: HostState, requestId: string, answer: InputAnswer): HostState {
+  const request = host.inputs.find((input) => input.requestId === requestId);
+  if (request === undefined) return host;
+
+  return {
+    ...host,
+    inputs: host.inputs.filter((input) => input !== request),
+    outbox: [...host.outbox, success(requestId, { action: answer })],
   };
 }
 

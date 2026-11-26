@@ -7,6 +7,7 @@ import { HostPanel } from "./HostPanel.tsx";
 const host: HostState = {
   read: 0,
   pending: [{ requestId: "r1", toolName: "Write", input: { file_path: "/work/notes.txt" } }],
+  inputs: [],
   shown: ["Claude needs your permission to use Write"],
   outbox: [],
   ended: false,
