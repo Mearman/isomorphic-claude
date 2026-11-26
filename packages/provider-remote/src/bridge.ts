@@ -46,21 +46,23 @@ function isCapability<C extends CapabilityName>(
   return operationsOf(cap).every((name) => typeof table[name] === "function");
 }
 
-/** Creates the shared memory, tells the worker about it and returns a function that makes a call and blocks for its answer. */
-function createCaller(options: Readonly<BridgeOptions>): (text: string) => string {
+/** Creates the shared memory, tells the worker about it and returns a function that makes a call, named by `operation` for the error of one that is never answered, and blocks for its answer. */
+function createCaller(
+  options: Readonly<BridgeOptions>,
+): (text: string, operation: string) => string {
   const control = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
   const data = new Uint8Array(new SharedArrayBuffer(CHUNK_BYTES));
   options.worker.postMessage({ type: "init", control: control.buffer, data: data.buffer });
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  return (text) => {
+  return (text, operation) => {
     const parts: Uint8Array[] = [];
     Atomics.store(control, STATE, PENDING);
     options.worker.postMessage({ type: "call", text });
     for (;;) {
       if (Atomics.wait(control, STATE, PENDING, timeout) === "timed-out") {
         Atomics.store(control, STATE, IDLE);
-        throw providerError("EIO", "bridge");
+        throw providerError("EIO", `bridge ${operation}`);
       }
       const state = Atomics.load(control, STATE);
       parts.push(data.slice(0, Atomics.load(control, LENGTH)));
@@ -93,7 +95,7 @@ export function createSyncRemote(options: Readonly<BridgeOptions>): SyncRemote {
         (request: unknown): unknown => {
           const id = counter++;
           const reply: unknown = JSON.parse(
-            call(JSON.stringify(encodeRequest(id, cap, op, request))),
+            call(JSON.stringify(encodeRequest(id, cap, op, request)), `${cap}.${op}`),
           );
           const schemas: Record<string, { response: { parse: (value: unknown) => unknown } }> =
             capabilities[cap];

@@ -226,7 +226,10 @@ describe("the blocking bridge", () => {
       caught = error;
     }
 
-    expect(isProviderError(caught) && caught.data.code).toBe("EIO");
+    expect(isProviderError(caught) && caught.data).toMatchObject({
+      code: "EIO",
+      syscall: "bridge fs.stat",
+    });
   });
 });
 
