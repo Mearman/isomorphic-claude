@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "../../e2e/effect-cases/all-cases.ts";
-import { LIMIT_CASES } from "../../e2e/effect-cases/limits.ts";
+import { LIMIT_CASES, limitNames } from "../../e2e/effect-cases/limits.ts";
 
 const manifest = manifestSchema.parse(
   JSON.parse(
@@ -59,7 +59,7 @@ describe("the manifest and the end-to-end cases agree", () => {
   });
 
   it("checks in the limit cases exactly the names whose entry names them as its test, each unsupported", () => {
-    const limited = LIMIT_CASES.flatMap((limit) => Object.keys(limit.env)).sort();
+    const limited = LIMIT_CASES.flatMap(limitNames).sort();
     const pointing = entries
       .filter(
         ([, entry]) =>
