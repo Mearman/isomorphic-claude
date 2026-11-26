@@ -15,6 +15,9 @@ const VOLATILE: readonly (readonly [pattern: RegExp, stand: string])[] = [
 /** A part whose length differs between identical runs, so the size of a request that carries one differs too: how long a subagent took. */
 const VARIABLE_LENGTH = /<duration_ms>\d+<\/duration_ms>/u;
 
+/** Request headers whose numbers are how long something took, which differ between identical runs: the earlier tools' durations. */
+const TIMED_HEADERS: ReadonlySet<string> = new Set(["x-claude-code-prev-tool-durations"]);
+
 /** The init line's fields that name one run rather than what the CLI started with. */
 const RUN_FIELDS: ReadonlySet<string> = new Set(["session_id", "uuid"]);
 
@@ -58,11 +61,16 @@ export function fingerprint(
   const endpoints = [...new Set(view.requests.map(({ method, url }) => `${method} ${url}`))].sort();
   const init = Object.entries(initMessage(view.raw) ?? {}).filter(([key]) => !RUN_FIELDS.has(key));
   const perTurn = turns.flatMap((request, turn) => {
-    // The size of the body catches a change no other part holds, but says nothing of a request that carries a part of varying length.
-    const sized = !VARIABLE_LENGTH.test(request.messageText);
-    const headers = Object.entries(request.headers).filter(
-      ([name]) => sized || name !== "content-length",
-    );
+    // The size of the body catches a change no other part holds, but says nothing of a request that carries a part of varying length, or of a compressed body, whose size follows the identifiers in it.
+    const sized =
+      !VARIABLE_LENGTH.test(request.messageText) &&
+      request.headers["content-encoding"] === undefined;
+    const headers = Object.entries(request.headers)
+      .filter(([name]) => sized || name !== "content-length")
+      .map(
+        ([name, value]) =>
+          [name, TIMED_HEADERS.has(name) ? value.replace(/\d+/gu, "<ms>") : value] as const,
+      );
     const parts: Readonly<Record<string, unknown>> = {
       ...request.body,
       toolNames: request.toolNames,
