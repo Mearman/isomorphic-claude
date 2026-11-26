@@ -1,11 +1,20 @@
 /**
- * Network and system built-ins that have no browser equivalent: `http`, `https`, `net`, `tls`, `zlib`, `dns`, `http2` and `v8`. Reading constants and defining classes works; opening sockets or servers fails in the way a refused connection would, or throws a clear error, because all outbound traffic in the browser goes through `fetch`.
+ * Network and system built-ins that have no browser equivalent: `http`, `https`, `net`, `tls`, `zlib`, `dns`, `http2` and `v8`. Reading constants and defining classes works. Servers and the connections to them are the process's loopback (`loopback.ts`, `http-server.ts`): a connection reaches a server the process listens with, and fails as a refused connection would anywhere else; the other operations that need a socket throw a clear error, because all outbound traffic in the browser goes through `fetch`.
  */
 import { Buffer } from "buffer";
 import EventEmitter from "./events.ts";
-
-/** A callback of a listening server that may be omitted. */
-type Done = (...args: readonly unknown[]) => unknown;
+import {
+  HttpServer,
+  IncomingMessage,
+  type RequestListener,
+  ServerResponse,
+} from "./http-server.ts";
+import {
+  type ConnectionListener,
+  type ConnectTarget,
+  LoopbackServer,
+  LoopbackSocket,
+} from "./loopback.ts";
 
 const DEFAULT_ADDRESS = "127.0.0.1";
 const IPV4_BITS = 32;
@@ -15,69 +24,11 @@ const FAKE_TOTAL_HEAP = 5e7;
 const FAKE_USED_HEAP = 3e7;
 const FAKE_HEAP_LIMIT = 4e9;
 const FAKE_AVAILABLE_HEAP = 3e9;
-const ERRNO_NOENT = -2;
-const ERRNO_CONNREFUSED = -111;
 const Z_SYNC_FLUSH = 2;
 const Z_FINISH = 4;
 const BROTLI_PARAM_QUALITY = 1;
 const IP_V4 = 4;
 const IP_V6 = 6;
-
-/** A server that never accepts connections: `listen` reports success on the next task, so code that starts a local server can carry on. */
-class FakeServer extends EventEmitter {
-  _addr: string | { address: string; family: string; port: number } | null = null;
-
-  listening = false;
-
-  /** Records the port (or path) asked for and emits "listening" on the next task, then calls the callback if one was given. */
-  listen(...args: readonly unknown[]): this {
-    const done = args.find((argument): argument is Done => typeof argument === "function");
-    const [first] = args;
-    this._addr =
-      typeof first === "string"
-        ? first
-        : { address: DEFAULT_ADDRESS, family: "IPv4", port: typeof first === "number" ? first : 0 };
-    setTimeout(() => {
-      this.listening = true;
-      this.emit("listening");
-      done?.();
-    }, 0);
-
-    return this;
-  }
-
-  close(done?: Done): this {
-    this.listening = false;
-    setTimeout(() => {
-      this.emit("close");
-      done?.();
-    }, 0);
-
-    return this;
-  }
-
-  address(): string | { address: string; family: string; port: number } | null {
-    return this._addr;
-  }
-
-  unref(): this {
-    return this;
-  }
-
-  ref(): this {
-    return this;
-  }
-
-  getConnections(done?: (error: Error | null, count: number) => void): this {
-    done?.(null, 0);
-
-    return this;
-  }
-
-  override setMaxListeners(): this {
-    return this;
-  }
-}
 
 const unavailable =
   (name: string): ((...args: readonly never[]) => never) =>
@@ -129,16 +80,19 @@ function httpLike(): {
   globalAgent: Agent;
   request: (...args: readonly never[]) => never;
   get: (...args: readonly never[]) => never;
-  createServer: () => FakeServer;
+  createServer: (
+    options?: Readonly<Record<string, unknown>> | RequestListener,
+    onRequest?: RequestListener,
+  ) => HttpServer;
   maxHeaderSize: number;
   constants: Record<string, never>;
   Http2ServerRequest: typeof EventEmitter;
   validateHeaderName: () => void;
   validateHeaderValue: () => void;
   ClientRequest: typeof EventEmitter;
-  IncomingMessage: typeof EventEmitter;
-  ServerResponse: typeof EventEmitter;
-  Server: typeof FakeServer;
+  IncomingMessage: typeof IncomingMessage;
+  ServerResponse: typeof ServerResponse;
+  Server: typeof HttpServer;
 } {
   return {
     STATUS_CODES,
@@ -147,128 +101,59 @@ function httpLike(): {
     globalAgent: new Agent(),
     request: unavailable("http.request"),
     get: unavailable("http.get"),
-    createServer: () => new FakeServer(),
+    createServer: (
+      options?: Readonly<Record<string, unknown>> | RequestListener,
+      onRequest?: RequestListener,
+    ) => new HttpServer(options, onRequest),
     maxHeaderSize: MAX_HEADER_SIZE,
     constants: {},
     Http2ServerRequest: class extends EventEmitter {},
     validateHeaderName: () => undefined,
     validateHeaderValue: () => undefined,
     ClientRequest: class extends EventEmitter {},
-    IncomingMessage: class extends EventEmitter {},
-    ServerResponse: class extends EventEmitter {},
-    Server: FakeServer,
+    IncomingMessage,
+    ServerResponse,
+    Server: HttpServer,
   };
 }
 
 export const http = httpLike();
 export const https = httpLike();
 
-/** A value as it appears in an error message: its string form, or JSON for an object. */
-function plain(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (typeof value === "object") return JSON.stringify(value);
-
-  return typeof value === "number" || typeof value === "boolean" || value === undefined
-    ? String(value)
-    : typeof value;
-}
-
-/** The error of a connection attempt that nothing answers: ENOENT for a socket path, ECONNREFUSED for a port. */
-class ConnectError extends Error {
-  errno: number;
-
-  code: string;
-
-  syscall = "connect";
-
-  address: string;
-
-  declare port?: number;
-
-  constructor(target: ConnectTarget) {
-    const { path, host, port } = target;
-    const address = typeof host === "string" && host !== "" ? host : DEFAULT_ADDRESS;
-    super(
-      path === undefined
-        ? `connect ECONNREFUSED ${address}:${plain(port)}`
-        : `connect ENOENT ${plain(path)}`,
-    );
-    if (path === undefined) {
-      this.errno = ERRNO_CONNREFUSED;
-      this.code = "ECONNREFUSED";
-      this.address = address;
-      this.port = Number(port);
-    } else {
-      this.errno = ERRNO_NOENT;
-      this.code = "ENOENT";
-      this.address = plain(path);
-    }
-  }
-}
-
-/** Where a connection was asked to go: a socket path, or a host and port. */
-interface ConnectTarget {
-  path: unknown;
-  host: unknown;
-  port: unknown;
-}
-
 /** Reads `connect`'s overloaded arguments: an options object, a socket path, or a port and optional host. */
 function connectTarget(args: readonly unknown[]): ConnectTarget {
   const [first, second] = args;
   if (typeof first === "object" && first !== null) {
+    const path: unknown = Reflect.get(first, "path");
+    const host: unknown = Reflect.get(first, "host");
+    const port: unknown = Reflect.get(first, "port");
+
     return {
-      path: Reflect.get(first, "path"),
-      host: Reflect.get(first, "host"),
-      port: Reflect.get(first, "port"),
+      path: typeof path === "string" ? path : undefined,
+      host: typeof host === "string" ? host : undefined,
+      port: port === undefined ? undefined : Number(port),
     };
   }
-  if (typeof first === "string") return { path: first, host: undefined, port: undefined };
+  if (typeof first === "string" && !/^\d+$/u.test(first)) {
+    return { path: first, host: undefined, port: undefined };
+  }
 
-  return { path: undefined, host: typeof second === "string" ? second : undefined, port: first };
+  return {
+    path: undefined,
+    host: typeof second === "string" ? second : undefined,
+    port: first === undefined ? undefined : Number(first),
+  };
 }
 
-/** Fails a connection attempt as an unanswered one: "error" then "close" (with the had-error flag) on the next task. */
-function refuse<S extends EventEmitter>(socket: S, args: readonly unknown[]): S {
-  const failure = new ConnectError(connectTarget(args));
-  setTimeout(() => {
-    socket.emit("error", failure);
-    socket.emit("close", true);
-  }, 0);
-
-  return socket;
+/** The callback among `connect`'s arguments, run once the connection is made. */
+function connectCallback(args: readonly unknown[]): (() => void) | undefined {
+  return args.find((argument): argument is () => void => typeof argument === "function");
 }
 
-class Socket extends EventEmitter {
+/** `net.Socket`: a socket in the process's loopback (see `loopback.ts`), which `connect` links to the server listening at its target, or fails as a refused connection would when none does. */
+class Socket extends LoopbackSocket {
   connect(...args: readonly unknown[]): this {
-    const done = args.find((argument): argument is Done => typeof argument === "function");
-    if (done) this.once("connect", done);
-
-    return refuse(this, args);
-  }
-
-  destroy(): void {
-    // Nothing is open.
-  }
-
-  setTimeout(): this {
-    return this;
-  }
-
-  setNoDelay(): this {
-    return this;
-  }
-
-  setKeepAlive(): this {
-    return this;
-  }
-
-  unref(): this {
-    return this;
-  }
-
-  ref(): this {
-    return this;
+    return this.connectTo(connectTarget(args), connectCallback(args));
   }
 }
 
@@ -348,10 +233,13 @@ export const net = {
   BlockList,
   SocketAddress,
   Socket,
-  Server: FakeServer,
-  connect: (...args: readonly unknown[]): Socket => refuse(new Socket(), args),
-  createConnection: (...args: readonly unknown[]): Socket => refuse(new Socket(), args),
-  createServer: (): FakeServer => new FakeServer(),
+  Server: LoopbackServer,
+  connect: (...args: readonly unknown[]): Socket => new Socket().connect(...args),
+  createConnection: (...args: readonly unknown[]): Socket => new Socket().connect(...args),
+  createServer: (
+    options?: Readonly<Record<string, unknown>> | ConnectionListener,
+    onConnection?: ConnectionListener,
+  ): LoopbackServer => new LoopbackServer(options, onConnection),
   isIP: (value: string): 0 | typeof IP_V4 | typeof IP_V6 =>
     IPV4_PATTERN.test(value) ? IP_V4 : value.includes(":") ? IP_V6 : 0,
   isIPv4: (value: string): boolean => IPV4_PATTERN.test(value),

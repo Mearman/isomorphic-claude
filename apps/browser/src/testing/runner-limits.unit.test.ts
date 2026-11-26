@@ -3,8 +3,9 @@ import path from "node:path";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
+import { buildScenario, defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
 import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
+import { createServer as createRealServer } from "node:net";
 import { http, https, net, tls } from "node-shims/shims/netstubs.ts";
 import { earlyProcess } from "node-shims/shims/process-early.ts";
 import { openSession } from "provider-idb/session.ts";
@@ -30,6 +31,24 @@ interface DesignLimit {
   readonly names: readonly string[];
   /** Asserts the fact. */
   readonly check: () => void | Promise<void>;
+}
+
+/** The scenario the page builds for a message with these extra flags, printed or, with `terminal`, interactive in the page's terminal. */
+function scenarioWith(
+  flags: string,
+  { prompt = "hi", terminal = false }: Readonly<{ prompt?: string; terminal?: boolean }> = {},
+): ReturnType<typeof buildScenario> {
+  const checked = validateOptions({ ...defaultOptions, flags });
+  if (!checked.ok) throw new Error(checked.message);
+
+  return buildScenario({
+    prompt,
+    options: checked.value,
+    files: {},
+    sessionId: null,
+    origin: "http://127.0.0.1:5173",
+    ...(terminal ? { terminal: { cols: 80, rows: 24 } } : {}),
+  });
 }
 
 /** The error a connection attempt reports, or undefined when it connects. */
@@ -117,34 +136,76 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     },
   },
   {
-    fact: "a local server never accepts a connection and a local socket never connects, so nothing outside the run can reach it or be reached",
+    fact: "a socket path the CLI listens on is reached only from inside its own process, and a port only where a host takes what the loopback offers it: a listener on a path is offered to no host",
+    // Claude in Chrome's native-messaging host and another session's message to the CLI's inbox are programs outside the process that connect to a path the CLI listens on.
     names: [
       "--callback-port",
       "--chrome",
-      "--ide",
-      "CLAUDE_CODE_AUTO_CONNECT_IDE",
       "CLAUDE_CODE_ENABLE_CFC",
-      "CLAUDE_CODE_IDE_HOST_OVERRIDE",
-      "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL",
-      "CLAUDE_CODE_IDE_SKIP_VALID_CHECK",
       "CLAUDE_CODE_MESSAGING_SOCKET",
       "CLAUDE_CODE_MESSAGING_TOKEN",
       "MCP_OAUTH_CALLBACK_PORT",
-      "--bg",
-      "--exec",
     ],
     check: async () => {
-      const accepted: unknown[] = [];
-      const port = 45_678;
-      const server = net.createServer();
-      server.on("connection", (socket: unknown) => accepted.push(socket));
-      await new Promise<void>((resolve) => {
-        server.listen(port, resolve);
-      });
+      const offered: number[] = [];
+      globalThis.__LOOPBACK_EXPOSE = (port) => {
+        offered.push(port);
 
-      expect(await connectionError(port)).toMatchObject({ code: "ECONNREFUSED" });
-      expect(await connectionError("/tmp/claude-probe.sock")).toMatchObject({ code: "ENOENT" });
-      expect(accepted).toEqual([]);
+        return () => undefined;
+      };
+      try {
+        const onPath = net.createServer();
+        const onPort = net.createServer();
+        await new Promise<void>((resolve) => {
+          onPath.listen("/tmp/claude-probe-inbox.sock", resolve);
+        });
+        await new Promise<void>((resolve) => {
+          onPort.listen(45_679, resolve);
+        });
+        onPath.close();
+        onPort.close();
+
+        expect(offered).toEqual([45_679]);
+      } finally {
+        globalThis.__LOOPBACK_EXPOSE = undefined;
+      }
+    },
+  },
+  {
+    fact: "a connection the CLI makes reaches only a listener inside its own process: a server on this machine's real loopback, such as an IDE extension's, refuses it",
+    names: [
+      "--ide",
+      "CLAUDE_CODE_AUTO_CONNECT_IDE",
+      "CLAUDE_CODE_IDE_HOST_OVERRIDE",
+      "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL",
+      "CLAUDE_CODE_IDE_SKIP_VALID_CHECK",
+    ],
+    check: async () => {
+      const real = createRealServer();
+      await new Promise<void>((resolve) => {
+        real.listen(0, "127.0.0.1", resolve);
+      });
+      const address = real.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      try {
+        expect(await connectionError(port)).toMatchObject({ code: "ECONNREFUSED" });
+      } finally {
+        real.close();
+      }
+    },
+  },
+  {
+    fact: "the page starts no second Claude Code process: no claude program is on the in-memory machine",
+    // --bg hands the session to a supervisor Claude Code starts for itself and --exec runs a job under it; a program that does not exist never starts (spawn reports no exit status).
+    names: ["--bg", "--exec"],
+    check: () => {
+      const programs = Object.keys(scenarioWith("").files);
+
+      expect(programs.filter((file) => file.endsWith("/claude"))).toEqual([]);
+      expect(run("claude", ["--version"], vfsDirectory())).toMatchObject({
+        status: null,
+        stdout: "",
+      });
     },
   },
   {
