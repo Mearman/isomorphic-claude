@@ -62,6 +62,15 @@ describe("each bundle fact holds on code shaped as the reason says and fails whe
     expect(holds("VP = L6.int({ min: 6e4 });")).toBe("smallest accepted value undefined");
   });
 
+  it("the overloaded retry ceiling: a minimum of 32 s, and not one below it", () => {
+    const { holds } = fact("the overloaded retry ceiling");
+    const code = (minimum: string): string =>
+      `Zo(u1, { CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS: () => RP }); RP = L6.int({ min: ${minimum}, max: 3e5, digitsOnly: true });`;
+
+    expect(holds(code("32e3"))).toBeUndefined();
+    expect(holds(code("500"))).toBe("smallest accepted value 500");
+  });
+
   it("the stream idle timeout: every use floors it at five minutes, and one that does not fails", () => {
     const { holds } = fact("a stream idle timeout below five minutes");
     const reader =

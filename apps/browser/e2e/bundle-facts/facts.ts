@@ -140,6 +140,8 @@ const UNREAD = [
   "TASK_MAX_OUTPUT_LENGTH",
 ] as const;
 
+/** 32 seconds, the shortest ceiling the overloaded retry delay accepts. */
+const OVERLOADED_CEILING_MS = 32_000;
 /** One real minute, the shortest wait the usage-limit recheck accepts. */
 const MINUTE_MS = 60_000;
 /** Five minutes, the floor the CLI puts under an idle timeout it reads from the variable. */
@@ -167,6 +169,17 @@ export const BUNDLE_FACTS: readonly BundleFact[] = [
       const minimum = schemaMinimum(bundle, "CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS");
 
       return minimum !== undefined && minimum >= MINUTE_MS
+        ? undefined
+        : `smallest accepted value ${String(minimum)}`;
+    },
+  },
+  {
+    title: "the overloaded retry ceiling accepts no value below 32 seconds",
+    names: ["CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS"],
+    holds: (bundle: string): string | undefined => {
+      const minimum = schemaMinimum(bundle, "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS");
+
+      return minimum !== undefined && minimum >= OVERLOADED_CEILING_MS
         ? undefined
         : `smallest accepted value ${String(minimum)}`;
     },

@@ -1066,7 +1066,8 @@
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS": {
       "reason": "the ceiling is at least 32000 ms and only bites on the eighth and later retries of 529s (about two minutes of real waiting, no shortening variable); a 529 with retry-after 45 waited about 46 s identically with the variable at 64000 and without it",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE": {
       "reason": "The updater only runs when the CLI's own binary path is a Homebrew or WinGet install, and the shimmed process is neither.",
