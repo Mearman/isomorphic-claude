@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { buildScenario, defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
 import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
-import { http, https, net, tls } from "node-shims/shims/netstubs.ts";
+import type { ClientRequest } from "node-shims/shims/http-client.ts";
+import { https, net, tls } from "node-shims/shims/netstubs.ts";
 import { earlyProcess } from "node-shims/shims/process-early.ts";
 import { openSession } from "provider-idb/session.ts";
 
@@ -62,6 +63,23 @@ async function connectionError(target: string | number): Promise<{ code?: string
   });
 }
 
+/** The options the shims' Node http client hands its fetch for the request `start` makes, which is written to and ended. */
+async function fetchInitOf(start: () => ClientRequest): Promise<RequestInit> {
+  const previous = globalThis.__NODE_HTTP_FETCH;
+  const sent = new Promise<RequestInit>((resolve) => {
+    globalThis.__NODE_HTTP_FETCH = async (_input, init) => {
+      resolve(init ?? {});
+
+      return Promise.resolve(new Response(""));
+    };
+  });
+  start().end("{}");
+
+  return sent.finally(() => {
+    globalThis.__NODE_HTTP_FETCH = previous;
+  });
+}
+
 /** Every source file of the Node shims, tests left out. */
 function shimSources(directory: string): readonly string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -98,7 +116,8 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     },
   },
   {
-    fact: "the shims have no TLS: a TLS connection, a TLS server and an https request all throw",
+    fact: "the shims have no TLS: a TLS connection and a TLS server throw, and an https request is a fetch given no certificate, key or CA set",
+    // R2 (a network capability in the provider contract) is what would give a request a TLS context of the run's own.
     names: [
       "CLAUDE_CODE_CERT_STORE",
       "CLAUDE_CODE_CLIENT_CERT",
@@ -106,25 +125,40 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
       "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
       "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION",
     ],
-    check: () => {
+    check: async () => {
       expect(() => tls.connect()).toThrow("not available in the browser shim");
       expect(() => tls.createServer()).toThrow("not available in the browser shim");
-      expect(() => https.request()).toThrow("not available in the browser shim");
+      const sent = await fetchInitOf(() =>
+        https.request({
+          hostname: "api.anthropic.com",
+          path: "/v1/messages",
+          method: "POST",
+          ca: ["probe-ca"],
+          cert: "probe-cert",
+          key: "probe-key",
+          passphrase: "probe-passphrase",
+        }),
+      );
+      expect(Object.keys(sent).sort()).toEqual(["body", "headers", "method", "redirect", "signal"]);
     },
   },
   {
-    fact: "the shims make no request through Node's http or https, so no HTTP agent carries a request",
-    // Claude Code's own HTTP client sends through Node's https alone: WebFetch's domain check fails before any download a deadline could time, and no error report is posted.
-    names: [
-      "API_FORCE_IDLE_TIMEOUT",
-      "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
-      "CLAUDE_CODE_WEBFETCH_DEADLINE_MS",
-      "DISABLE_ERROR_REPORTING",
-    ],
-    check: () => {
-      expect(() => http.request()).toThrow("use fetch");
-      expect(() => http.get()).toThrow("use fetch");
-      expect(() => https.get()).toThrow("use fetch");
+    fact: "a request through Node's http or https is one fetch: the agent it is given is never asked for a connection, so no agent's idle timeout or proxy resolution acts on it",
+    // R2 (a network capability in the provider contract, with the CLI's agent on a real socket) is what would let an agent carry the request.
+    names: ["API_FORCE_IDLE_TIMEOUT", "CLAUDE_CODE_PROXY_RESOLVES_HOSTS"],
+    check: async () => {
+      const asked: string[] = [];
+      const agent = new https.Agent();
+      for (const method of ["addRequest", "createConnection", "getName"]) {
+        Reflect.set(agent, method, () => {
+          asked.push(method);
+        });
+      }
+      const sent = await fetchInitOf(() =>
+        https.request({ hostname: "api.anthropic.com", path: "/", method: "POST", agent }),
+      );
+      expect(sent.method).toBe("POST");
+      expect(asked).toEqual([]);
     },
   },
   {

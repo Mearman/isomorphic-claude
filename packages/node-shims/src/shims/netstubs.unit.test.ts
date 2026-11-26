@@ -174,11 +174,6 @@ describe("http, https, tls, http2, dns, v8 and zlib", () => {
   });
 
   it("throws, naming the missing function, from the operations that need a socket", () => {
-    expect(() => http.request()).toThrow(
-      "http.request is not available in the browser shim (use fetch)",
-    );
-    expect(() => http.get()).toThrow("http.get is not available");
-    expect(() => https.request()).toThrow("http.request is not available");
     expect(() => tls.connect()).toThrow("tls.connect is not available");
     expect(() => http2.connect()).toThrow("http2.connect is not available");
     expect(() => zlib.gzipSync()).toThrow("zlib.gzipSync is not available");
@@ -278,5 +273,18 @@ describe("http, https, tls, http2, dns, v8 and zlib", () => {
       "zlib",
     ]);
     expect(registry.net).toBe(net);
+  });
+});
+
+describe("http.Agent", () => {
+  it("has the methods a caller binds or extends, its connection failing as net's does", async () => {
+    const agent = new http.Agent({ keepAlive: true });
+    const createConnection = agent.createConnection.bind(agent);
+    expect(agent.getName({ host: "api.example.test", port: 443 })).toBe("api.example.test:443:");
+    expect(agent.keepSocketAlive()).toBe(true);
+    const failure = await new Promise<{ code?: unknown }>((resolve) => {
+      createConnection({ host: "127.0.0.1", port: 1 }).on("error", resolve);
+    });
+    expect(failure.code).toBe("ECONNREFUSED");
   });
 });

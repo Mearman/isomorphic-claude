@@ -1,4 +1,6 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
+import { OTLP_EXPORT, otlpRecords } from "./otlp.ts";
+import { EXPORTING } from "./telemetry.ts";
 import { initMessage, type EffectCase, type RunView } from "./types.ts";
 
 /** The conditions a recorded reason states, given to both runs of a limit case: what the page, the mock model and the scripted tool calls do whether or not the settings under test are given. */
@@ -66,22 +68,17 @@ function initTools(view: Readonly<RunView>): readonly string[] {
   return Array.isArray(tools) ? tools.filter((tool) => typeof tool === "string") : [];
 }
 
-/** The OTLP export paths, under any endpoint. */
-const OTLP_EXPORT = /\/v1\/(logs|metrics|traces)\b/u;
+/** The path of Datadog's log intake, where Claude Code posts its error reports. */
+const ERROR_INTAKE_PATH = /^\/api\/v2\/logs\b/u;
 
-/** Telemetry switched on with every OTLP exporter pointed at the mock and the page's own switches overridden, as the telemetry reasons were tried. */
-const OTLP_ENV = [
-  "CLAUDE_CODE_ENABLE_TELEMETRY=1",
-  "DISABLE_TELEMETRY=0",
-  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=0",
-  "OTEL_EXPORTER_OTLP_PROTOCOL=http/json",
-  "OTEL_EXPORTER_OTLP_ENDPOINT={mock}",
-  "OTEL_METRICS_EXPORTER=otlp",
-  "OTEL_LOGS_EXPORTER=otlp",
-  "OTEL_TRACES_EXPORTER=otlp",
-  "OTEL_METRIC_EXPORT_INTERVAL=500",
-  "OTEL_LOGS_EXPORT_INTERVAL=500",
-].join("\n");
+/** A first-party print run in exact mode with telemetry on and every OTLP exporter pointed at the mock, making one Bash call, as the telemetry cases run. */
+const TELEMETRY_RUN = {
+  firstParty: true,
+  exact: true,
+  flags: "-p --output-format stream-json --verbose --allowedTools Bash",
+  env: ["CLAUDE_CODE_ENABLE_TELEMETRY=1", ...EXPORTING].join("\n"),
+  plan: steps(bash("echo probe-tool-output")),
+} as const satisfies LimitConditions;
 
 /** The Bedrock route with the mock as its base URL and AWS signing skipped. */
 const BEDROCK_ENV =
@@ -197,7 +194,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "reporting and feedback settings",
     env: {
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
-      CLAUDE_CODE_ENABLE_TELEMETRY: "1",
       CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "500",
       CLAUDE_CODE_SEND_FEEDBACK: "1",
     },
@@ -228,30 +224,53 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // The OTLP exporter cannot send from the page, so none of these, which shape or time what it sends, has anything to act on.
-    title: "telemetry export settings",
-    given: { env: OTLP_ENV },
-    env: {
-      BETA_TRACING_ENDPOINT: "{mock}",
-      CLAUDE_CODE_OTEL_CONTENT_MAX_LENGTH: "10",
-      CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS: "100",
-      CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS: "100",
-      CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS: "100",
-      ENABLE_BETA_TRACING_DETAILED: "1",
-      OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT: "10",
-      OTEL_LOG_ASSISTANT_RESPONSES: "1",
-      OTEL_LOG_MANAGED_SETTINGS: "1",
-      OTEL_LOG_TOOL_CONTENT: "1",
-      OTEL_LOG_TOOL_DETAILS: "1",
-      OTEL_LOG_USER_PROMPTS: "1",
-      OTEL_METRICS_INCLUDE_ACCOUNT_UUID: "1",
-      OTEL_METRICS_INCLUDE_ENTRYPOINT: "1",
-      OTEL_METRICS_INCLUDE_REPOSITORY: "1",
-      OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES: "1",
-      OTEL_METRICS_INCLUDE_SESSION_ID: "1",
-      OTEL_METRICS_INCLUDE_VERSION: "1",
-      OTEL_RESOURCE_INCLUDE_HOST: "1",
+    // With every export held unanswered, a print run's one flush is the one at shutdown, which CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS bounds; this timeout changes nothing the mock receives or the run reports.
+    title: "telemetry flush timeout",
+    given: { ...TELEMETRY_RUN, holdPaths: ["/v1/logs", "/v1/metrics", "/v1/traces"] },
+    env: { CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS: "100" },
+  },
+  {
+    // A run with an API key has no claude.ai account, so no record has an account to name.
+    title: "telemetry account attribute",
+    given: TELEMETRY_RUN,
+    env: { OTEL_METRICS_INCLUDE_ACCOUNT_UUID: "1" },
+    contradicts: (view: Readonly<RunView>): string | undefined =>
+      otlpRecords(view).some((record) => "user.account_uuid" in record.attributes)
+        ? "an exported record names an account"
+        : undefined,
+  },
+  {
+    // The page machine's git is a stand-in that answers every command but --version as outside a repository, so a run has no remote for the repository attributes to name.
+    title: "telemetry repository attributes",
+    given: {
+      ...TELEMETRY_RUN,
+      setup: {
+        plan: steps(
+          bash("git init && git remote add origin https://github.com/probe/repository.git"),
+        ),
+        flags: "--permission-mode bypassPermissions",
+      },
     },
+    env: { OTEL_METRICS_INCLUDE_REPOSITORY: "1" },
+    contradicts: (view: Readonly<RunView>): string | undefined =>
+      otlpRecords(view).some((record) => "vcs.repository.name" in record.attributes)
+        ? "an exported record names the repository"
+        : undefined,
+  },
+  {
+    // An OTLP headers helper is a program Claude Code runs for each export's headers; with one set, the run exports nothing, so how often it is asked again changes nothing.
+    title: "telemetry headers helper",
+    given: {
+      ...TELEMETRY_RUN,
+      flags: `${TELEMETRY_RUN.flags} --settings '{"otelHeadersHelper":"sh /work/helper.sh"}'`,
+      setup: {
+        plan: steps({
+          tool: "Write",
+          input: { file_path: "/work/helper.sh", content: 'echo \'{"x-probe":"on"}\'\n' },
+        }),
+      },
+    },
+    env: { CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS: "100" },
     contradicts: (view: Readonly<RunView>): string | undefined =>
       noneOf(view, OTLP_EXPORT, "an OTLP export reached the mock"),
   },
@@ -635,6 +654,20 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       fault: (attempt) => (attempt === 2 ? { stallMs: 100_000 } : undefined),
     },
     env: { CLAUDE_CODE_GOAL_CHECKIN_MINUTES: "1" },
+  },
+  {
+    // Claude Code's HTTP client reaches the page server's relay, which sends Datadog's log intake to the mock, yet a first-party run with the error-report flag served and an API error on its first request posts no report there, so there is nothing for the variable to stop.
+    title: "error reporting",
+    given: {
+      firstParty: true,
+      exact: true,
+      flags: "-p --output-format stream-json --verbose",
+      features: { tengu_orford_ness: true },
+      fault: (attempt) => (attempt === 1 ? { status: 500 } : undefined),
+    },
+    env: { DISABLE_ERROR_REPORTING: "1" },
+    contradicts: (view: Readonly<RunView>): string | undefined =>
+      noneOf(view, ERROR_INTAKE_PATH, "an error report reached the mock"),
   },
   {
     // In a print run the CLI runs the turn as usual: it resumes no linked session and starts no Remote Control session.

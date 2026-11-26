@@ -172,7 +172,14 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              slice: "240:",
+              slice: "240:260",
+              version: "2.1.332",
+            }
+          - {
+              script: "e2e:effects",
+              browser: true,
+              bundle: true,
+              slice: "260:",
               version: "2.1.332",
             }
           - {
@@ -221,7 +228,14 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              limits: "48:",
+              limits: "48:56",
+              version: "2.1.332",
+            }
+          - {
+              script: "e2e:effects",
+              browser: true,
+              bundle: true,
+              limits: "56:",
               version: "2.1.332",
             }
           - { script: "e2e:terminal", browser: true, bundle: true, version: "2.1.332" }

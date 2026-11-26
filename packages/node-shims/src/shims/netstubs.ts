@@ -1,8 +1,9 @@
 /**
- * Network and system built-ins that have no browser equivalent: `http`, `https`, `net`, `tls`, `zlib`, `dns`, `http2` and `v8`. Reading constants and defining classes works; opening sockets or servers fails in the way a refused connection would, or throws a clear error, because all outbound traffic in the browser goes through `fetch`.
+ * Network and system built-ins that have no browser equivalent: `http`, `https`, `net`, `tls`, `zlib`, `dns`, `http2` and `v8`. Reading constants and defining classes works; an http or https request is sent with `fetch` (`http-client.ts`); opening sockets or servers fails in the way a refused connection would, or throws a clear error, because all outbound traffic in the browser goes through `fetch`.
  */
 import { Buffer } from "buffer";
 import EventEmitter from "./events.ts";
+import { ClientRequest, IncomingMessage, STATUS_CODES, getFor, requestFor } from "./http-client.ts";
 
 /** A callback of a listening server that may be omitted. */
 type Done = (...args: readonly unknown[]) => unknown;
@@ -84,84 +85,6 @@ const unavailable =
   () => {
     throw new Error(`${name} is not available in the browser shim (use fetch)`);
   };
-
-const STATUS_CODES: Record<number, string> = {
-  200: "OK",
-  201: "Created",
-  204: "No Content",
-  301: "Moved Permanently",
-  302: "Found",
-  304: "Not Modified",
-  400: "Bad Request",
-  401: "Unauthorized",
-  403: "Forbidden",
-  404: "Not Found",
-  408: "Request Timeout",
-  409: "Conflict",
-  413: "Payload Too Large",
-  429: "Too Many Requests",
-  500: "Internal Server Error",
-  502: "Bad Gateway",
-  503: "Service Unavailable",
-  504: "Gateway Timeout",
-};
-
-class Agent extends EventEmitter {
-  options: unknown;
-
-  sockets: Record<string, unknown[]> = {};
-
-  constructor(options?: unknown) {
-    super();
-    this.options = options;
-  }
-
-  destroy(): void {
-    // No sockets are ever opened.
-  }
-}
-
-/** The surface `http` and `https` share. Each call builds its own classes and agent, as the two modules are separate objects. The request functions throw (in `https` too the message names `http`, as in the reference). */
-function httpLike(): {
-  STATUS_CODES: Record<number, string>;
-  METHODS: string[];
-  Agent: typeof Agent;
-  globalAgent: Agent;
-  request: (...args: readonly never[]) => never;
-  get: (...args: readonly never[]) => never;
-  createServer: () => FakeServer;
-  maxHeaderSize: number;
-  constants: Record<string, never>;
-  Http2ServerRequest: typeof EventEmitter;
-  validateHeaderName: () => void;
-  validateHeaderValue: () => void;
-  ClientRequest: typeof EventEmitter;
-  IncomingMessage: typeof EventEmitter;
-  ServerResponse: typeof EventEmitter;
-  Server: typeof FakeServer;
-} {
-  return {
-    STATUS_CODES,
-    METHODS: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
-    Agent,
-    globalAgent: new Agent(),
-    request: unavailable("http.request"),
-    get: unavailable("http.get"),
-    createServer: () => new FakeServer(),
-    maxHeaderSize: MAX_HEADER_SIZE,
-    constants: {},
-    Http2ServerRequest: class extends EventEmitter {},
-    validateHeaderName: () => undefined,
-    validateHeaderValue: () => undefined,
-    ClientRequest: class extends EventEmitter {},
-    IncomingMessage: class extends EventEmitter {},
-    ServerResponse: class extends EventEmitter {},
-    Server: FakeServer,
-  };
-}
-
-export const http = httpLike();
-export const https = httpLike();
 
 /** A value as it appears in an error message: its string form, or JSON for an object. */
 function plain(value: unknown): string {
@@ -343,6 +266,91 @@ class SocketAddress {
     this.flowlabel = options.flowlabel ?? 0;
   }
 }
+
+/**
+ * Node's `http.Agent`, with the methods a caller that wraps or extends an agent reads (Claude Code binds `createConnection` of the agent it builds). The shims' `http.request` never asks an agent for a connection, since a request is a fetch; `createConnection` called directly fails as `net.createConnection` does.
+ */
+class Agent extends EventEmitter {
+  options: unknown;
+
+  sockets: Record<string, unknown[]> = {};
+
+  freeSockets: Record<string, unknown[]> = {};
+
+  requests: Record<string, unknown[]> = {};
+
+  constructor(options?: unknown) {
+    super();
+    this.options = options;
+  }
+
+  createConnection(...args: readonly unknown[]): Socket {
+    return refuse(new Socket(), args);
+  }
+
+  /** The key Node files a connection under: host, port and local address, joined with colons. */
+  getName(options?: Readonly<{ host?: string; port?: number; localAddress?: string }>): string {
+    return `${options?.host ?? "localhost"}:${options?.port === undefined ? "" : String(options.port)}:${options?.localAddress ?? ""}`;
+  }
+
+  addRequest(): void {
+    // No request the shims make is queued on an agent.
+  }
+
+  keepSocketAlive(): boolean {
+    return true;
+  }
+
+  reuseSocket(): void {
+    // No socket is ever opened to reuse.
+  }
+
+  destroy(): void {
+    // A request is a fetch: no socket is ever opened.
+  }
+}
+
+/** The surface `http` and `https` share. Each call builds its own agent, as the two modules are separate objects; a request is sent with `fetch`, its protocol the module's unless its arguments name one. */
+function httpLike(protocol: "http:" | "https:"): {
+  STATUS_CODES: Readonly<Record<number, string>>;
+  METHODS: string[];
+  Agent: typeof Agent;
+  globalAgent: Agent;
+  request: (...args: readonly unknown[]) => ClientRequest;
+  get: (...args: readonly unknown[]) => ClientRequest;
+  createServer: () => FakeServer;
+  maxHeaderSize: number;
+  constants: Record<string, never>;
+  Http2ServerRequest: typeof EventEmitter;
+  validateHeaderName: () => void;
+  validateHeaderValue: () => void;
+  ClientRequest: typeof ClientRequest;
+  IncomingMessage: typeof IncomingMessage;
+  ServerResponse: typeof EventEmitter;
+  Server: typeof FakeServer;
+} {
+  return {
+    STATUS_CODES,
+    METHODS: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+    Agent,
+    globalAgent: new Agent(),
+    request: requestFor(protocol),
+    get: getFor(protocol),
+    createServer: () => new FakeServer(),
+    maxHeaderSize: MAX_HEADER_SIZE,
+    constants: {},
+    Http2ServerRequest: class extends EventEmitter {},
+    validateHeaderName: () => undefined,
+    validateHeaderValue: () => undefined,
+    ClientRequest,
+    IncomingMessage,
+    ServerResponse: class extends EventEmitter {},
+    Server: FakeServer,
+  };
+}
+
+export const http = httpLike("http:");
+export const https = httpLike("https:");
 
 export const net = {
   BlockList,
