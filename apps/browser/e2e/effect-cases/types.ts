@@ -28,6 +28,8 @@ export interface RunView {
   readonly status: string;
   /** What each scripted tool call returned, in order, when the case has a `plan`. */
   readonly toolResults: readonly ToolResult[];
+  /** What each tool call of the case's `after` run returned, in order; empty for a case without one. */
+  readonly afterResults?: readonly ToolResult[];
   /** The page's file tree text after the run: every path under the working directory and what it holds. */
   readonly files: string;
 }
@@ -98,8 +100,10 @@ export interface EffectCase {
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
   /** Makes the mock model fail, stall or refuse some of the requests it receives (an HTTP 429 or 529, a stall that outlasts a timeout the case sets small, a dropped connection); called with the 1-based count of requests so far and the request's summary. Needs no `plan`. */
   readonly fault?: MockOptions["fault"];
-  /** The input token count every reply of the mock reports, so a case can make the CLI see a full context window. */
-  readonly inputTokens?: number;
+  /** The text the mock answers a turn with in place of its own, for what the CLI reads in a reply, such as a suggested prompt, which it drops when it does not read as one. */
+  readonly reply?: string;
+  /** The input token count the mock's replies report, so a case can make the CLI see a full context window. */
+  readonly inputTokens?: MockOptions["inputTokens"];
   /** The prompt-cache read every reply of the mock reports in its usage, so the CLI takes its cache to be warm. */
   readonly cacheReadTokens?: number;
   /** Makes the mock answer a Bedrock streaming request in AWS event-stream framing, so a Bedrock client gets a reply it accepts; `"untyped"` leaves the content type header out of that reply. */
@@ -120,6 +124,11 @@ export interface EffectCase {
   readonly signedIn?: true;
   /** A run made first on the same page, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. It runs in the case's mode, except that a case under Claude Code's own sign-in prepares on the gateway. */
   readonly setup?: SetupRun;
+  /** A run made last on the same page, without a reset, for what only a later run can read, such as the size of the transcript the real run left. It is given none of the case's own flags or variables, and the view holds its tool results as `afterResults`. */
+  readonly after?: Readonly<{
+    flags?: string;
+    plan: (context: Readonly<StepContext>) => Step | undefined;
+  }>;
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;
 }

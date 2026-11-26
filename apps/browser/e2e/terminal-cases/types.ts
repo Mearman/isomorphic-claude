@@ -5,18 +5,25 @@ import type { SignInSpec, TerminalStep, TerminalView } from "../terminal-run.ts"
 export interface TerminalConditions {
   /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it, `{mockUrl}` for the mock's own origin. */
   readonly env?: string;
-  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage its replies report, an MCP server, held paths and the token its token endpoint hands out. A case with these gets a mock of its own. */
+  /** How the mock model answers besides its script: faults, a Bedrock stream, the usage and text of its replies, an MCP server and a model list, held paths and the token its token endpoint hands out. A case with these gets a mock of its own. */
   readonly mock?: Readonly<
     Pick<
       MockOptions,
-      "fault" | "bedrockStream" | "inputTokens" | "mcp" | "holdPaths" | "oauthToken"
+      | "fault"
+      | "bedrockStream"
+      | "inputTokens"
+      | "reply"
+      | "mcp"
+      | "models"
+      | "holdPaths"
+      | "oauthToken"
     >
   >;
   /** The tool calls of a printed message sent before the interactive run, on the same page and after the conversation is reset, which prepare what the run needs at its start (settings under `/home/user`), because the page's files outlive one run. */
   readonly setup?: (context: Readonly<StepContext>) => Step | undefined;
   /** Print runs in exact mode made first on the same page, each with its words as its whole argument list, so what they leave (a server `claude mcp add` added) is there when the interactive run starts. `{mockUrl}` stands for the mock's own origin. */
   readonly commands?: readonly string[];
-  /** Extra flags, as typed; `{mockUrl}` stands for the mock's own origin. */
+  /** Extra flags, as typed; `{mock}` stands for the same address as in `env`, `{mockUrl}` for the mock's own origin. */
   readonly flags?: string;
   /** Tool calls the mock model makes, one per turn, before it answers; without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
@@ -24,6 +31,8 @@ export interface TerminalConditions {
   readonly steps?: readonly TerminalStep[];
   /** A screen the run shows in place of its prompt: the run is read there and stopped. */
   readonly stopAt?: RegExp;
+  /** For a run whose first drawing is held back: the screen is read this long after the terminal opens, as `first`, and the run is stopped. */
+  readonly heldMs?: number;
   /** Set when the run ends on its own before any prompt: it is read once it has. */
   readonly exits?: true;
   /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, which the page server relays to the shared mock. */
