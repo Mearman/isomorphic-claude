@@ -65,7 +65,8 @@ export interface RunOptions {
   readonly auth: Auth;
   readonly model: string;
   readonly effort: string;
-  readonly minutes: number;
+  /** The time limit of the run in minutes; absent means the run has none. */
+  readonly minutes?: number;
   /** The extra flags, split into words. */
   readonly flags: readonly string[];
   /** The extra environment variables. */
@@ -81,7 +82,7 @@ export type Validation =
 export const MIN_PORT = 1024;
 /** The highest port there is. */
 export const MAX_PORT = 65535;
-/** The time limit, in minutes, when the field holds no usable number. */
+/** The time limit, in minutes, the page starts with. */
 export const DEFAULT_MINUTES = 15;
 /** The effort level when the field is empty. */
 export const DEFAULT_EFFORT = "medium";
@@ -260,7 +261,17 @@ export interface ValidationContext {
   readonly exact?: boolean;
 }
 
-/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an unusable limit means fifteen minutes. In exact mode the flags the page owns in its default mode may be typed too. */
+/** The time limit the field holds: none when it is empty, else a number of minutes above zero. */
+function checkLimit(text: string): { readonly minutes?: number } | string {
+  if (text.trim() === "") return {};
+  const minutes = Number(text);
+
+  return Number.isFinite(minutes) && minutes > 0
+    ? { minutes }
+    : "the time limit is a number of minutes above 0, or empty for no limit";
+}
+
+/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an empty limit means no limit and any other limit must be a number of minutes above zero. In exact mode the flags the page owns in its default mode may be typed too. */
 export function validateOptions(
   options: Options,
   { credential = noCredential, exact = false }: ValidationContext = {},
@@ -271,7 +282,8 @@ export function validateOptions(
   if (typeof flags === "string") return { ok: false, message: flags };
   const env = checkEnv(options.env, auth.kind !== "signIn");
   if (typeof env === "string") return { ok: false, message: env };
-  const minutes = Number(options.limit);
+  const limit = checkLimit(options.limit);
+  if (typeof limit === "string") return { ok: false, message: limit };
 
   return {
     ok: true,
@@ -279,7 +291,7 @@ export function validateOptions(
       auth,
       model: options.model.trim(),
       effort: options.effort.trim() || DEFAULT_EFFORT,
-      minutes: minutes || DEFAULT_MINUTES,
+      ...limit,
       flags,
       env,
     },
@@ -340,7 +352,11 @@ export interface SmokeScenarioInput {
 /** The scenario that boots a candidate bundle once with `args`, in the same shim environment as a message, with the time the smoke test allows. */
 export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInput): Scenario {
   return {
-    args: [...args],
+    args: [
+      ...asked,
+      ...(exact ? [] : pageArgs(options, sessionId, terminal !== undefined)),
+      ...options.flags,
+    ],
     env: { ...BASE_ENV, DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1" },
     files: seedFiles(STARTING_FILES),
     cwd: "/work",
@@ -436,11 +452,7 @@ export function buildScenario({
         ];
 
   return {
-    args: [
-      ...asked,
-      ...(exact ? [] : pageArgs(options, sessionId, terminal !== undefined)),
-      ...options.flags,
-    ],
+    args: [...asked, ...(exact ? [] : pageArgs(options, sessionId, terminal !== undefined)), ...options.flags],
     env: {
       ...BASE_ENV,
       ...(terminal === undefined ? {} : { TERM: "xterm-256color" }),
@@ -450,7 +462,7 @@ export function buildScenario({
     },
     files: seedFiles(files),
     cwd: "/work",
-    timeoutMs: options.minutes * MS_PER_MINUTE,
+    ...(options.minutes === undefined ? {} : { timeoutMs: options.minutes * MS_PER_MINUTE }),
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
     relay: `${origin}${RELAY_PREFIX}`,
     loopback: bridgeBase(origin),

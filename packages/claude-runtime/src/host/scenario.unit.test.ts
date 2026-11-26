@@ -26,8 +26,15 @@ describe("validateOptions", () => {
     });
   });
 
-  it("trims the model, defaults an empty effort to medium and an unusable limit to fifteen minutes", () => {
-    expect(validateOptions(options({ model: " m ", effort: " ", limit: "x" }))).toEqual({
+  it.each(["x", "0", "-1", "Infinity"])("rejects the time limit %j", (limit) => {
+    expect(validateOptions(options({ limit }))).toEqual({
+      ok: false,
+      message: "the time limit is a number of minutes above 0, or empty for no limit",
+    });
+  });
+
+  it("trims the model and defaults an empty effort to medium", () => {
+    expect(validateOptions(options({ model: " m ", effort: " " }))).toEqual({
       ok: true,
       value: {
         auth: { kind: "gateway", port: 18081 },
@@ -153,6 +160,14 @@ describe("buildScenario", () => {
     expect(scenario.env["CLAUDE_CODE_EFFORT_LEVEL"]).toBe("high");
     expect(scenario.timeoutMs).toBe(120_000);
     expect(scenario.cwd).toBe("/work");
+  });
+
+  it.each(["", "  "])("gives a run no time limit when the field holds %j", (limit) => {
+    const checked = validateOptions(options({ limit }));
+    if (!checked.ok) throw new Error(checked.message);
+
+    expect(checked.value).not.toHaveProperty("minutes");
+    expect(buildScenario({ ...input, options: checked.value })).not.toHaveProperty("timeoutMs");
   });
 
   it("starts the CLI interactive in a terminal, without -p and without resuming", () => {
