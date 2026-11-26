@@ -94,6 +94,8 @@ export interface EffectCase {
     flags?: string;
     plan: (context: Readonly<StepContext>) => Step | undefined;
   }>;
+  /** Set for a case of an output, a variable the CLI sets itself: the run shows it with or without the value the page passes, which `EFFECT_WITHOUT=1` then expects. */
+  readonly output?: true;
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;
 }

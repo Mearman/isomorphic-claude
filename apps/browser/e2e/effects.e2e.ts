@@ -551,7 +551,7 @@ export async function runEffects(): Promise<Outcome[]> {
       }
       previousSession = session;
       const shown = effect.shows(view);
-      const ok = (shown === undefined) === WITHOUT;
+      const ok = (shown === undefined) === (WITHOUT && effect.output !== true);
       console.log(`CASE ${ok ? "ok" : "FAIL"} ${name}`);
       outcomes.push({
         name,
