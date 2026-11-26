@@ -295,8 +295,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // On the Bedrock route with the mock as its base URL and signing skipped, the region of the small model, the credential cache and the model-access memory change nothing the mock receives.
     title: "Bedrock credential and model-access settings",
     given: { env: BEDROCK_ENV, bedrockStream: "eventstream" },
-    // The Bedrock route ends the run with exit 1 on the mock's reply whatever these say; what is compared is what each request carried.
-    status: "exit 1",
     env: {
       ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION: "eu-west-1",
       CLAUDE_CODE_SKIP_AWS_CRED_CACHE: "1",

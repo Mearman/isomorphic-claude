@@ -1378,7 +1378,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_AWS_CRED_CACHE": {
-      "reason": "the runner cannot honour it, found on trying: on the Bedrock route with AWS keys in the environment all three requests were signed with the same key id with and without the variable, because the cached chain and the uncached chain resolve the same keys; the two differ only for a credential source that changes between requests, and the page has no AWS config files, credential process or container credentials endpoint it controls",
+      "reason": "the runner cannot honour it, found on trying: on the Bedrock route with AWS keys in the environment every request was signed with the same key id with and without the variable, because the cached chain and the uncached chain resolve the same keys; the two differ only for a credential source that changes between requests, and the page has no AWS config files, credential process or container credentials endpoint it controls",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
