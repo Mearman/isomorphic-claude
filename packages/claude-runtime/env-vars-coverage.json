@@ -2025,8 +2025,9 @@
       "status": "unsupported"
     },
     "--channels": {
-      "reason": "works only on the remote machine provider, which the page cannot select: Needs the plugin installed on the machine; notifications are only heard during the one turn of the run.",
-      "status": "unsupported"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/remote-effects.e2e.ts"
     },
     "--chrome": {
       "reason": "It needs the Chrome extension's native-messaging host over a local socket, which the page cannot open and the remote machine does not have.",

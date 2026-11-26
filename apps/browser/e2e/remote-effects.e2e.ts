@@ -1,6 +1,7 @@
 import type { Outcome } from "./driver.ts";
 import { runRemote } from "./remote.e2e.ts";
 import { runSharedRefresh } from "./remote-auth-lock.ts";
+import { runChannel } from "./remote-channels.ts";
 import { REMOTE_EFFECT_COVERS } from "./remote-effect-covers.ts";
 
 /** What a stdio MCP server the CLI starts reports about the `E2E_PROBE` variable the CLI's own environment holds. */
@@ -48,6 +49,7 @@ async function spawnedBeforeFirstReady(env: Readonly<Record<string, string>>): P
 }
 
 const AUTH_LOCK_ASSERTION = `[effect:${REMOTE_EFFECT_COVERS.authRefreshLock}] with the variable set two CLI processes asking for a sign-in refresh at once each run the refresh command, and without it the two share one run`;
+const CHANNELS_ASSERTION = `[effect:${REMOTE_EFFECT_COVERS.channels}] with the flag naming a plugin a message its channel server pushes reaches the model, and without it the same server's message does not`;
 /** How often the refresh command runs for two processes that ask at once: once when they share it, once each when they do not. */
 const SHARED_RUNS = 1;
 const UNSHARED_RUNS = 2;
@@ -56,6 +58,7 @@ export const ASSERTIONS: readonly string[] = [
   ALLOWLIST_ASSERTION,
   BATCH_ASSERTION,
   AUTH_LOCK_ASSERTION,
+  CHANNELS_ASSERTION,
 ];
 
 /** Runs the CLI through the remote provider without and with each setting and compares what the machine and the model saw. */
@@ -67,6 +70,9 @@ export async function runRemoteEffects(): Promise<Outcome[]> {
 
   const shared = await runSharedRefresh({});
   const unshared = await runSharedRefresh({ CLAUDE_CODE_DISABLE_AUTH_REFRESH_LOCK: "1" });
+  const deaf = await runChannel(false);
+  const listening = await runChannel(true);
+  const called = (run: typeof deaf): boolean => run.exit === 0 && run.toolResult.includes("pong:");
 
   return [
     {
@@ -87,6 +93,11 @@ export async function runRemoteEffects(): Promise<Outcome[]> {
         shared.commandRuns === SHARED_RUNS &&
         unshared.commandRuns === UNSHARED_RUNS,
       detail: `without: ${shared.detail}; with: ${unshared.detail}`,
+    },
+    {
+      name: CHANNELS_ASSERTION,
+      ok: called(deaf) && called(listening) && !deaf.heard && listening.heard,
+      detail: `without: ${deaf.detail}; with: ${listening.detail}`,
     },
   ];
 }
