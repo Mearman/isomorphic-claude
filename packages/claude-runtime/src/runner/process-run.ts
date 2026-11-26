@@ -39,7 +39,7 @@ export interface ProcessRun {
   readonly files: (() => Record<string, string>) | undefined;
   /** The sign-in files the process holds (see `host/held.ts`), read once when it ends; none for a run that holds none. */
   readonly held: (() => Record<string, string>) | undefined;
-  /** Subscribes to what is typed at the process's terminal; read only when the scenario has one. */
+  /** Subscribes to what the page sends the process's standard input; read only when the scenario has a terminal or open input. */
   readonly input: (deliver: (message: TerminalInput) => void) => void;
 }
 
@@ -119,21 +119,20 @@ export function bridgePort(address: string, open: () => BridgedEnd | undefined):
 }
 
 /**
- * Joins the process's terminal to the page: what it writes is posted, and what is typed reaches its standard input. Keys typed before the shims have made that input wait for it. Returns a function that hands over any that are waiting.
+ * Joins the process's standard input to the page: what the page sends reaches it, and an end closes it. Input sent before the shims have made standard input waits for it, as does all of it until the shims' terminal hooks exist when the process has a terminal. Returns a function that hands over any that is waiting.
  */
-function connectTerminal(post: ProcessRun["post"], input: ProcessRun["input"]): () => void {
+export function connectInput(input: ProcessRun["input"], terminal: boolean): () => void {
   const waiting: TerminalInput[] = [];
   const flush = (): void => {
     const push = globalThis.__STDIN_PUSH;
     const resize = globalThis.__TTY_RESIZE;
-    if (push === undefined || resize === undefined) return;
+    const end = globalThis.__STDIN_END;
+    if (push === undefined || (terminal ? resize === undefined : end === undefined)) return;
     for (const message of waiting.splice(0)) {
       if (message.type === "input") push(message.data);
-      else resize(message.cols, message.rows);
+      else if (message.type === "resize") resize?.(message.cols, message.rows);
+      else end?.();
     }
-  };
-  globalThis.__TTY_WRITE = (bytes) => {
-    post({ type: "tty", data: new Uint8Array(bytes) });
   };
   input((message) => {
     waiting.push(message);
@@ -158,8 +157,17 @@ export async function runProcess({
     env: scenario.env,
     cwd: scenario.cwd,
     ...(scenario.tty === undefined ? {} : { tty: scenario.tty }),
+    ...(scenario.tty === undefined && scenario.stdin === "open" ? { stdin: "open" as const } : {}),
   };
-  const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
+  if (scenario.tty !== undefined) {
+    globalThis.__TTY_WRITE = (bytes) => {
+      post({ type: "tty", data: new Uint8Array(bytes) });
+    };
+  }
+  const flushInput =
+    scenario.tty === undefined && scenario.stdin !== "open"
+      ? undefined
+      : connectInput(input, scenario.tty !== undefined);
   if (scenario.relay !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
   }
@@ -211,7 +219,7 @@ export async function runProcess({
   const started = performance.now();
   await new Promise<void>((resolve) => {
     const poll = setInterval(() => {
-      terminal?.();
+      flushInput?.();
       if (!loaded || globalThis.__EXIT !== undefined || performance.now() - started >= limit) {
         clearInterval(poll);
         resolve();

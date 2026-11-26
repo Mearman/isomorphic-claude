@@ -140,10 +140,31 @@ describe("createProcess", () => {
     expect(process.stdin.isTTY).toBe(false);
   });
 
+  it("keeps open standard input open until __STDIN_END, carrying what __STDIN_PUSH writes", async () => {
+    const host: ProcessHost = {};
+    const process = createProcess({ stdin: "open" }, host);
+    const chunks: string[] = [];
+    let ended = false;
+    process.stdin.on("data", (chunk: unknown) => chunks.push(String(chunk)));
+    process.stdin.on("end", () => {
+      ended = true;
+    });
+    host.__STDIN_PUSH?.(new TextEncoder().encode('{"type":"user"}\n'));
+    await settle();
+    expect(chunks).toEqual(['{"type":"user"}\n']);
+    expect(ended).toBe(false);
+    expect(process.stdin.isTTY).toBe(false);
+    host.__STDIN_END?.();
+    await settle();
+    expect(ended).toBe(true);
+    expect(host.__TTY_RESIZE).toBeUndefined();
+  });
+
   it("does not install terminal hooks without a terminal", () => {
     const host: ProcessHost = {};
     createProcess({}, host);
     expect(host.__STDIN_PUSH).toBeUndefined();
+    expect(host.__STDIN_END).toBeUndefined();
     expect(host.__TTY_RESIZE).toBeUndefined();
   });
 });

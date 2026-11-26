@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { relayedFetch } from "./process-run.ts";
+import { afterEach, describe, expect, it } from "vitest";
+import type { TerminalInput } from "../host/protocol.ts";
+import { connectInput, relayedFetch } from "./process-run.ts";
 
 const RELAY = "http://127.0.0.1:5173/relay";
 
@@ -54,5 +55,46 @@ describe("relayedFetch", () => {
       "GET http://127.0.0.1:5173/gw/18081/v1/messages",
       "GET data:text/plain,hi",
     ]);
+  });
+});
+
+describe("connectInput", () => {
+  afterEach(() => {
+    delete globalThis.__STDIN_PUSH;
+    delete globalThis.__STDIN_END;
+    delete globalThis.__TTY_RESIZE;
+  });
+
+  it("holds open input sent before the shims made standard input, then delivers it and the end in order", () => {
+    const seen: string[] = [];
+    let deliver: ((message: TerminalInput) => void) | undefined;
+    const flush = connectInput((listener) => {
+      deliver = listener;
+    }, false);
+    deliver?.({ type: "input", data: new TextEncoder().encode("one\n") });
+    deliver?.({ type: "end" });
+    expect(seen).toEqual([]);
+    globalThis.__STDIN_PUSH = (bytes) => seen.push(new TextDecoder().decode(bytes)) > 0;
+    globalThis.__STDIN_END = () => {
+      seen.push("end");
+    };
+    flush();
+    expect(seen).toEqual(["one\n", "end"]);
+  });
+
+  it("waits, in a terminal, for the terminal's hooks as well as standard input", () => {
+    const seen: string[] = [];
+    let deliver: ((message: TerminalInput) => void) | undefined;
+    const flush = connectInput((listener) => {
+      deliver = listener;
+    }, true);
+    globalThis.__STDIN_PUSH = (bytes) => seen.push(new TextDecoder().decode(bytes)) > 0;
+    deliver?.({ type: "resize", cols: 80, rows: 24 });
+    expect(seen).toEqual([]);
+    globalThis.__TTY_RESIZE = (cols, rows) => {
+      seen.push(`${String(cols)}x${String(rows)}`);
+    };
+    flush();
+    expect(seen).toEqual(["80x24"]);
   });
 });
