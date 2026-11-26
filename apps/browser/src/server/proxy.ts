@@ -4,6 +4,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import net from "node:net";
 import type { Duplex } from "node:stream";
 import { z } from "zod";
+import { WebSocketServer } from "ws";
+import {
+  bridgeMessageSchema,
+  CLOSE_NOT_LISTENING,
+  LOOPBACK_PREFIX,
+  type BridgeMessage,
+} from "claude-runtime/host/loopback-bridge.ts";
 import { AGENT_PREFIX } from "claude-runtime/host/machine.ts";
 import {
   isAnthropicHost,
@@ -247,12 +254,99 @@ export function proxyAgentUpgrade(
   });
 }
 
-/** Serves an upgrade request: a WebSocket to the sandbox agent relay from this page's origin is relayed, and every other upgrade is refused with 403. */
+/** Serves an upgrade request: a WebSocket from this page's origin to the sandbox agent relay is relayed, one to the loopback bridge is bridged, and every other upgrade is refused with 403. */
 export function handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
   const url = request.url ?? "/";
+  if (isLoopbackBridgeUrl(url)) {
+    const target = isSameOrigin(request) ? loopbackBridgeTarget(url) : undefined;
+    if (target === undefined) refuseUpgrade(socket);
+    else bridgeLoopback(request, socket, head, target.port);
+
+    return;
+  }
   const target = isAgentUrl(url) && isSameOrigin(request) ? agentTarget(url) : undefined;
   if (target === undefined) refuseUpgrade(socket);
   else proxyAgentUpgrade(request, socket, head, target);
+}
+
+const loopbackBridgeUrlSchema = relayUrlSchema(LOOPBACK_PREFIX);
+
+/** Whether a request URL belongs to the loopback bridge, so a malformed one is refused. */
+export function isLoopbackBridgeUrl(url: string): boolean {
+  return url === LOOPBACK_PREFIX || url.startsWith(`${LOOPBACK_PREFIX}/`);
+}
+
+/** The port a loopback bridge URL (`/loopback/<port>`) names, under the gateway relay's guard: a decimal port from 1024 to 65535, on 127.0.0.1. */
+export function loopbackBridgeTarget(url: string): GatewayTarget | undefined {
+  const parsed = loopbackBridgeUrlSchema.safeParse(url);
+
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** The most a WebSocket close reason may hold, in bytes. */
+const MAX_CLOSE_REASON = 120;
+
+/** The WebSocket server the bridges are upgraded to: it listens on nothing of its own. */
+const bridgeSockets = new WebSocketServer({ noServer: true });
+
+/**
+ * Serves a loopback bridge (see `loopback-bridge.ts`): upgrades `request` to a WebSocket, listens on `port` of 127.0.0.1 for as long as it stays open, and carries each connection that port accepts over it, both ways. A port it cannot listen on (one in use) closes the WebSocket with `CLOSE_NOT_LISTENING` and the reason; closing either way stops the listener and ends its connections.
+ */
+export function bridgeLoopback(
+  request: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+  port: number,
+): void {
+  bridgeSockets.handleUpgrade(request, socket, head, (bridge) => {
+    const connections = new Map<number, net.Socket>();
+    let next = 0;
+    const send = (message: Readonly<BridgeMessage>): void => {
+      if (bridge.readyState === bridge.OPEN) bridge.send(JSON.stringify(message));
+    };
+    const listener = net.createServer((connection) => {
+      const id = next;
+      next += 1;
+      connections.set(id, connection);
+      send({ type: "open", id });
+      connection.on("data", (chunk: Buffer) => {
+        send({ type: "data", id, data: chunk.toString("base64") });
+      });
+      connection.on("end", () => {
+        send({ type: "end", id });
+      });
+      connection.on("close", () => {
+        connections.delete(id);
+      });
+      connection.on("error", () => {
+        connection.destroy();
+      });
+    });
+    listener.once("error", (error) => {
+      bridge.close(CLOSE_NOT_LISTENING, error.message.slice(0, MAX_CLOSE_REASON));
+    });
+    listener.listen(port, GATEWAY_HOST);
+    bridge.on("message", (raw: Buffer) => {
+      const parsed = bridgeMessageSchema.safeParse(jsonOf(raw.toString("utf8")));
+      if (!parsed.success) return;
+      const connection = connections.get(parsed.data.id);
+      if (parsed.data.type === "data") connection?.write(Buffer.from(parsed.data.data, "base64"));
+      else if (parsed.data.type === "end") connection?.end();
+    });
+    bridge.on("close", () => {
+      listener.close();
+      for (const connection of connections.values()) connection.destroy();
+    });
+  });
+}
+
+/** A message's text read as JSON, or undefined when it is not JSON, which the bridge ignores as it ignores any message it does not know. */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 /** What the host relay may reach: Anthropic's hosts over https and this machine's loopback ports from 1024 to 65535 always, the hosts the server's own configuration lists, and with `anyHost` every host. A page cannot change it: it is the server's setting, read when the server starts. */

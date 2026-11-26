@@ -2,6 +2,7 @@ import type { Page } from "playwright-core";
 import { startMockMessages, type MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
 import { chooseKind, setGateway, waitForPage, type Outcome } from "./driver.ts";
+import { runWith } from "./effects.e2e.ts";
 import { TERMINAL_CASES } from "./terminal-cases/cases.ts";
 import { terminalFingerprint } from "./terminal-cases/fingerprint.ts";
 import { terminalSlice } from "./terminal-cases/slices.ts";
@@ -133,9 +134,22 @@ async function runUnder(
             : { script: "tools", plan: conditions.plan }),
         });
   const mock = own ?? text;
+  const mockUrl = `http://127.0.0.1:${String(mock.port)}`;
   if (conditions.setup !== undefined) await prepare(page, conditions.setup);
   await setGateway(page, mock.port);
   await setCredential(page, conditions.firstParty === true);
+  if (conditions.commands !== undefined) {
+    await page.click("#interactive");
+    await conditions.commands.reduce(async (earlier, words) => {
+      await earlier;
+      await runWith(page, mock.port, "", {
+        exact: true,
+        flags: words.replaceAll("{mockUrl}", mockUrl),
+        loaded: true,
+      });
+    }, Promise.resolve());
+    await page.click("#interactive");
+  }
   if ((await page.getAttribute("#exact", "aria-pressed")) !== String(conditions.exact === true)) {
     await page.click("#exact");
   }
@@ -145,8 +159,8 @@ async function runUnder(
       page,
       mock,
       {
-        env: (conditions.env ?? "").replaceAll("{mock}", address),
-        flags: conditions.flags ?? "",
+        env: (conditions.env ?? "").replaceAll("{mock}", address).replaceAll("{mockUrl}", mockUrl),
+        flags: (conditions.flags ?? "").replaceAll("{mockUrl}", mockUrl),
         steps: conditions.steps ?? [MESSAGE],
         stopAt: conditions.stopAt,
         exits: conditions.exits,
@@ -183,6 +197,9 @@ async function runCase(
               : { firstParty: terminalCase.firstParty }),
             ...(terminalCase.stops === undefined ? {} : { stops: terminalCase.stops }),
             flags: terminalCase.givenFlags ?? "",
+            ...((terminalCase.commandsWithout ?? terminalCase.commands) === undefined
+              ? {}
+              : { commands: terminalCase.commandsWithout ?? terminalCase.commands }),
             ...(terminalCase.exact === undefined
               ? {}
               : {

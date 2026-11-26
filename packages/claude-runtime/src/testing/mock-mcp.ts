@@ -1,6 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
 import { CORS, sendJson } from "./mock-http.ts";
+import type { McpOAuth } from "./mock-oauth.ts";
 
 /** One tool the mock's MCP server offers. */
 export interface McpTool {
@@ -17,6 +18,8 @@ export interface McpServer {
   readonly tools: readonly McpTool[];
   /** How long `initialize` is held before it is answered, in milliseconds, so a connection that gives up sooner fails. Defaults to none. */
   readonly initializeDelayMs?: number;
+  /** Makes the server one an OAuth sign-in guards: `/mcp` answers 401 with a pointer to its protected-resource metadata until a request carries `Bearer <accessToken>`, and the mock is the authorisation server too (see `MCP_OAUTH_PREFIX`): its metadata, a client registration, an authorisation endpoint that redirects straight back with a code, and a token endpoint that trades the code for the access token. */
+  readonly oauth?: McpOAuth;
 }
 
 /** The parts of an MCP JSON-RPC message the mock reads. */
