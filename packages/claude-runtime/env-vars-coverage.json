@@ -2042,9 +2042,10 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "USE_BUILTIN_RIPGREP": {
-      "reason": "the runner cannot honour it, found on trying: Claude Code runs a ripgrep of its own only when it is a standalone executable (it checks Bun.isStandaloneExecutable), which the shims present it as not being, so with the variable at 0 and without it Glob ran the machine's ripgrep on a sandbox agent, as it does in the page; presenting the process as the standalone executable with its embedded ripgrep is a change to the presented process identity, not the machine",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/machine.e2e.ts"
+      "evidence": "observed",
+      "note": "the process presents itself as Claude Code's standalone executable (Bun.isStandaloneExecutable, and process.execPath at a file the shims run as the executable's embedded ripgrep when it is started as rg), so by default Glob runs the executable's own ripgrep; at 0 it runs the machine's /usr/bin/rg, which a stand-in recording each of its runs shows",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/standalone.ts"
     },
     "VERTEX_REGION_CLAUDE_3_5_HAIKU": {
       "evidence": "observed",

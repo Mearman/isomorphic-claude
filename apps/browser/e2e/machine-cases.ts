@@ -491,28 +491,6 @@ export const MACHINE_CASES: readonly MachineCase[] = [
         : undefined,
   },
   {
-    kind: "limit",
-    names: ["USE_BUILTIN_RIPGREP"],
-    // The CLI runs its own ripgrep only when it is a standalone executable, which the shims present it as not being, so it runs the machine's ripgrep either way.
-    given: {
-      prepare: (dirs: Readonly<MachineDirs>): void => {
-        script(
-          path.join(dirs.bin, "rg"),
-          `#!/bin/sh\necho system-ripgrep >> ${JSON.stringify(path.join(dirs.root, "rg.log"))}\nexec ${JSON.stringify(ripgrepBinary())} "$@"\n`,
-        );
-      },
-      plan: steps({ tool: "Glob", input: { pattern: "**/*.txt" } }),
-    },
-    setting: { env: "USE_BUILTIN_RIPGREP=0" },
-    observe: ({ toolResults, dirs }: Readonly<MachineView>): string => {
-      const calls = machineText(path.join(dirs.root, "rg.log"))
-        .split("\n")
-        .filter((line) => line !== "").length;
-
-      return calls === 0 ? "" : `the machine's ripgrep ran for Glob: ${toolResults[0]?.text ?? ""}`;
-    },
-  },
-  {
     kind: "effect",
     covers: ["CLAUDE_CODE_BASH_EDIT_DIFF"],
     // Off by default under the page's permission mode; on, the CLI looks for what a Bash step changed in the repository and reports it with the step's result, which the stream carries.
