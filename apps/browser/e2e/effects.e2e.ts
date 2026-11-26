@@ -22,6 +22,7 @@ import { selection, type Range } from "./effect-cases/slices.ts";
 import { withoutCovered } from "./effect-cases/without.ts";
 import {
   assertSetupRan,
+  RELAYED_HOSTS,
   SETUP_PERMISSIONS,
   type EffectCase,
   type RunView,
@@ -306,6 +307,8 @@ async function runCase(
     effect.pluginZip === undefined &&
     effect.credential === undefined &&
     effect.oauthToken === undefined &&
+    effect.holdPaths === undefined &&
+    effect.features === undefined &&
     setup?.onCaseMock === undefined
       ? undefined
       : await startMockMessages({
@@ -317,6 +320,8 @@ async function runCase(
           ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
           ...(effect.oauthToken === undefined ? {} : { oauthToken: effect.oauthToken }),
+          ...(effect.holdPaths === undefined ? {} : { holdPaths: effect.holdPaths }),
+          ...(effect.features === undefined ? {} : { features: effect.features }),
         });
   try {
     const mock = own ?? text;
@@ -483,6 +488,7 @@ export async function runEffects(): Promise<Outcome[]> {
   const harness = await startHarness({
     mock: ["text"],
     anthropicUpstream: () => `http://127.0.0.1:${String(upstream.current)}`,
+    relayHosts: RELAYED_HOSTS,
   });
   try {
     const [mock] = harness.mocks;

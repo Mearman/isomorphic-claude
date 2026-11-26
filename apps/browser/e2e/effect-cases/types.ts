@@ -7,6 +7,15 @@ import type {
 } from "claude-runtime/testing/mock-server.ts";
 import type { McpServer } from "claude-runtime/testing/mock-mcp.ts";
 
+/** A public host a case names as a download for WebFetch: the page server's relay admits it, as its configuration lists it, and reaches the case's mock in its place. */
+export const DOWNLOAD_HOST = "download.example.com";
+
+/** The host Claude Code posts its error reports to, which the page server's relay admits in the effects script and sends to the case's mock in its place. */
+export const ERROR_INTAKE_HOST = "http-intake.logs.us5.datadoghq.com";
+
+/** The hosts besides Anthropic's that the effects script's page server relays, each to the mock of the case in progress. */
+export const RELAYED_HOSTS: readonly string[] = [DOWNLOAD_HOST, ERROR_INTAKE_HOST];
+
 /** What a case can see of the run it drove: everything the page and the mock model recorded. */
 export interface RunView {
   /** The last request the CLI made for its own turn (one that carries tools), when it made one. */
@@ -87,6 +96,10 @@ export interface EffectCase {
   readonly minutes?: number;
   /** Makes the mock serve a plugin archive at `{mock}/plugin.zip` holding these files, by path, so `--plugin-url` has something to fetch. */
   readonly pluginZip?: Readonly<Record<string, string>>;
+  /** Makes the mock hold every request for these paths unanswered, so a download the CLI makes from `{mock}` or `DOWNLOAD_HOST` ends only by the CLI's own deadline. */
+  readonly holdPaths?: readonly string[];
+  /** Feature flags the mock serves where Claude Code downloads them on a first-party run, by name with the value each takes. */
+  readonly features?: Readonly<Record<string, unknown>>;
   /** A run made first on the same page, whose tool `plan` prepares what the real run needs at startup (a `CLAUDE.md`, a plugin directory, settings files under `/home/user/.claude`), because the page's file system outlives one run. It runs in the case's mode, except that a case under Claude Code's own sign-in prepares on the gateway. */
   readonly setup?: SetupRun;
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
