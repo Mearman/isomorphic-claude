@@ -47,14 +47,18 @@ export interface MockOptions {
    * Makes a request to `/v1/messages` fail, stall or be refused instead of being answered. It is called once per such request, in order, with the 1-based count of those requests so far and the request's summary, and returns what to do: `undefined` answers normally, and any other value is one of the shapes `Fault` describes.
    */
   fault?: (attempt: number, request: Readonly<RequestSummary>) => Fault | undefined;
-  /** The input token count every reply reports as its usage, where the CLI reads how full the conversation is (what drives compaction). Defaults to a small fixed count. */
-  inputTokens?: number;
+  /** The text a request that carries tools is answered with in place of the script's own last reply, so a test can make the CLI draw a reply of a given shape, such as markdown or more lines than a screen holds. */
+  reply?: string;
+  /** The input token count a reply reports as its usage, where the CLI reads how full the conversation is (what drives compaction): one count for every reply, or a function of the 1-based count of requests to `/v1/messages` so far, so that only some replies fill the context. Defaults to a small fixed count. */
+  inputTokens?: number | ((attempt: number) => number);
   /** The prompt-cache read count every reply reports in its usage (`cache_read_input_tokens`), as a reply that read the conversation from the prompt cache does: what the CLI reads to know its cache is warm. Unset: the usage names no cache read. */
   cacheReadTokens?: number;
   /** Answers Bedrock model requests: a streaming one (`/model/<id>/invoke-with-response-stream`) with the reply in AWS event-stream framing, the body a Bedrock client expects (`"eventstream"` names that framing in the `content-type` header and `"untyped"` leaves the header out), and a plain one (`/model/<id>/invoke`) with a JSON message; `fault` sees both. Unset: those paths get an empty JSON reply, which a Bedrock client rejects on its content type when it asked to stream. */
   bedrockStream?: "eventstream" | "untyped";
   /** Serves an MCP server over HTTP at `/mcp` (JSON-RPC in the Streamable HTTP transport, one JSON reply per request), offering these tools, so a run that declares it with `--mcp-config` connects and can call them. Unset: `/mcp` gets the same empty JSON reply as any other path. */
   mcp?: Readonly<McpServer>;
+  /** Answers `GET /v1/models` with these model ids, each under the display name `<id> (mock)`, after `delayMs` milliseconds (none unless given). Unset: that path gets an empty JSON reply. */
+  models?: { readonly ids: readonly string[]; readonly delayMs?: number };
   /** Serves a plugin archive at `/plugin.zip`: a ZIP of these files, by path. Unset: that path gets the same empty JSON reply as any other. */
   pluginZip?: Readonly<Record<string, string>>;
   /** Answers the OAuth token endpoint (`POST /v1/oauth/token`, where the sign-in service takes a refresh or a code and the federation exchange takes an identity token) as a service that accepts the grant: this access token, a refresh token, an hour's lifetime and the scopes the request asked for. Unset: that path gets the same empty JSON reply as any other, which no client takes for a token. */
@@ -633,6 +637,7 @@ export async function startMockMessages(
   const requests: RequestSummary[] = [];
   const timers = new Set<NodeJS.Timeout>();
   const elicitations: PendingRequests = new Map();
+  const tasks: Parameters<typeof serveMcp>[1]["tasks"] = new Map();
   let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
   let messageCount = 0;
   let latestResults: readonly ToolResult[] = [];
@@ -663,7 +668,10 @@ export async function startMockMessages(
     const id = `msg_mock${String(messageCount)}`;
     const common = {
       id,
-      inputTokens: options.inputTokens ?? INPUT_TOKENS,
+      inputTokens:
+        typeof options.inputTokens === "function"
+          ? options.inputTokens(attempts)
+          : (options.inputTokens ?? INPUT_TOKENS),
       ...(options.cacheReadTokens === undefined
         ? {}
         : { cacheReadTokens: options.cacheReadTokens }),
@@ -726,7 +734,7 @@ export async function startMockMessages(
 
       return;
     }
-    const reply = script === "tools" ? TOOLS_DONE_REPLY : TEXT_REPLY;
+    const reply = options.reply ?? (script === "tools" ? TOOLS_DONE_REPLY : TEXT_REPLY);
     sendMessage(
       response,
       request,
@@ -798,8 +806,28 @@ export async function startMockMessages(
       serveMcpOAuth(request, response, { url, raw, oauth, mcpPath: MCP_PATH })
     )
       return;
+    if (options.models !== undefined && method === "GET" && url.split("?")[0] === "/v1/models") {
+      const { ids, delayMs = 0 } = options.models;
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        sendJson(response, {
+          data: ids.map((id) => ({ type: "model", id, display_name: `${id} (mock)` })),
+          has_more: false,
+        });
+      }, delayMs);
+      timers.add(timer);
+
+      return;
+    }
     if (options.mcp !== undefined && url.split("?")[0] === MCP_PATH) {
-      serveMcp(response, { method, raw, server: options.mcp, timers, pending: elicitations });
+      serveMcp(response, {
+        method,
+        raw,
+        server: options.mcp,
+        timers,
+        pending: elicitations,
+        tasks,
+      });
 
       return;
     }
