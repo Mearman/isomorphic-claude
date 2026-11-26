@@ -309,6 +309,9 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
               onAnswer={(requestId, answer) => {
                 dispatch({ type: "permission", requestId, answer });
               }}
+              onInput={(requestId, answer) => {
+                dispatch({ type: "input", requestId, answer });
+              }}
               onEndInput={() => {
                 dispatch({ type: "end-input" });
               }}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  answerInput,
   answerPermission,
   INITIALIZE_REQUEST,
   NOTIFICATION_CALLBACK,
@@ -126,7 +127,7 @@ describe("the page as an SDK host", () => {
         subtype: "hook_callback",
         callback_id: NOTIFICATION_CALLBACK,
         input: { hook_event_name: "Notification", message: "Claude needs your permission" },
-      }) + request("e1", { subtype: "elicitation" }),
+      }) + request("e1", { subtype: "request_user_dialog" }),
     );
     expect(host.shown).toEqual(["Claude needs your permission"]);
     expect(parsed(host.outbox)).toMatchObject([
@@ -142,6 +143,28 @@ describe("the page as an SDK host", () => {
     const whole = readOutput(half, `{"type":"system"}\n${line}`);
     expect(whole.pending).toHaveLength(1);
     expect(readOutput(whole, `{"type":"system"}\n${line}`)).toBe(whole);
+  });
+
+  it("holds an MCP server's request for input until the person declines or cancels it, and drops one the CLI cancels", () => {
+    const asking = request("i1", {
+      subtype: "elicitation",
+      mcp_server_name: "probe",
+      message: "Pick one",
+    });
+    const host = readOutput(written(startHost(""), 1), asking);
+    expect(host.inputs).toEqual([{ requestId: "i1", server: "probe", message: "Pick one" }]);
+    expect(host.outbox).toEqual([]);
+    expect(parsed(answerInput(host, "i1", "decline").outbox)).toEqual([
+      {
+        type: "control_response",
+        response: { subtype: "success", request_id: "i1", response: { action: "decline" } },
+      },
+    ]);
+    const cancelled = readOutput(
+      host,
+      `${asking}${JSON.stringify({ type: "control_cancel_request", request_id: "i1" })}\n`,
+    );
+    expect(cancelled.inputs).toEqual([]);
   });
 
   it("queues each further message from the person", () => {

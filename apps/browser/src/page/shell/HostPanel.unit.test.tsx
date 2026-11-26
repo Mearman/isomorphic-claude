@@ -10,6 +10,7 @@ afterEach(cleanup);
 const host: HostState = {
   read: 0,
   pending: [{ requestId: "r1", toolName: "Write", input: { file_path: "/work/a" } }],
+  inputs: [],
   shown: ["build finished"],
   outbox: [],
   ended: false,
@@ -27,6 +28,26 @@ describe("HostPanel", () => {
     expect(onEndInput).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Write/u).textContent).toContain("/work/a");
     expect(screen.getByText("build finished")).toBeTruthy();
+  });
+
+  it("shows an MCP server's request for input and declines it on request", async () => {
+    const onInput = vi.fn<(requestId: string, answer: "decline" | "cancel") => void>();
+    render(
+      <HostPanel
+        host={{
+          ...host,
+          pending: [],
+          inputs: [{ requestId: "e1", server: "probe", message: "Pick one" }],
+        }}
+        onAnswer={vi.fn<(requestId: string, answer: PermissionAnswer) => void>()}
+        onInput={onInput}
+        onEndInput={vi.fn<() => void>()}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+
+    expect(screen.getByText(/probe asks: Pick one/u)).toBeTruthy();
+    expect(onInput).toHaveBeenCalledWith("e1", "decline");
   });
 
   it("offers no end once the input has ended", () => {
