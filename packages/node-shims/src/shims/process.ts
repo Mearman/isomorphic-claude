@@ -1,6 +1,7 @@
 /**
  * The `process` object for the browser. The host page sets `globalThis.__PROCESS_INIT = { argv, env, cwd, tty }` before the bundle loads. Creating the object is separate from installing it: `createProcess` has no effect on the page, `installProcess` (run by `process-global.ts`) makes it the global `process` and patches the other globals the CLI expects.
  */
+import { bunRequestInit } from "./bun-fetch.ts";
 import { Buffer } from "buffer";
 import { toBuffer } from "./bytes.ts";
 import EventEmitter from "./events.ts";
@@ -464,7 +465,7 @@ export function installProcess(host: InstallHost, installed: ShimProcess = shimP
       const target = typeof input === "string" || input instanceof URL ? String(input) : input.url;
       host.__LOG?.(`fetch ${init?.method ?? "GET"} ${target}`);
 
-      return originalFetch(input, init);
+      return originalFetch(input, await bunRequestInit(init));
     };
   }
   host.process = installed;

@@ -1,6 +1,7 @@
 import http from "node:http";
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
+import { createGunzip } from "node:zlib";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
@@ -780,7 +781,10 @@ export async function startMockMessages(
 
       return;
     }
-    const raw = await text(request);
+    // A client that compresses its request body says so in `content-encoding`; the body is read as the JSON it carries either way, and the header stays in the summary.
+    const raw = await text(
+      request.headers["content-encoding"] === "gzip" ? request.pipe(createGunzip()) : request,
+    );
     const sent = parseRequest(raw);
     const summary = summarise(method, url, sent, request.headers);
     const rpc =
