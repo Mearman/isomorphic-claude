@@ -1548,7 +1548,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: it bounds the dialog requests (request_user_dialog) the CLI forwards to an SDK host, and none arises in a run the page hosts: a permission request and an AskUserQuestion call both come as can_use_tool requests, which it does not bound (the native Linux 2.1.328 CLI left a Write and an AskUserQuestion request each unanswered past 40 seconds with it at 5000), and no MCP server the runner's mock serves asks the CLI for input",
+      "reason": "the runner cannot honour it, found on trying: it bounds the dialog requests (request_user_dialog) the CLI forwards to an SDK host, and nothing the page or its mock can provide raises one. In a run the page hosts, an MCP server of the mock that asks for input during a tool call reaches the page as an elicitation request, which waited unanswered until the page's time limit with it at 5000 as without it; on the native Linux 2.1.328 CLI as an SDK host, a permission request, an AskUserQuestion call, ExitPlanMode in plan mode and a stdio MCP server's elicitation each came as can_use_tool or elicitation, never as a dialog request, with or without CLAUDE_CODE_REMOTE=true and with every candidate dialog kind declared in initialize, and none was bounded by it",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },

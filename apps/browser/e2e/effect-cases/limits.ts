@@ -42,6 +42,19 @@ function steps(...calls: readonly Step[]): (context: Readonly<StepContext>) => S
   return (context) => calls[context.results.length];
 }
 
+/** A plan that loads the mock MCP server's deferred `ask` tool when it has to, calls it once and then finishes. */
+function callAsk({ toolNames, results }: Readonly<StepContext>): Step | undefined {
+  const offered = toolNames.includes("mcp__probe__ask");
+  const loaded = results.some((result) => result.text.includes("tool_reference"));
+  if (results.length === 0 && !offered) {
+    return { tool: "ToolSearch", input: { query: "select:mcp__probe__ask" } };
+  }
+
+  return offered && results.length === (loaded ? 1 : 0)
+    ? { tool: "mcp__probe__ask", input: {} }
+    : undefined;
+}
+
 /** The requests of a run that went somewhere other than the model's messages endpoint, as `METHOD path`. */
 function sideRequests(view: Readonly<RunView>, pattern: Readonly<RegExp>): readonly string[] {
   return view.requests
@@ -406,20 +419,30 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT: "1" },
   },
   {
-    // The page hosts the run and leaves its permission request unanswered: the request is a can_use_tool request, which the variable does not bound, and no dialog request the variable bounds arrives.
+    // The page hosts the run and the mock's MCP server asks for input during a tool call: the CLI passes that to the page as an elicitation request, not the dialog request the variable bounds, so with it as without it the request waits unanswered until the page's time limit.
     title: "user dialog timeout",
     given: {
       exact: true,
       host: { permissions: "none" },
-      flags:
-        "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio",
-      plan: steps({ tool: "Write", input: { file_path: "/work/hosted.txt", content: "x" } }),
+      flags: `-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}' --allowedTools mcp__probe__ask`,
+      mcp: {
+        tools: [
+          { name: "ask", description: "Asks the person.", output: "asked", elicit: "Pick one" },
+        ],
+      },
+      plan: callAsk,
+      minutes: 1,
     },
+    status: "no exit",
     env: { CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS: "5000" },
-    contradicts: ({ raw }: Readonly<RunView>): string | undefined =>
-      raw.includes('"subtype":"request_user_dialog"')
-        ? "the CLI sent the page a dialog request"
-        : undefined,
+    contradicts: ({ raw }: Readonly<RunView>): string | undefined => {
+      if (raw.includes('"subtype":"request_user_dialog"'))
+        return "the CLI sent the page a dialog request";
+
+      return raw.includes('"subtype":"elicitation"')
+        ? undefined
+        : "no elicitation reached the page, so the run shows nothing about the request it would bound";
+    },
   },
   {
     // A Bash step's result and stream are the same with this: the head starts it turns off run only on Windows, or for a PowerShell tool the page's machine does not have.
