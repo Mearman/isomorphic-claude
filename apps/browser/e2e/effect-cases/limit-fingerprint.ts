@@ -6,8 +6,8 @@ const VOLATILE: readonly (readonly [pattern: RegExp, stand: string])[] = [
   [/\/tool-results\/[A-Za-z0-9]+/gu, "/tool-results/<id>"],
   [/\ba[0-9a-f]{16}\b/gu, "<agent id>"],
   [/\bwf_[0-9a-f]{8}-[0-9a-f]{3}\b/gu, "<workflow run id>"],
-  // A workflow's task id: a w and eight letters or digits, at least one a digit, which no word of the same length has.
-  [/\bw(?=[a-z]*\d)[a-z0-9]{8}\b/gu, "<workflow task id>"],
+  // A workflow's task id, where the CLI names it as one: a w and eight random letters or digits, which can be letters alone, so only its place tells it from a word.
+  [/(?<=Task ID: |<task-id>|\/tasks\/)w[a-z0-9]{8}\b/gu, "<workflow task id>"],
   [/<duration_ms>\d+<\/duration_ms>/gu, "<duration_ms><ms></duration_ms>"],
   [/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu, "<uuid>"],
   [/\bcch=[0-9a-f]+/giu, "cch=<hash>"],
