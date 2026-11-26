@@ -75,7 +75,7 @@ export type TerminalStep =
       readonly capture: string;
     }
   /**
-   * Types `text`, presses `keys`, waits for `shows`, and then does what a person's browser does with the sign-in address the screen shows (the first match of `link`, its first group, read across the screen's wrapped lines): opens it, and follows its redirect to the CLI's callback on this machine's loopback, under the callback's own host, as a browser does. Records how the callback answered as `<capture>-callback` (`answered <status>`, or `failed <reason>`), waits for `waitFor`, reads the screen as `capture` and leaves with Escape.
+   * Types `text`, presses `keys`, waits for `shows`, and then does what a person's browser does with the sign-in address the screen shows (the first match of `link`, its first group, read across the screen's wrapped lines): opens it, and follows its redirect to the CLI's callback on this machine's loopback, under the callback's own host, as a browser does. Records how the callback answered as `<capture>-callback` (`answered <status>`, or `failed <reason>`), waits for `waitFor` (reading the screen as it is when that never shows), reads the screen as `capture` and leaves with Escape.
    */
   | {
       readonly kind: "follow";
@@ -314,7 +314,8 @@ async function follow(
         ? `failed: the sign-in address answered ${String(redirect.status)} with no redirect`
         : await visitLoopback(location);
   }
-  await waitForScreen(page, step.waitFor);
+  // A sign-in that never comes back to the CLI (the run without the setting under test can end so) leaves the screen as it is: what it shows is read either way, and the case decides.
+  await waitForScreen(page, step.waitFor).catch(() => undefined);
   await sleep(SETTLE_MS);
   const read = { [step.capture]: await screenOf(page), [`${step.capture}-callback`]: callback };
   await press(page, ["Escape", "Escape"]);
