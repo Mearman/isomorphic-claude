@@ -14,8 +14,8 @@ const supported = z.object({
 const unsupported = z.object({
   status: z.literal("unsupported"),
   reason: z.string().min(1),
-  /** The repository path of the test that shows the runner refuses or ignores it as the reason says, when one does. */
-  test: z.string().optional(),
+  /** The repository path of the check that fails when the reason stops being true: a limit run, a bundle fact, a design-fact unit test or the page's reserved names. */
+  test: z.string().min(1),
 });
 
 /** What the committed manifest says of one environment variable or flag. */

@@ -11,7 +11,7 @@ import {
   waitForPage,
   type Outcome,
 } from "./driver.ts";
-import { TERMINAL_COVERS } from "./terminal-covers.ts";
+import { SYNC_SETTINGS, TERMINAL_COVERS } from "./terminal-covers.ts";
 
 /** How long the page may take to render its first control. */
 const PAGE_READY_TIMEOUT_MS = 30_000;
@@ -84,12 +84,6 @@ const AFTER_FIRST_STARTS = CREDENTIALS.length;
 
 /** The place of an assertion counted from the end of the list: the ones after the status panel's, whose number is the covered names'. */
 const FROM_END = { exit: 4, ownConversation: 3, syncLimit: 2, errors: 1 } as const;
-
-/** The settings that ask the CLI to fetch the account's skills at an interactive start. */
-const SYNC_SETTINGS: readonly string[] = [
-  "CLAUDE_CODE_SYNC_SKILLS=1",
-  "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS=20000",
-];
 
 /** The text of the terminal's screen. */
 async function screenOf(page: Page): Promise<string> {
@@ -274,7 +268,12 @@ export async function runTerminal(): Promise<Outcome[]> {
         outside.push(request.url());
     });
     const earlier = mock.requests.length;
-    await page.fill("#env", SYNC_SETTINGS.join("\n"));
+    await page.fill(
+      "#env",
+      Object.entries(SYNC_SETTINGS)
+        .map(([name, value]) => `${name}=${value}`)
+        .join("\n"),
+    );
     await page.click("#interactive");
     await page.click("#run");
     await page.waitForSelector("#terminal .xterm-rows", { timeout: SCREEN_TIMEOUT_MS });
