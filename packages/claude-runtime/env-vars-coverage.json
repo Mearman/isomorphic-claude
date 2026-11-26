@@ -219,7 +219,8 @@
     },
     "ANTHROPIC_MODEL": {
       "reason": "the runner cannot honour it, found on trying: the page always passes --model, which wins; --model default ignored the variable",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "ANTHROPIC_ORGANIZATION_ID": {
       "reason": "The page always injects an API key or OAuth token, which the CLI's documented authentication precedence ranks above federation (confirmed in https://code.claude.com/docs/en/authentication, Authentication precedence: ANTHROPIC_API_KEY is 3, CLAUDE_CODE_OAUTH_TOKEN is 5, profile and federation credentials are 6), so the federation exchange never runs.",
@@ -258,7 +259,8 @@
     },
     "API_FORCE_IDLE_TIMEOUT": {
       "reason": "Sets the body idle timeout the CLI hands its HTTP agent, and the runner has no HTTP agent: every request is the browser's fetch, which takes no such option. A reply held quiet mid-stream for 400 s was cut off and asked for again the same way with the variable set and unset (the stream idle watchdog the CLI runs on its own), so nothing the variable adds can be told apart.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "API_TIMEOUT_MS": {
       "evidence": "observed",
@@ -418,7 +420,8 @@
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
       "reason": "IDE integration needs a local socket to an editor, which no shape can open.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_AUTO_MODE_MODEL": {
       "reason": "the runner cannot honour it, found on trying: auto mode reports its safety check unavailable; no classifier request is made",
@@ -457,7 +460,8 @@
     },
     "CLAUDE_CODE_CERT_STORE": {
       "reason": "Requests are fetch in the CLI's own realm in both shapes (the bundle's tls/https are the netstubs.ts stubs), so there is no TLS stack or trust store to configure.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CHILD_SESSION": {
       "evidence": "observed",
@@ -466,19 +470,23 @@
     },
     "CLAUDE_CODE_CLIENT_CERT": {
       "reason": "An mTLS client certificate needs a TLS context on the connection, and the shims stub tls/https and send everything through fetch in both shapes.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CLIENT_KEY": {
       "reason": "mTLS needs a TLS client certificate in the connection, but fetch is the only network path (no tls control in a browser or Node fetch) and tls.connect/createServer throw in both shapes.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE": {
       "reason": "The client key is presented on the CLI's own TLS socket, tls.connect throws in the shim and browser or worker fetch cannot present a client certificate.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CONFIG_LOCK_WAIT_MS": {
       "reason": "Affects only the claude mcp add/remove subcommands, which exit without a stream-json turn; buildScenario always starts the CLI with -p and a prompt.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CONNECT_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: documented as removed and a no-op",
@@ -562,7 +570,8 @@
     },
     "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP": {
       "reason": "The reap runs only on Bun's memoryPressure process event, which no shim (packages/node-shims/src/shims/process.ts) ever emits, so there is nothing for the variable to disable.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_STABLE_PATH": {
       "reason": "It only changes which binary a macOS background-session PTY host re-executes, and there is no PTY host or installed binary here.",
@@ -677,7 +686,8 @@
     },
     "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION": {
       "reason": "It only affects mTLS client certificates on the CLI's own TLS connections, which cannot exist when tls.connect is unavailable and API traffic is fetch.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": {
       "evidence": "observed",
@@ -787,7 +797,8 @@
     },
     "CLAUDE_CODE_DISABLE_WINDOWS_SHELL_LAUNCHER": {
       "reason": "The cmd.exe PowerShell launcher exists only on Windows, and no shape provides a Windows host.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_DISABLE_WORKFLOWS": {
       "evidence": "observed",
@@ -821,11 +832,13 @@
     },
     "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin installs in the background, so there is no completed install to refresh after",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_ENABLE_CFC": {
       "reason": "Chrome integration needs the Claude in Chrome extension and a local native-messaging socket, which no shape provides.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_ENABLE_FEEDBACK_SURVEY_FOR_OTEL": {
       "evidence": "observed",
@@ -949,7 +962,8 @@
     },
     "CLAUDE_CODE_GIT_BASH_PATH": {
       "reason": "It is read only on native Windows to locate bash.exe; the browser shape presents Linux and the remote agent runs commands in bash on a POSIX host.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_GLOB_HIDDEN": {
       "reason": "the runner cannot honour it, found on trying: with a hidden file, a .gitignore and an ignored file in the working directory, Glob and Grep returned the same results and the run made the same requests with the variable at 1 and without it",
@@ -983,15 +997,18 @@
     },
     "CLAUDE_CODE_IDE_HOST_OVERRIDE": {
       "reason": "The IDE link is a WebSocket to a local extension found by lockfile, and neither shape can open a local socket to one (net/tls are stubs, the remote machine has no IDE).",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL": {
       "reason": "It stops /ide and an editor-terminal start from installing an IDE extension, and there is no IDE, /ide command or editor terminal in either shape.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDE_SKIP_VALID_CHECK": {
       "reason": "It skips validating IDE lockfile entries for a connection to a local IDE extension, which neither shape can make.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
       "reason": "it sets the context size at which Claude Code compacts a conversation the person has left idle (the docs: the idleCompaction setting, \"a conversation you leave idle\"), which is interactive-session behaviour; a -p run ends when the reply ends, so no conversation is ever left idle",
@@ -1070,11 +1087,13 @@
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
       "reason": "Claude Code sets it itself when it binds a local inbox socket, and the net shim cannot bind a real one (the CLI's net runs in the worker even in the remote shape).",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_MESSAGING_TOKEN": {
       "reason": "It is an output the CLI exports for an inbox socket it binds, and neither shape can open a local socket, so there is nothing to authenticate to.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_NATIVE_CURSOR": {
       "reason": "Only changes the terminal's own cursor at the input caret, and the run is a -p stream-json run with no pty or TUI.",
@@ -1184,15 +1203,18 @@
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no plugin marketplace can be cloned or refreshed and there is no git operation for the timeout to bound",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
       "reason": "needs a plugin marketplace checkout that fails to refresh from a git remote; the in-browser git is a stub (git clone reports 'not a git repository', run: git --version prints a shim) and there is no network clone",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no plugin marketplace is cloned over any scheme and the setting has no clone to change",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_PLUGIN_SEED_DIR": {
       "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
@@ -1201,7 +1223,8 @@
     },
     "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY": {
       "reason": "PowerShell tool commands exist only on a Windows host, and neither the presented Linux process nor the Linux sandbox-agent image provides one.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": {
       "evidence": "observed",
@@ -1235,7 +1258,8 @@
     },
     "CLAUDE_CODE_PROXY_RESOLVES_HOSTS": {
       "reason": "It tunes the CLI's HTTP proxy agent, and there is no node http agent in either shape (fetch only).",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_REMOTE": {
       "evidence": "observed",
@@ -1445,11 +1469,13 @@
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin installs, so there is nothing for the first query to wait for",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: there is no plugin installation to time",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_SYNC_SKILLS": {
       "reason": "Observed from interactive runs at the page's terminal on 2.1.331, with an API key and with an OAuth token: with CLAUDE_CODE_SYNC_SKILLS=1 and a 20000 ms wait timeout the CLI reached its prompt and answered, and asked for nothing but the model, as without them. The sync reads the account's claude.ai skills (in the 2.1.331 bundle it starts only for an interactive launch of a session whose account allows it), which neither credential of the page gives.",
@@ -1795,7 +1821,8 @@
     },
     "FORCE_AUTOUPDATE_PLUGINS": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin is installed to update, and the update is a git pull of a clone that cannot exist",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "FORCE_HYPERLINK": {
       "reason": "It only toggles OSC 8 links in the terminal UI (footer PR badge, sign-in URL), and the run has no terminal output.",
@@ -1874,7 +1901,8 @@
     },
     "MCP_OAUTH_CALLBACK_PORT": {
       "reason": "The OAuth redirect needs a real listening local socket and a browser; no shape provides a listener (the remote provider contract has fs, exec and process only: operations.ts:264-270).",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "MCP_PROTOCOL_NEGOTIATION": {
       "evidence": "observed",
@@ -2175,11 +2203,13 @@
     },
     "--bg": {
       "reason": "It cannot be combined with -p/--print, which the runner always passes (scenario.ts:353) and reserves (RESERVED_FLAGS), and it needs a local supervisor process and socket.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--callback-port": {
       "reason": "The OAuth callback listener is bound by the CLI's own http server, which the shim cannot open, and no browser sign-in flow runs in -p.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--channels": {
       "reason": "works only on the remote machine provider, which the page cannot select: Needs the plugin installed on the machine; notifications are only heard during the one turn of the run.",
@@ -2187,11 +2217,13 @@
     },
     "--chrome": {
       "reason": "It needs the Chrome extension's native-messaging host over a local socket, which the page cannot open and the remote machine does not have.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--client-secret": {
       "reason": "It is an option of `claude mcp add` for an OAuth MCP server, which a -p run cannot invoke, and the sign-in needs a local callback listener.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--cloud": {
       "reason": "It creates or messages a claude.ai cloud session and exits with a session reference, not a stream-json turn, and needs claude.ai scopes the setup-token and gateway credentials do not carry.",
@@ -2267,7 +2299,8 @@
     },
     "--exec": {
       "reason": "It runs a PTY-backed background job and is paired with --bg, which cannot combine with the -p the runner always passes; no PTY exists in either shape.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--fallback-model": {
       "evidence": "observed",
@@ -2291,7 +2324,8 @@
     },
     "--ide": {
       "reason": "IDE connection uses local IDE lockfiles and sockets, which net/http stubs cannot open and a sandbox machine has no IDE for.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--include-hook-events": {
       "evidence": "observed",
@@ -2432,7 +2466,8 @@
     },
     "--replay-user-messages": {
       "reason": "It requires --input-format stream-json, which the page owns and refuses, and standard input ends at once, so there are no stdin user messages to replay.",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--restricted": {
       "evidence": "observed",
@@ -2518,7 +2553,8 @@
     },
     "--worktree": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so the flag fails with 'Can only use --worktree in a git repository'; with a WorktreeCreate hook script that makes the directory the CLI logs 'Created hook-based worktree at /work/wt-probe' and then fails with 'A12.dirname is not a function' in the worktree set-up, so no run starts inside a worktree",
-      "status": "unsupported"
+      "status": "unsupported",
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     }
   }
 }
