@@ -96,7 +96,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_AX_STARTUP_QUIET_MS: "50",
       CLAUDE_CLIENT_PRESENCE_FILE: "/work/presence",
       CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL: "1",
-      CLAUDE_CODE_ENABLE_AWAY_SUMMARY: "1",
       CLAUDE_CODE_FORCE_STRIKETHROUGH: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
       CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
@@ -417,32 +416,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { NO_PROXY: "*" },
   },
   {
-    // The deadlines on a stream that sends nothing do not run on this connection: a first byte held 10 s is waited for with and without them.
-    title: "first-byte stall deadlines",
-    given: { fault: (attempt) => (attempt === 1 ? { stallMs: 10_000 } : undefined) },
-    env: {
-      CLAUDE_ENABLE_BYTE_WATCHDOG: "1",
-      CLAUDE_ENABLE_STREAM_WATCHDOG: "1",
-      CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: "1500",
-    },
-  },
-  {
-    // An MCP server whose initialize is held 20 s still connects with a 2 s connect timeout, and a call held 20 s still returns with a 3 s idle timeout.
-    title: "MCP timeouts",
-    given: {
-      flags: MCP_FLAGS,
-      mcp: {
-        initializeDelayMs: 20_000,
-        tools: [{ name: "echo", description: "Echoes.", output: "mcp-echoed", delayMs: 20_000 }],
-      },
-      plan: ({ toolNames, results }) =>
-        toolNames.includes("mcp__probe__echo") && results.length === 0
-          ? { tool: "mcp__probe__echo", input: {} }
-          : undefined,
-    },
-    env: { MCP_CONNECT_TIMEOUT_MS: "2000", CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT: "3000" },
-  },
-  {
     // The in-browser file system has no automounter for upward path lookups to wait on.
     title: "automount roots",
     given: { plan: steps(bash("ls /work")) },
@@ -559,27 +532,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // Claude Code ignores development channels in a print run.
     title: "development channels",
     flags: { "--dangerously-load-development-channels": "server:probe" },
-  },
-  {
-    // With a goal set and a background subagent whose reply is held for 100 s, no goal check-in reaches the model at the shortest interval, a minute.
-    title: "goal check-in interval",
-    given: {
-      prompt: "/goal finish the probe",
-      plan: ({ toolNames, results }) =>
-        toolNames.includes("Agent") && results.length === 0
-          ? {
-              tool: "Agent",
-              input: {
-                description: "probe",
-                prompt: "say hi",
-                subagent_type: "general-purpose",
-                run_in_background: true,
-              },
-            }
-          : undefined,
-      fault: (attempt) => (attempt === 2 ? { stallMs: 100_000 } : undefined),
-    },
-    env: { CLAUDE_CODE_GOAL_CHECKIN_MINUTES: "1" },
   },
   {
     // In a print run the CLI runs the turn as usual: it resumes no linked session and starts no Remote Control session.

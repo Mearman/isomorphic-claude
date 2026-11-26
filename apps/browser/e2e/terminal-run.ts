@@ -194,6 +194,8 @@ export interface TerminalRunSpec {
   readonly exits?: boolean | undefined;
   /** Starts the run without first resetting the page's conversation and files, so what an earlier message wrote is there. */
   readonly keep?: boolean | undefined;
+  /** Ends the run with the page's Stop button once its steps are done, in place of `/exit`: for a program that still has background work or a goal to meet, which `/exit` does not end at once. */
+  readonly stops?: boolean | undefined;
 }
 
 /** Waits until the page says the run has ended. */
@@ -324,10 +326,14 @@ export async function runAtTerminal(
     async (earlier, step) => ({ ...(await earlier), ...(await takeStep(page, step)) }),
     Promise.resolve(opened),
   );
-  await page.keyboard.type("/exit");
-  await sleep(KEY_PAUSE_MS);
-  await press(page, ["Enter"]);
-  await untilExited(page);
+  if (spec.stops === true) {
+    await page.click("#stop");
+  } else {
+    await page.keyboard.type("/exit");
+    await sleep(KEY_PAUSE_MS);
+    await press(page, ["Enter"]);
+    await untilExited(page);
+  }
   const screens = { ...read, exit: await screenOf(page) };
 
   return {

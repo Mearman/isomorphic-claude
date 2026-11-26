@@ -7,6 +7,15 @@ import type { TerminalCase } from "./types.ts";
 /** How long the CLI's watcher is given to notice a skill written during the session. */
 const SKILL_NOTICE_MS = 30_000;
 
+/** What the background subagent of the goal case is asked, by which the mock knows its request. */
+const HELD_SUBAGENT = "PROBE-HELD-SUBAGENT say hi";
+/** How long that subagent's reply is held: past the shortest check-in interval, a minute. */
+const SUBAGENT_HELD_MS = 75_000;
+/** How long after the held reply the run waits before it exits, for the turn the reply starts. */
+const GOAL_SETTLE_MS = 10_000;
+/** How long the terminal is left out of focus: past the three minutes after which the CLI writes a recap. */
+const AWAY_MS = 200_000;
+
 /** A message sent at the prompt, the step most cases take. */
 const MESSAGE: TerminalStep = { kind: "message", text: "hello from the page" };
 
@@ -407,9 +416,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_AX_STARTUP_QUIET_MS: "50",
       CLAUDE_CLIENT_PRESENCE_FILE: "/work/presence",
       CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL: "1",
-      CLAUDE_CODE_ENABLE_AWAY_SUMMARY: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
-      CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: "1000",
       CLAUDE_CODE_LOOP_KEEPALIVE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_SCROLL_SPEED: "3",
@@ -560,4 +567,48 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     shows: ({ screens }) =>
       /Fast mode\s+OFF/u.test(screens["fast"] ?? "") ? "fast mode offered" : undefined,
   })),
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_GOAL_CHECKIN_MINUTES"],
+    // With a goal set and a background subagent whose reply is held past the shortest interval, a minute, the CLI wakes the idle session to check on it; by default it waits half an hour.
+    env: "CLAUDE_CODE_GOAL_CHECKIN_MINUTES=1",
+    plan: ({ toolNames, results }) =>
+      toolNames.includes("Agent") && results.length === 0
+        ? {
+            tool: "Agent",
+            input: {
+              description: "probe",
+              prompt: HELD_SUBAGENT,
+              subagent_type: "general-purpose",
+              run_in_background: true,
+            },
+          }
+        : undefined,
+    mock: {
+      fault: (_attempt, request) =>
+        request.messageText.includes(HELD_SUBAGENT) ? { stallMs: SUBAGENT_HELD_MS } : undefined,
+    },
+    steps: [
+      { kind: "message", text: "/goal finish the probe" },
+      { kind: "pause", ms: SUBAGENT_HELD_MS + GOAL_SETTLE_MS },
+    ],
+    // The goal stays unmet, so the session goes on working towards it.
+    stops: true,
+    shows: ({ requests }) =>
+      requests.some((request) => request.messageText.includes("Goal check-in"))
+        ? "the idle session was woken to check on the goal"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_ENABLE_AWAY_SUMMARY"],
+    // Recaps are switched off in the settings, so only the variable brings one: after three messages the terminal loses the focus for longer than the three minutes the CLI waits.
+    givenFlags: `--settings '{"awaySummaryEnabled":false}'`,
+    env: "CLAUDE_CODE_ENABLE_AWAY_SUMMARY=1",
+    steps: [MESSAGE, MESSAGE, MESSAGE, { kind: "away", ms: AWAY_MS, capture: "away" }],
+    shows: ({ screens }) =>
+      screens["away"]?.includes("recap:") === true
+        ? "a recap was written while the terminal was out of focus"
+        : undefined,
+  },
 ];

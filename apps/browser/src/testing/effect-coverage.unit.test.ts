@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "../../e2e/effect-cases/all-cases.ts";
+import { LONG_CASES } from "../../e2e/effect-cases/floors.ts";
 import { LIMIT_CASES, limitNames } from "../../e2e/effect-cases/limits.ts";
 import { MACHINE_LIMIT_NAMES } from "../../e2e/machine-cases.ts";
 import { TERMINAL_CASES } from "../../e2e/terminal-cases/cases.ts";
@@ -24,7 +25,10 @@ const manifest = manifestSchema.parse(
 const entries = [...Object.entries(manifest.envVars), ...Object.entries(manifest.flags)];
 
 /** The names some end-to-end case, or the script's own checks, shows taking effect. */
-const covered = new Set([...EFFECT_CASES.flatMap((effect) => effect.covers), ...SCRIPTED_COVERS]);
+const covered = new Set([
+  ...[...EFFECT_CASES, ...LONG_CASES].flatMap((effect) => effect.covers),
+  ...SCRIPTED_COVERS,
+]);
 
 describe("the manifest and the end-to-end cases agree", () => {
   it("has a case covering every name recorded as observed taking effect", () => {

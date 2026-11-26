@@ -72,7 +72,7 @@ jobs:
 
   # The end-to-end scripts drive the built page in headless Chromium against the CLI bundle, which `build:bundle` builds from an installed Claude Code. The job installs a pinned copy of each from the npm registry and Playwright's download host, caches only those two installs, builds the bundle on the runner and leaves it there: the bundle and everything extracted from the binary are never cached, uploaded or printed (the README's terms section).
   e2e-script:
-    name: E2E script (${{ matrix.script }}${{ matrix.slice && format(' {0}', matrix.slice) || '' }}${{ matrix.limits && format(' limits {0}', matrix.limits) || '' }}${{ matrix.terminal && format(' {0}', matrix.terminal) || '' }})
+    name: E2E script (${{ matrix.script }}${{ matrix.slice && format(' {0}', matrix.slice) || '' }}${{ matrix.limits && format(' limits {0}', matrix.limits) || '' }}${{ matrix.long && format(' long {0}', matrix.long) || '' }}${{ matrix.terminal && format(' {0}', matrix.terminal) || '' }})
     runs-on: exadev-runners
     timeout-minutes: 45
     strategy:
@@ -214,16 +214,11 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              limits: "40:48",
+              limits: "40:",
               version: "2.1.332",
             }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "48:",
-              version: "2.1.332",
-            }
+          # The cases that wait on the CLI's own floors and timings, some for over five minutes, in a job of their own so they fit inside the script's watchdog.
+          - { script: "e2e:effects", browser: true, bundle: true, long: "0:", version: "2.1.332" }
           - { script: "e2e:terminal", browser: true, bundle: true, version: "2.1.332" }
           # The settings shown taking effect, or checked as limits, in interactive runs at the page's terminal, in parts that each stay inside the script's watchdog.
           - {
@@ -244,7 +239,15 @@ jobs:
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
-              terminal: "34:",
+              terminal: "34:40",
+              version: "2.1.332",
+            }
+          # The interactive cases that wait on the CLI's own timings, minutes at a time.
+          - {
+              script: "e2e:terminal-effects",
+              browser: true,
+              bundle: true,
+              terminal: "40:",
               version: "2.1.332",
             }
           - { script: "e2e:storage", browser: true }
@@ -263,9 +266,10 @@ jobs:
       CLAUDE_CODE_VERSION: ${{ matrix.version || '2.1.309' }}
       # A browser script that does not check the page's own build (storage and versions do) opens its pages on the bundle built in Node by the step below: the page's build holds several gigabytes of the renderer.
       E2E_PREBUILT_BUNDLE: ${{ matrix.browser && matrix.bundle && '1' || '' }}
-      # The effects script drives flags and variables that newer releases added, so it opens the page on a newer pinned release than the other scripts. It runs in parts, each a range of its effect cases or of its limit cases.
+      # The effects script drives flags and variables that newer releases added, so it opens the page on a newer pinned release than the other scripts. It runs in parts, each a range of its effect cases, of its limit cases or of its long cases.
       EFFECT_SLICE: ${{ matrix.slice }}
       LIMIT_SLICE: ${{ matrix.limits }}
+      LONG_SLICE: ${{ matrix.long }}
       TERMINAL_SLICE: ${{ matrix.terminal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
