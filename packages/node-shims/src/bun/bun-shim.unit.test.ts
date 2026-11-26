@@ -1,4 +1,5 @@
 import path from "node:path";
+import { gunzipSync as nodeGunzip, gzipSync as nodeGzip } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { createBunGlobal } from "./bun-shim.ts";
 
@@ -20,6 +21,16 @@ describe("the Bun global", () => {
     expect(bun.semver.order("1.0.0", "1.0.1")).toBeLessThan(0);
     expect(bun.YAML.parse("a: [1, 2]")).toEqual({ a: [1, 2] });
     expect(bun.YAML.stringify({ a: { b: 1 } }, null, 4)).toBe("a:\n    b: 1\n");
+  });
+
+  it("gzips and gunzips as Bun does, in the format Node's zlib reads and writes", () => {
+    const text = "telemetry batch ".repeat(64);
+    const zipped = bun.gzipSync(text);
+    expect(nodeGunzip(zipped).toString("utf8")).toBe(text);
+    expect(new TextDecoder().decode(bun.gunzipSync(nodeGzip(text)))).toBe(text);
+    expect(
+      new TextDecoder().decode(bun.gunzipSync(bun.gzipSync(new TextEncoder().encode(text)))),
+    ).toBe(text);
   });
 
   it("hashes stably to a 64-bit value that depends on data and seed", () => {
