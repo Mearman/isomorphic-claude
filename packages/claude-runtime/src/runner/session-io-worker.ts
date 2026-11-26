@@ -1,12 +1,28 @@
 /**
- * The thread that holds the session's `provider-idb` connection and answers the process thread's blocking calls on a port (the worker end of the bridge in `provider-remote`).
+ * The thread that holds the process's provider and answers the process thread's blocking calls on a port (the worker end of the bridge in `provider-remote`): a session's `provider-idb` connection, or the WebSocket to a sandbox agent.
  */
+import type { AsyncProvider } from "providers-contract/provider.ts";
 import { runBridgeWorker } from "provider-remote/bridge-worker.ts";
+import { createRemoteProvider } from "provider-remote/client.ts";
+import { connect } from "provider-remote/websocket-transport.ts";
 import { openSession } from "provider-idb/session.ts";
 import { describeError } from "./dump.ts";
-import { serveSchema } from "./session-protocol.ts";
+import { serveSchema, type Serve } from "./session-protocol.ts";
 
 const FAILURE_LIMIT = 600;
+
+/** The provider a serve request names: the session's files, or a client of the sandbox agent, connected once the agent has accepted the token. */
+async function providerFor(request: Readonly<Serve>): Promise<AsyncProvider> {
+  if (request.type === "serve-machine") {
+    return createRemoteProvider(
+      await connect(request.machine.url, { token: request.machine.token }),
+    );
+  }
+
+  return openSession(request.session, {
+    host: { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount },
+  });
+}
 
 self.addEventListener(
   "message",
@@ -14,9 +30,7 @@ self.addEventListener(
     const request = serveSchema.parse(event.data);
     const { port } = request;
     // The calls the process thread posts meanwhile wait on the port until the handler below is set, so none is lost.
-    openSession(request.session, {
-      host: { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount },
-    }).then(
+    providerFor(request).then(
       (provider) => {
         runBridgeWorker(
           {

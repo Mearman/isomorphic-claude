@@ -51,7 +51,7 @@ export const scenarioSchema = z.object({
   tty: terminalSizeSchema.optional(),
   /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these exact addresses are redirected. */
   relays: z.record(z.string(), z.string()).optional(),
-  /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's. Absent means the machine in memory. */
+  /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's (see `onMachine` in `machine.ts`). Absent means the machine in memory. */
   machine: remoteMachineSchema.optional(),
 });
 

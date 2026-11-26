@@ -8,7 +8,7 @@ import {
 } from "../host/protocol.ts";
 import { describeError, keptFiles, keptText } from "./dump.ts";
 import { runProcess } from "./process-run.ts";
-import { startSessionRun } from "./session-run.ts";
+import { startWorkerRun } from "./session-run.ts";
 
 declare global {
   interface Window {
@@ -47,12 +47,12 @@ async function runInMemory(scenario: Readonly<Scenario>): Promise<void> {
   });
 }
 
-/** Runs one CLI process for this frame: each run is a new frame, so each is a new process. The page that embeds the frame sets `window.__SCENARIO` before it loads. A scenario that names a session runs on that session's file system in workers, so what the process writes is the session's at once; any other runs in this frame on a file system in memory. */
+/** Runs one CLI process for this frame: each run is a new frame, so each is a new process. The page that embeds the frame sets `window.__SCENARIO` before it loads. A scenario that names a sandbox agent runs in workers on that machine's files and programs; one that names a session runs on that session's file system in workers, so what the process writes is the session's at once; any other runs in this frame on a file system in memory. */
 async function main(): Promise<void> {
   const scenario = scenarioSchema.parse(window.parent.__SCENARIO);
-  await (scenario.session === undefined
+  await (scenario.machine === undefined && scenario.session === undefined
     ? runInMemory(scenario)
-    : startSessionRun(scenario, post, input));
+    : startWorkerRun(scenario, post, input));
 }
 
 try {

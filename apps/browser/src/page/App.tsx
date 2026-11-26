@@ -26,6 +26,7 @@ import { Transcript } from "./shell/Transcript.tsx";
 import { StageError } from "claude-runtime/latest/errors.ts";
 import { initialState, needsCode, reduce } from "./state.ts";
 import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
+import { machineOf } from "claude-runtime/host/machine.ts";
 
 /** The properties of the {@link App}. */
 export interface AppProps {
@@ -183,7 +184,11 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
           dispatch({ type: "send", origin, session: session.id });
         });
     };
-    if (!needsCode(state) || !validateOptions(state.options, state.credential).ok) {
+    if (
+      !needsCode(state) ||
+      !validateOptions(state.options, state.credential).ok ||
+      typeof machineOf(state.machine, origin) === "string"
+    ) {
       dispatchSend();
 
       return;
@@ -269,6 +274,12 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
               settings: state.credential,
               onChange: (patch) => {
                 dispatch({ type: "credential", patch });
+              },
+            }}
+            machine={{
+              settings: state.machine,
+              onChange: (patch) => {
+                dispatch({ type: "machine", patch });
               },
             }}
             code={{
