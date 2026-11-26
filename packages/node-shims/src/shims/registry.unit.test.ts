@@ -12,6 +12,7 @@ const NAMES = {
   "fs/promises": true,
   path: true,
   "path/posix": true,
+  "path/win32": true,
   events: true,
   util: true,
   stream: true,
@@ -57,6 +58,14 @@ describe("the registry of built-in modules", () => {
     expect(modules?.path.join("/a", "b")).toBe("/a/b");
     expect(modules?.crypto.createHash("sha1").update("a").digest("hex")).toHaveLength(40);
     expect(modules?.events).toBeTypeOf("function");
+  });
+
+  it("serves the Windows path functions beside the POSIX ones, which the program calls on every platform", () => {
+    const modules = globalThis.__NODE_MODULES;
+    expect(modules?.path.win32).toBe(modules?.["path/win32"]);
+    expect(modules?.path.win32.isAbsolute("C:\\tools\\sign-in.cmd")).toBe(true);
+    expect(modules?.path.win32.isAbsolute("scripts/sign-in.sh")).toBe(false);
+    expect(modules?.path.isAbsolute("C:\\tools\\sign-in.cmd")).toBe(false);
   });
 
   it("gives each module the members of its default export as well as its namespace", () => {

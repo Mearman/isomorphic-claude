@@ -1,0 +1,14 @@
+diff --git a/index.d.ts b/index.d.ts
+index 342c68aa20bdbc4961a3517442a2bf63d9e6f0e3..a576e44950391d63efa2644c82e7a816b728d91a 100644
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -1,4 +1,5 @@
+-declare module 'path-browserify-win32' {
+-  import path from 'path-browserify-win32'
+-  export default path
+-}
++import type { win32 } from "node:path";
++
++/** The module is the POSIX path functions, with the Windows ones as its `win32` member. The package declares itself as a re-export of itself, which a type checker cannot resolve. */
++declare const path: typeof win32;
++export = path;

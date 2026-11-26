@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  path-browserify-win32@2.0.1: 0c6c6e94aa72d374120736d5ace29bf21718924f790a724a78887f1f8ad91205
+
 importers:
 
   .:
@@ -426,6 +429,9 @@ importers:
       path-browserify:
         specifier: 1.0.1
         version: 1.0.1
+      path-browserify-win32:
+        specifier: 2.0.1
+        version: 2.0.1(patch_hash=0c6c6e94aa72d374120736d5ace29bf21718924f790a724a78887f1f8ad91205)
       provider-memory:
         specifier: workspace:*
         version: link:../provider-memory
@@ -3296,6 +3302,9 @@ packages:
 
   parse5@8.1.1:
     resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
+
+  path-browserify-win32@2.0.1:
+    resolution: {integrity: sha512-rADtCz1juyrdGFsKZK3UVRj0As5ylQ2B2MhwSGRH9KnfGhK7113v4FSH3604Nh8bONrbIpDKm9BJHJIo01CaeA==}
 
   path-browserify@1.0.1:
     resolution: {integrity: sha512-b7uo2UCUOYZcnF/3ID0lulOJi/bafxa1xPe7ZPsammBSpjSWQkjNxlt635YGS2MiR9GjvuXCtz2emr3jbsz98g==}
@@ -7129,6 +7138,8 @@ snapshots:
   parse5@8.1.1:
     dependencies:
       entities: 9.0.0
+
+  path-browserify-win32@2.0.1(patch_hash=0c6c6e94aa72d374120736d5ace29bf21718924f790a724a78887f1f8ad91205): {}
 
   path-browserify@1.0.1: {}
 

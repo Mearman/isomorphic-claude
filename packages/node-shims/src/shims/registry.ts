@@ -2,7 +2,6 @@
  * Registers the shimmed built-ins so the bundle's runtime `require("fs")` (and every other built-in it requires) resolves to them. Importing this module installs `globalThis.__NODE_MODULES`, the table of modules by name, and `globalThis.__NODE_STUB`, which serves the network and system built-ins that have no browser equivalent and answers any other name with a module whose every function throws.
  */
 import assert from "assert";
-import path from "path-browserify";
 import * as buffer from "./buffer.ts";
 import * as childProcess from "./child_process.ts";
 import * as crypto from "./crypto.ts";
@@ -11,6 +10,7 @@ import * as fs from "./fs.ts";
 import * as misc from "./misc.ts";
 import { registry as netRegistry } from "./netstubs.ts";
 import * as os from "./os.ts";
+import path, { win32 } from "./path.ts";
 import * as promises from "./promises.ts";
 import * as stream from "./stream.ts";
 import * as tty from "./tty.ts";
@@ -29,6 +29,7 @@ export interface NodeModules {
   "fs/promises": typeof fs.promises;
   path: typeof path;
   "path/posix": typeof path;
+  "path/win32": typeof win32;
   events: typeof events;
   util: typeof util;
   stream: typeof stream.Stream;
@@ -90,6 +91,7 @@ const modules: NodeModules = {
   "fs/promises": fs.promises,
   path,
   "path/posix": path,
+  "path/win32": win32,
   events,
   util,
   // Node's stream module is the Stream constructor itself with the other streams as members: a CommonJS module that inherits from what it requires (the JSON web signature library does) needs a constructor with a prototype.
