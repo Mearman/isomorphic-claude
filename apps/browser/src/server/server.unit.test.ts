@@ -38,8 +38,8 @@ beforeAll(async () => {
     pageDir,
     host: "127.0.0.1",
     port: 0,
-    anthropicUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
-    platformUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
+    relay: { hosts: ["listed.example"], anyHost: false },
+    relayUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
   });
   upstream = http.createServer((request, response) => {
     response.writeHead(200, {
@@ -206,41 +206,30 @@ describe("the sandbox agent relay", () => {
   });
 });
 
-describe("the Anthropic relay", () => {
-  it("relays to the named upstream with the isolation headers, and refuses the bare prefix", async () => {
-    const relayed = await call({
-      port: running.port,
-      path: "/anthropic/v1/messages?beta=true",
-    });
-    expect(relayed.status).toBe(200);
-    expect(relayed.body).toBe("upstream GET /v1/messages?beta=true");
-    expectIsolated(relayed.headers);
-    const refused = await call({ port: running.port, path: "/anthropic" });
-    expect(refused.status).toBe(403);
-    expectIsolated(refused.headers);
-  });
-});
-
-describe("the sign-in service's connectivity relay", () => {
-  it("asks the upstream for its one path, whatever the query, with the isolation headers", async () => {
-    const relayed = await call({
-      port: running.port,
-      path: "/platform-hello?next=/v1/oauth/token",
-    });
-    expect(relayed.status).toBe(200);
-    expect(relayed.body).toBe("upstream GET /v1/oauth/hello");
-    expectIsolated(relayed.headers);
+describe("the host relay", () => {
+  it("relays an Anthropic host and a host the server's settings list, with the isolation headers", async () => {
+    const relayed = await Promise.all(
+      ["api.anthropic.com", "platform.claude.com", "listed.example"].map(async (host) =>
+        call({ port: running.port, path: `/relay/https/${host}/v1/x?beta=true` }),
+      ),
+    );
+    for (const reply of relayed) {
+      expect(reply.status).toBe(200);
+      expect(reply.body).toBe("upstream GET /v1/x?beta=true");
+      expectIsolated(reply.headers);
+    }
   });
 
-  it("refuses any other method", async () => {
-    const refused = await call({ port: running.port, path: "/platform-hello", method: "POST" });
-    expect(refused.status).toBe(403);
-    expectIsolated(refused.headers);
-  });
-
-  it("serves nothing below the path", async () => {
-    const missing = await call({ port: running.port, path: "/platform-hello/v1/oauth/token" });
-    expect(missing.status).toBe(404);
+  it("refuses any other host and the bare prefix with 403 and the isolation headers", async () => {
+    const refused = await Promise.all(
+      ["/relay/https/example.com/", "/relay"].map(async (url) =>
+        call({ port: running.port, path: url }),
+      ),
+    );
+    for (const reply of refused) {
+      expect(reply.status).toBe(403);
+      expectIsolated(reply.headers);
+    }
   });
 });
 

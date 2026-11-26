@@ -648,9 +648,7 @@ describe("App choosing a Claude Code version", () => {
 
       expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
       expect(window.__SCENARIO?.env["ANTHROPIC_BASE_URL"]).toBeUndefined();
-      expect(window.__SCENARIO?.relays).toEqual({
-        "https://api.anthropic.com/": `${window.location.origin}/anthropic/`,
-      });
+      expect(window.__SCENARIO?.relay).toBe(`${window.location.origin}/relay`);
     });
 
     it("an oauth token from the page reaches the run as CLAUDE_CODE_OAUTH_TOKEN", async () => {

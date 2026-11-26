@@ -7,18 +7,16 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ISOLATION_HEADERS } from "./isolation.ts";
 import {
-  ANTHROPIC_UPSTREAM,
-  anthropicPath,
-  PLATFORM_UPSTREAM,
+  DEFAULT_RELAY_POLICY,
   gatewayTarget,
+  handleRelay,
   handleUpgrade,
-  isAnthropicUrl,
   isGatewayUrl,
-  isPlatformHelloUrl,
-  proxyPlatformHello,
-  proxyToAnthropic,
+  isRelayUrl,
   proxyToGateway,
   refuse,
+  type RelayPolicy,
+  type RelayTarget,
 } from "./proxy.ts";
 
 /** Where the server finds what it serves and which address it may listen on. */
@@ -27,10 +25,10 @@ export interface ServerOptions {
   pageDir: string;
   /** The address to listen on, which must be a loopback address. */
   host: string;
-  /** The origin the `/anthropic` relay connects to, read for each request; defaults to the Anthropic API. Only a test names another. */
-  anthropicUpstream?: () => string;
-  /** The origin the `/platform-hello` relay connects to, read for each request; defaults to the sign-in service. Only a test names another. */
-  platformUpstream?: () => string;
+  /** What the `/relay` host relay may reach beyond Anthropic's hosts and the loopback ports; defaults to nothing more. */
+  relay?: RelayPolicy;
+  /** The origin the host relay connects to in place of a target's own, read for each request. Only a test names one, to put its mock where Anthropic's services would be. */
+  relayUpstream?: (target: Readonly<RelayTarget>) => string;
 }
 
 /** The options of `startServer`: the server's own and the port to listen on (0 picks a free one). */
@@ -166,13 +164,7 @@ function reply(response: ServerResponse, status: number, message: string): void 
   response.end(message);
 }
 
-/** The Anthropic API, which the relay reaches unless a test says otherwise. */
-const defaultUpstream = (): string => ANTHROPIC_UPSTREAM;
-
-/** The sign-in service, which its relay reaches unless a test says otherwise. */
-const defaultPlatform = (): string => PLATFORM_UPSTREAM;
-
-/** Serves a request: the gateway relay, the Anthropic relays, or a file from the page directory. */
+/** Serves a request: the gateway relay, the host relay, or a file from the page directory. */
 async function handle(
   request: IncomingMessage,
   response: ServerResponse,
@@ -186,22 +178,8 @@ async function handle(
 
     return;
   }
-  if (isAnthropicUrl(url)) {
-    const upstreamPath = anthropicPath(url);
-    if (upstreamPath === undefined) refuse(response);
-    else {
-      proxyToAnthropic(
-        request,
-        response,
-        new URL((options.anthropicUpstream ?? defaultUpstream)()),
-        upstreamPath,
-      );
-    }
-
-    return;
-  }
-  if (isPlatformHelloUrl(url)) {
-    proxyPlatformHello(request, response, new URL((options.platformUpstream ?? defaultPlatform)()));
+  if (isRelayUrl(url)) {
+    handleRelay(request, response, options.relay ?? DEFAULT_RELAY_POLICY, options.relayUpstream);
 
     return;
   }
@@ -242,7 +220,7 @@ async function handle(
 }
 
 /**
- * Builds the server for the page and the `/gw/<port>`, `/anthropic` and `/platform-hello` relays, and the `/agent/<port>` WebSocket relay to a sandbox agent, without listening: `startServer` starts it.
+ * Builds the server for the page, the `/gw/<port>` relay and the `/relay/<scheme>/<host>` host relay, and the `/agent/<port>` WebSocket relay to a sandbox agent, without listening: `startServer` starts it.
  * Every response, a 404 and a relayed reply included, carries the cross-origin isolation headers. Every other upgrade request is refused.
  * Throws when `options.host` is not a loopback address.
  */

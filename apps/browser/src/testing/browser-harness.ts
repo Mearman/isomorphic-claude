@@ -7,7 +7,9 @@ import type { Duplex } from "node:stream";
 import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { ISOLATION_HEADERS } from "../server/isolation.ts";
+import { originOf, type RelayTarget } from "../server/proxy.ts";
 import { createServer } from "../server/server.ts";
+import { isAnthropicHost } from "claude-runtime/host/relay.ts";
 import { CACHE_DIRECTORY } from "claude-runtime/latest/cache.ts";
 import { closeServer, listenOnFreePort } from "claude-runtime/testing/http-client.ts";
 import { startMockMessages } from "claude-runtime/testing/mock-server.ts";
@@ -28,9 +30,9 @@ export interface HarnessOptions {
   pageDir?: string;
   /** The Claude Code the page opens on: a registry and a version in it. Without it the harness starts a mirror of `E2E_REGISTRY` (the public npm registry by default) that keeps its tarballs in `E2E_NPM_CACHE`, and the page opens on `CLAUDE_CODE_VERSION` (the registry's `latest` tag by default). */
   claudeCode?: ClaudeCodeSource;
-  /** The index in `mock` of the mock the page server's `/anthropic` and `/platform-hello` relays reach in place of Anthropic's services, so a test can see what arrives. Without it the relays would reach the real services. */
+  /** The index in `mock` of the mock the page server's host relay reaches in place of every Anthropic host (the API, the sign-in service and the rest), so a test can see what arrives. Without it the relay would reach the real services. */
   anthropicUpstreamMock?: number;
-  /** The origin the page server's `/anthropic` and `/platform-hello` relays reach, read for each request, for a test whose mock changes from run to run; it takes the place of `anthropicUpstreamMock`. */
+  /** The origin the page server's host relay reaches in place of every Anthropic host, read for each request, for a test whose mock changes from run to run; it takes the place of `anthropicUpstreamMock`. */
   anthropicUpstream?: () => string;
   /** Seeds the page's bundle cache with a bundle built in Node (`pnpm run build:bundle`) before the page opens, so it neither downloads nor builds Claude Code in the browser: that build holds several gigabytes of the renderer for a run of cases that only need the CLI. Defaults to the bundle under `dist` when `E2E_PREBUILT_BUNDLE` is `1`. */
   prebuilt?: PrebuiltBundle;
@@ -319,7 +321,12 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
   const pageServer = createServer({
     pageDir: options.pageDir ?? path.join(REPOSITORY, "dist", "page"),
     host: LOOPBACK,
-    ...(upstream === undefined ? {} : { anthropicUpstream: upstream, platformUpstream: upstream }),
+    ...(upstream === undefined
+      ? {}
+      : {
+          relayUpstream: (target: Readonly<RelayTarget>) =>
+            isAnthropicHost(target.host) ? upstream() : originOf(target),
+        }),
   });
   const prebuilt = options.prebuilt ?? prebuiltFromEnvironment();
   const prebuiltBody =
