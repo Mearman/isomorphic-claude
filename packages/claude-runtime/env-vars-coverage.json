@@ -1920,9 +1920,10 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "MCP_OAUTH_CALLBACK_PORT": {
-      "reason": "The OAuth sign-in's redirect returns to a listener the CLI starts on this port; the shims' loopback (packages/node-shims/src/shims/loopback.ts) reaches it only from inside the CLI's own process, so a browser's redirect on this machine cannot reach it.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "/mcp's sign-in to an OAuth-guarded MCP server on the mock asked to be sent back to http://localhost:<port>/callback with the port it names, and the CLI's listener there, a server inside the page's process (packages/node-shims/src/shims/loopback.ts) that the page server's loopback bridge makes a port on its machine, answered the redirect",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "MCP_PROTOCOL_NEGOTIATION": {
       "evidence": "observed",
@@ -2227,9 +2228,10 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--callback-port": {
-      "reason": "The OAuth sign-in's redirect returns to a listener the CLI starts on this port; the shims' loopback (packages/node-shims/src/shims/loopback.ts) reaches it only from inside the CLI's own process, so a browser's redirect on this machine cannot reach it.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "a server added with claude mcp add --callback-port (exact mode) signs in from /mcp asking to be sent back to http://localhost:<port>/callback on that port, and the CLI's listener there, inside the page's process and bridged to the page server's machine, answered the redirect",
+      "status": "settable",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--channels": {
       "evidence": "observed",

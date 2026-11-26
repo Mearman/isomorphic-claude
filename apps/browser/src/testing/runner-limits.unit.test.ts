@@ -135,15 +135,13 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     },
   },
   {
-    fact: "a socket path the CLI listens on is reached only from inside its own process, and a port only where a host takes what the loopback offers it: a listener on a path is offered to no host",
+    fact: "a socket path the CLI listens on is reached only from inside its own process: the page server's bridge carries ports, and a listener on a path is offered to no host",
     // Claude in Chrome's native-messaging host and another session's message to the CLI's inbox are programs outside the process that connect to a path the CLI listens on.
     names: [
-      "--callback-port",
       "--chrome",
       "CLAUDE_CODE_ENABLE_CFC",
       "CLAUDE_CODE_MESSAGING_SOCKET",
       "CLAUDE_CODE_MESSAGING_TOKEN",
-      "MCP_OAUTH_CALLBACK_PORT",
     ],
     check: async () => {
       const offered: number[] = [];

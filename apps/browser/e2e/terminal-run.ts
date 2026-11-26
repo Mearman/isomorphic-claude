@@ -1,3 +1,4 @@
+import http from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import type { MockMessages, RequestSummary } from "claude-runtime/testing/mock-server.ts";
@@ -68,6 +69,18 @@ export type TerminalStep =
   | {
       readonly kind: "command";
       readonly text: string;
+      readonly waitFor: RegExp;
+      readonly capture: string;
+    }
+  /**
+   * Types `text`, presses `keys`, waits for `shows`, and then does what a person's browser does with the sign-in address the screen shows (the first match of `link`, its first group, read across the screen's wrapped lines): opens it, and follows its redirect to the CLI's callback on this machine's loopback, under the callback's own host, as a browser does. Records how the callback answered as `<capture>-callback` (`answered <status>`, or `failed <reason>`), waits for `waitFor`, reads the screen as `capture` and leaves with Escape.
+   */
+  | {
+      readonly kind: "follow";
+      readonly text: string;
+      readonly keys: readonly string[];
+      readonly shows: RegExp;
+      readonly link: RegExp;
       readonly waitFor: RegExp;
       readonly capture: string;
     };
@@ -213,6 +226,7 @@ async function takeStep(
     return {};
   }
   await page.keyboard.type(step.text);
+  if (step.kind === "follow") return follow(page, step);
   if (step.kind === "message") {
     await sleep(KEY_PAUSE_MS);
     await press(page, ["Enter"]);
@@ -242,8 +256,63 @@ async function takeStep(
   return read;
 }
 
+/** How a callback on this machine's loopback answered a request for `address`, sent to 127.0.0.1 under the address's own host as a browser's request for `localhost` is. */
+async function visitLoopback(address: string): Promise<string> {
+  const target = new URL(address);
+
+  return new Promise((resolve) => {
+    const outgoing = http.request(
+      {
+        host: "127.0.0.1",
+        port: Number(target.port),
+        path: `${target.pathname}${target.search}`,
+        headers: { host: target.host },
+      },
+      (reply) => {
+        reply.resume();
+        reply.on("end", () => {
+          resolve(`answered ${String(reply.statusCode)}`);
+        });
+      },
+    );
+    outgoing.on("error", (error) => {
+      resolve(`failed ${error.message}`);
+    });
+    outgoing.end();
+  });
+}
+
+/** Does a `follow` step after its text is typed; see `TerminalStep`. */
+async function follow(
+  page: Page,
+  step: Readonly<Extract<TerminalStep, { kind: "follow" }>>,
+): Promise<Readonly<Record<string, string>>> {
+  await sleep(KEY_PAUSE_MS);
+  await press(page, step.keys);
+  const screen = await waitForScreen(page, step.shows);
+  const address = step.link.exec(screen.replaceAll("\n", ""))?.[1];
+  let callback = "failed: no sign-in address on the screen";
+  if (address !== undefined) {
+    const redirect = await fetch(address, { redirect: "manual" });
+    const location = redirect.headers.get("location");
+    callback =
+      location === null
+        ? `failed: the sign-in address answered ${String(redirect.status)} with no redirect`
+        : await visitLoopback(location);
+  }
+  await waitForScreen(page, step.waitFor);
+  await sleep(SETTLE_MS);
+  const read = { [step.capture]: await screenOf(page), [`${step.capture}-callback`]: callback };
+  await press(page, ["Escape", "Escape"]);
+  await waitForScreen(page, PROMPT_FOOTER);
+
+  return read;
+}
+
 /** The keys that leave what a step opened or typed, back at an empty prompt. */
-function keysAfter(step: Readonly<Exclude<TerminalStep, { kind: "pause" }>>): readonly string[] {
+function keysAfter(
+  step: Readonly<Exclude<TerminalStep, { kind: "pause" } | { kind: "follow" }>>,
+): readonly string[] {
   if (step.kind === "type") return Array.from(step.text, () => "Backspace");
   if (step.kind === "keys") return ["Control+U"];
   if (step.kind === "send") return step.then ?? ["Escape"];

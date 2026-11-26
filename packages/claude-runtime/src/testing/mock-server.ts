@@ -4,6 +4,14 @@ import { text } from "node:stream/consumers";
 import { createGunzip } from "node:zlib";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
+import {
+  formOf,
+  MCP_OAUTH_PREFIX,
+  OAUTH_TOKEN_PATH,
+  serveMcpOAuth,
+  tokenReply,
+  type McpOAuth,
+} from "./mock-oauth.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
@@ -42,15 +50,6 @@ export interface MockOptions {
   oauthToken?: string;
 }
 
-/** The path of the OAuth token endpoint. */
-export const OAUTH_TOKEN_PATH = "/v1/oauth/token";
-
-/** The refresh token the mock's token endpoint hands out beside its access token. */
-export const MOCK_REFRESH_TOKEN = "mock-refresh-token";
-
-/** How long the mock's tokens last, in seconds. */
-const TOKEN_LIFETIME_S = 3600;
-
 /** One tool the mock's MCP server offers. */
 export interface McpTool {
   readonly name: string;
@@ -66,6 +65,8 @@ export interface McpServer {
   readonly tools: readonly McpTool[];
   /** How long `initialize` is held before it is answered, in milliseconds, so a connection that gives up sooner fails. Defaults to none. */
   readonly initializeDelayMs?: number;
+  /** Makes the server one an OAuth sign-in guards: `/mcp` answers 401 with a pointer to its protected-resource metadata until a request carries `Bearer <accessToken>`, and the mock is the authorisation server too (see `MCP_OAUTH_PREFIX`): its metadata, a client registration, an authorisation endpoint that redirects straight back with a code, and a token endpoint that trades the code for the access token. */
+  readonly oauth?: McpOAuth;
 }
 
 /** What a faulted request gets instead of an answer. */
@@ -592,20 +593,6 @@ function sendMessage(
 }
 
 /** Answers with JSON. */
-/** The fields of a token request's body: a JSON object's string fields, or a form's. */
-function formOf(raw: string): Record<string, string> {
-  const parsed = safeJson(raw);
-  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-    return Object.fromEntries(
-      Object.entries(parsed).flatMap(([name, value]) =>
-        typeof value === "string" ? [[name, value]] : [],
-      ),
-    );
-  }
-
-  return Object.fromEntries(new URLSearchParams(raw));
-}
-
 function sendJson(response: ServerResponse, body: object): void {
   response.writeHead(OK, { "content-type": "application/json", ...CORS });
   response.end(JSON.stringify(body));
@@ -813,7 +800,11 @@ export async function startMockMessages(
       request.headers["content-encoding"] === "gzip" ? request.pipe(createGunzip()) : request,
     );
     const sent = parseRequest(raw);
-    const token = url.split("?")[0] === OAUTH_TOKEN_PATH ? formOf(raw) : undefined;
+    const tokenPath = url.split("?")[0];
+    const token =
+      tokenPath === OAUTH_TOKEN_PATH || tokenPath === `${MCP_OAUTH_PREFIX}/token`
+        ? formOf(raw)
+        : undefined;
     const summary = {
       ...summarise(method, url, sent, request.headers),
       ...(token === undefined ? {} : { form: token }),
@@ -835,14 +826,8 @@ export async function startMockMessages(
           }
         : summary,
     );
-    if (options.oauthToken !== undefined && token !== undefined) {
-      sendJson(response, {
-        access_token: options.oauthToken,
-        token_type: "Bearer",
-        expires_in: TOKEN_LIFETIME_S,
-        refresh_token: MOCK_REFRESH_TOKEN,
-        scope: token["scope"] ?? "user:inference",
-      });
+    if (options.oauthToken !== undefined && token !== undefined && tokenPath === OAUTH_TOKEN_PATH) {
+      sendJson(response, tokenReply(options.oauthToken, token["scope"] ?? "user:inference"));
 
       return;
     }
@@ -852,6 +837,12 @@ export async function startMockMessages(
 
       return;
     }
+    const oauth = options.mcp?.oauth;
+    if (
+      oauth !== undefined &&
+      serveMcpOAuth(request, response, { url, raw, oauth, mcpPath: MCP_PATH })
+    )
+      return;
     if (options.mcp !== undefined && url.split("?")[0] === MCP_PATH) {
       serveMcp(response, { method, raw, server: options.mcp, timers });
 

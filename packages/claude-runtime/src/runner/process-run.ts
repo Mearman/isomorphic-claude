@@ -1,4 +1,10 @@
 import { exitOf, consoleLine, describeError } from "./dump.ts";
+import {
+  bridgeMessageSchema,
+  fromBase64,
+  toBase64,
+  type BridgeMessage,
+} from "../host/loopback-bridge.ts";
 import { relayAddress } from "../host/relay.ts";
 import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
 
@@ -52,6 +58,66 @@ export function relayedFetch(fetcher: typeof fetch, relay: string): typeof fetch
   };
 }
 
+/** A message's text read as JSON, or undefined when it is not JSON, which the bridge ignores as it ignores any message it does not know. */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The part of a loopback connection's end the bridge drives: what the process's own sockets offer. */
+export interface BridgedEnd {
+  on: (event: "data" | "end", listener: (chunk: Uint8Array) => void) => unknown;
+  write: (chunk: Uint8Array) => unknown;
+  end: () => unknown;
+}
+
+/**
+ * Opens the page server's bridge for one port the process listens on (see `loopback-bridge.ts`) and carries each connection the server accepts there to the process's listener, which `open` connects to. Returns the way to close the bridge, which the listener calls when it stops.
+ * @param address - The bridge's WebSocket address for the port.
+ * @param open - Connects to the process's listener on the port; undefined once nothing listens there.
+ */
+export function bridgePort(address: string, open: () => BridgedEnd | undefined): () => void {
+  const socket = new WebSocket(address);
+  const ends = new Map<number, BridgedEnd>();
+  const send = (message: Readonly<BridgeMessage>): void => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  };
+  socket.addEventListener("message", (event) => {
+    if (typeof event.data !== "string") return;
+    const parsed = bridgeMessageSchema.safeParse(jsonOf(event.data));
+    if (!parsed.success) return;
+    const message = parsed.data;
+    if (message.type === "open") {
+      const end = open();
+      if (end === undefined) {
+        send({ type: "end", id: message.id });
+
+        return;
+      }
+      ends.set(message.id, end);
+      end.on("data", (chunk) => {
+        send({ type: "data", id: message.id, data: toBase64(chunk) });
+      });
+      end.on("end", () => {
+        send({ type: "end", id: message.id });
+        ends.delete(message.id);
+      });
+
+      return;
+    }
+    const end = ends.get(message.id);
+    if (message.type === "data") end?.write(fromBase64(message.data));
+    else end?.end();
+  });
+
+  return () => {
+    socket.close();
+  };
+}
+
 /**
  * Joins the process's terminal to the page: what it writes is posted, and what is typed reaches its standard input. Keys typed before the shims have made that input wait for it. Returns a function that hands over any that are waiting.
  */
@@ -96,6 +162,10 @@ export async function runProcess({
   const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
   if (scenario.relay !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
+  }
+  if (scenario.loopback !== undefined) {
+    const base = scenario.loopback;
+    globalThis.__LOOPBACK_EXPOSE = (port, open) => bridgePort(`${base}/${String(port)}`, open);
   }
   globalThis.__ASSETS = scenario.assets;
   const errors: string[] = [];

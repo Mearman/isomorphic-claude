@@ -7,6 +7,7 @@ import {
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import type { Files, Scenario, TerminalSize } from "./protocol.ts";
+import { bridgeBase } from "./loopback-bridge.ts";
 import { RELAY_PREFIX } from "./relay.ts";
 
 /** The settings a person edits next to the prompt, kept as typed text until a message is sent. */
@@ -438,5 +439,6 @@ export function buildScenario({
     timeoutMs: options.minutes * MS_PER_MINUTE,
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
     relay: `${origin}${RELAY_PREFIX}`,
+    loopback: bridgeBase(origin),
   };
 }

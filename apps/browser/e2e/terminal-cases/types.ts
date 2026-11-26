@@ -3,11 +3,13 @@ import type { TerminalStep, TerminalView } from "../terminal-run.ts";
 
 /** The settings and conditions of one terminal run, as a case gives them. */
 export interface TerminalConditions {
-  /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it. */
+  /** Extra variables, one `NAME=value` per line; `{mock}` stands for the mock model's address as the page reaches it, `{mockUrl}` for the mock's own origin. */
   readonly env?: string;
-  /** How the mock model answers besides its script: faults, a Bedrock stream. A case with these gets a mock of its own. */
-  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream">>;
-  /** Extra flags, as typed. */
+  /** How the mock model answers besides its script: faults, a Bedrock stream, an MCP server. A case with these gets a mock of its own. */
+  readonly mock?: Readonly<Pick<MockOptions, "fault" | "bedrockStream" | "mcp">>;
+  /** Print runs in exact mode made first on the same page, each with its words as its whole argument list, so what they leave (a server `claude mcp add` added) is there when the interactive run starts. `{mockUrl}` stands for the mock's own origin. */
+  readonly setup?: readonly string[];
+  /** Extra flags, as typed; `{mockUrl}` stands for the mock's own origin. */
   readonly flags?: string;
   /** Tool calls the mock model makes, one per turn, before it answers; without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
@@ -30,6 +32,8 @@ export interface TerminalEffectCase extends TerminalConditions {
   readonly covers: readonly string[];
   /** Variables the case needs besides the ones under test, one `NAME=value` per line, given with or without them. */
   readonly given?: string;
+  /** The setup runs without the setting under test, for the run without it (`TERMINAL_WITHOUT=1`): a case whose setting is a flag of a setup command gives them. Defaults to `setup`. */
+  readonly setupWithout?: readonly string[];
   /** What the run showed of the effect, or undefined when it did not show it: it must be undefined for the same run without the setting. */
   readonly shows: (view: Readonly<TerminalView>) => string | undefined;
 }
