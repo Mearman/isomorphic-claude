@@ -157,19 +157,24 @@ interface RunMode {
   readonly model?: string | undefined;
   readonly firstParty?: boolean | undefined;
   readonly credential?: "oauthToken" | undefined;
+  readonly signIn?: boolean | undefined;
+}
+
+/** The credential kind a run mode asks for: Claude Code's own sign-in, the credential it names, an API key for a first-party run, or the gateway. */
+function kindOf({ firstParty = false, signIn = false, credential }: Readonly<RunMode>): string {
+  if (signIn) return "signIn";
+
+  return credential ?? (firstParty ? "apiKey" : "gateway");
 }
 
 /** Sets the exact-mode toggle and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
-async function setMode(
-  page: Page,
-  { exact = false, firstParty = false, credential }: Readonly<RunMode>,
-): Promise<void> {
-  if ((await page.getAttribute("#exact", "aria-pressed")) !== String(exact)) {
+async function setMode(page: Page, mode: Readonly<RunMode>): Promise<void> {
+  if ((await page.getAttribute("#exact", "aria-pressed")) !== String(mode.exact ?? false)) {
     await page.click("#exact");
   }
-  const kind = credential ?? (firstParty ? "apiKey" : "gateway");
+  const kind = kindOf(mode);
   if (!(await textOf(page, "credential-kind")).includes(kind)) await chooseKind(page, kind);
-  if (kind !== "gateway") {
+  if (kind === "apiKey" || kind === "oauthToken") {
     await page.fill("#credential", kind === "apiKey" ? FIRST_PARTY_KEY : MOCK_TOKEN);
   }
 }
@@ -289,6 +294,7 @@ async function runCase(
     model: effect.model,
     firstParty: effect.firstParty,
     credential: effect.credential,
+    signIn: effect.signIn,
   };
   const { setup } = effect;
   const own =
@@ -299,6 +305,7 @@ async function runCase(
     effect.mcp === undefined &&
     effect.pluginZip === undefined &&
     effect.credential === undefined &&
+    effect.oauthToken === undefined &&
     setup?.onCaseMock === undefined
       ? undefined
       : await startMockMessages({
@@ -309,6 +316,7 @@ async function runCase(
           ...(effect.bedrockStream === undefined ? {} : { bedrockStream: effect.bedrockStream }),
           ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
+          ...(effect.oauthToken === undefined ? {} : { oauthToken: effect.oauthToken }),
         });
   try {
     const mock = own ?? text;

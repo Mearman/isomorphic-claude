@@ -1,0 +1,148 @@
+import type { RequestSummary, StepContext, Step } from "claude-runtime/testing/mock-server.ts";
+import type { EffectCase, RunView } from "./types.ts";
+
+/** A made-up key of an Anthropic API key's shape, typed by the person under Claude Code's own sign-in. */
+const TYPED_KEY = "sk-ant-api03-typed-probe-key";
+
+/** A made-up bearer token, typed the same way. */
+const TYPED_TOKEN = "typed-probe-bearer-token";
+
+/** The access token the mock's token endpoint hands out for an exchange it accepts. */
+const EXCHANGED = "mock-federated-access-token";
+
+/** What a federation exchange is given: the rule and organisation that name it, and the identity token it trades. */
+const FEDERATION =
+  "ANTHROPIC_FEDERATION_RULE_ID=probe-rule\nANTHROPIC_ORGANIZATION_ID=probe-org\nANTHROPIC_IDENTITY_TOKEN=probe.identity.jwt";
+
+/** `claude mcp add` of an HTTP MCP server named `name` that signs in with OAuth, declared with a client id and asking for its client secret. Each case names its own server: the page's files outlive a run, and a name already added is refused. */
+function addOAuthServer(name: string): string {
+  return `mcp add --transport http --client-id probe-client --client-secret ${name} http://127.0.0.1:9/mcp`;
+}
+
+/** The model requests of a run, under whatever base path they were sent to. */
+function messages(view: Readonly<RunView>): readonly Readonly<RequestSummary>[] {
+  return view.requests.filter((request) => request.url.includes("/v1/messages"));
+}
+
+/** The model requests that carried `authorization: Bearer <token>`. */
+function bearing(view: Readonly<RunView>, token: string): readonly Readonly<RequestSummary>[] {
+  return messages(view).filter((request) => request.auth.authorization === `Bearer ${token}`);
+}
+
+/** The token endpoint requests of a run. */
+function exchanges(view: Readonly<RunView>): readonly Readonly<RequestSummary>[] {
+  return view.requests.filter((request) => request.form !== undefined);
+}
+
+/** An `apiKeyHelper` that prints a new key each time it runs, counting its runs in a file under the working directory. */
+const COUNTING_HELPER =
+  "n=$(cat /work/helper-runs 2>/dev/null || echo 0); n=$((n+1)); echo $n > /work/helper-runs; echo probe-helper-key-$n";
+
+/** A plan of two Bash calls, so the run asks the model three times. */
+function twoCalls({ results }: Readonly<StepContext>): Step | undefined {
+  return results.length < 2 ? { tool: "Bash", input: { command: "echo step" } } : undefined;
+}
+
+/** The credentials each model request of a run carried, as one key or token each. */
+function credentialsOf(view: Readonly<RunView>): readonly string[] {
+  return messages(view).map((request) => request.auth.apiKey ?? request.auth.authorization ?? "");
+}
+
+/**
+ * Cases that show the CLI's own ways of signing in taking effect once the page sets no credential of its own (Claude Code's own sign-in): the variables the credential control otherwise owns, typed by the person, a federation exchange against the mock's token endpoint and an `apiKeyHelper`'s refresh. And cases of `claude mcp add`, a subcommand only exact mode can start, that read a client secret for an OAuth MCP server.
+ */
+export const SIGN_IN_CASES: readonly EffectCase[] = [
+  {
+    covers: ["ANTHROPIC_API_KEY"],
+    signIn: true,
+    env: `ANTHROPIC_API_KEY=${TYPED_KEY}`,
+    shows: (view) =>
+      messages(view).some((request) => request.auth.apiKey === TYPED_KEY)
+        ? "x-api-key carried the typed key"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_AUTH_TOKEN"],
+    signIn: true,
+    env: `ANTHROPIC_AUTH_TOKEN=${TYPED_TOKEN}`,
+    shows: (view) =>
+      bearing(view, TYPED_TOKEN).length > 0 ? "a bearer header carried the token" : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_OAUTH_TOKEN"],
+    signIn: true,
+    env: `CLAUDE_CODE_OAUTH_TOKEN=${TYPED_TOKEN}`,
+    shows: (view) =>
+      bearing(view, TYPED_TOKEN).length > 0 ? "a bearer header carried the token" : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_BASE_URL"],
+    signIn: true,
+    // The base URL's own path shows the request went to it, not to the Anthropic API the relay would otherwise reach the same mock as.
+    env: `ANTHROPIC_BASE_URL={mock}/probe-base\nANTHROPIC_API_KEY=${TYPED_KEY}`,
+    shows: (view) =>
+      view.requests.some((request) => request.url.startsWith("/probe-base/v1/messages"))
+        ? "the model request went to the base URL's path"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID"],
+    signIn: true,
+    oauthToken: EXCHANGED,
+    env: FEDERATION,
+    shows: (view) =>
+      exchanges(view).length > 0 && bearing(view, EXCHANGED).length > 0
+        ? "the identity token was exchanged and the model called with the exchanged token"
+        : undefined,
+  },
+  {
+    covers: ["ANTHROPIC_WORKSPACE_ID"],
+    signIn: true,
+    oauthToken: EXCHANGED,
+    env: `${FEDERATION}\nANTHROPIC_WORKSPACE_ID=probe-workspace`,
+    shows: (view) =>
+      exchanges(view).some((request) =>
+        Object.values(request.form ?? {}).includes("probe-workspace"),
+      )
+        ? "the exchange named the workspace"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_API_KEY_HELPER_TTL_MS"],
+    signIn: true,
+    flags: `--settings '${JSON.stringify({ apiKeyHelper: COUNTING_HELPER })}'`,
+    env: "CLAUDE_CODE_API_KEY_HELPER_TTL_MS=1",
+    plan: twoCalls,
+    shows: (view: Readonly<RunView>): string | undefined => {
+      const seen = new Set(credentialsOf(view));
+
+      return seen.size > 1 && [...seen].every((key) => key.includes("probe-helper-key-"))
+        ? "the helper ran again once its key had expired"
+        : undefined;
+    },
+  },
+  {
+    covers: ["MCP_CLIENT_SECRET"],
+    exact: true,
+    prompt: "",
+    flags: addOAuthServer("probe-oauth-server"),
+    env: "MCP_CLIENT_SECRET=probe-client-secret",
+    // Without the variable and with no terminal to prompt at, the CLI refuses: it asks for the variable by name.
+    shows: ({ status, raw }) =>
+      status === "exit 0" && raw.includes("Added HTTP MCP server probe-oauth-server")
+        ? "the server was added with the secret from the variable"
+        : undefined,
+  },
+  {
+    covers: ["--client-secret"],
+    exact: true,
+    prompt: "",
+    flags: addOAuthServer("probe-secret-server"),
+    env: "MCP_CLIENT_SECRET=probe-client-secret",
+    // The machine in the page has no keyring program, as a Linux host without one has none, so the CLI says it could not keep the secret: it took one only because the flag asked for it.
+    shows: ({ status, raw }) =>
+      status === "exit 0" && raw.includes("client secret")
+        ? "the CLI took a client secret for the server"
+        : undefined,
+  },
+];
