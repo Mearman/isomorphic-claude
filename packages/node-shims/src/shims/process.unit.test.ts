@@ -265,6 +265,13 @@ describe("installProcess", () => {
     expect(page.Buffer).toBe(Buffer);
   });
 
+  it("leaves no XMLHttpRequest, as Node has none, even where the page has one", () => {
+    const page = fakePage();
+    Reflect.set(page, "XMLHttpRequest", globalThis.Request);
+    installProcess(page, createProcess({}, page));
+    expect(typeof Reflect.get(page, "XMLHttpRequest")).toBe("undefined");
+  });
+
   it("logs lines prefixed with the time and cut to 200 characters", () => {
     const page = fakePage();
     installProcess(page, createProcess({}, page));
@@ -378,5 +385,15 @@ describe("installEarlyProcess", () => {
     });
     await settle();
     expect(ran).toHaveBeenCalledOnce();
+  });
+});
+
+describe("what a library reads to tell Node from a browser", () => {
+  it("reads as [object process], as Node's process does, early and once installed", () => {
+    const host: { process?: unknown } = {};
+    installEarlyProcess(host);
+    const nodeTag = Object.prototype.toString.call(globalThis.process);
+    expect(Object.prototype.toString.call(host.process)).toBe(nodeTag);
+    expect(Object.prototype.toString.call(createProcess({}, {}))).toBe(nodeTag);
   });
 });

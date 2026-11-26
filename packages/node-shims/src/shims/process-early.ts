@@ -12,6 +12,8 @@ const NODE_VERSION = "24.19.0";
 
 /** The minimal `process` the polyfills read while they initialise. */
 export const earlyProcess = {
+  // Node's `process` reads as `[object process]`, which libraries test while they initialise to tell Node from a browser.
+  [Symbol.toStringTag]: "process",
   env: {},
   argv: [],
   version: `v${NODE_VERSION}`,

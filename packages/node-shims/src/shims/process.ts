@@ -259,6 +259,9 @@ memoryUsage.rss = (): number => FIXED_RSS;
 
 /** The `process` the shim provides: an emitter with Node's fields. Its methods are arrow properties because the CLI passes them around unbound. */
 export class ShimProcess extends EventEmitter {
+  /** Node's `process` reads as `[object process]`, which libraries test to tell Node from a browser (axios offers its Node http adapter only then). */
+  readonly [Symbol.toStringTag] = "process";
+
   title = "node";
 
   version = `v${NODE_VERSION}`;
@@ -493,6 +496,12 @@ export function installProcess(host: InstallHost, installed: ShimProcess = shimP
   };
   host.global = host;
   host.Buffer = Buffer;
+  // Node has no XMLHttpRequest. A library that finds one prefers it to Node's http (axios picks its XHR adapter first), and an XHR goes past the runner's relays, which stand in for fetch and Node's http only, so the browser refuses it across origins.
+  Object.defineProperty(host, "XMLHttpRequest", {
+    value: undefined,
+    writable: true,
+    configurable: true,
+  });
 }
 
 export default shimProcess;
