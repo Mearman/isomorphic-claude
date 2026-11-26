@@ -6,8 +6,10 @@ import * as styles from "./composer.css.ts";
 /** The properties of a {@link Composer}. */
 export interface ComposerProps {
   readonly draft: string;
-  /** Whether a process is running, which disables sending and starting a new chat. */
+  /** Whether a process is running, which disables sending, unless it takes further messages, and starting a new chat. */
   readonly running: boolean;
+  /** Whether the running process takes further messages, as one the page hosts as an SDK host does until its input ends. */
+  readonly accepting?: boolean;
   /** Whether sending and starting a new chat wait for something else, such as the stored conversation being read. */
   readonly disabled?: boolean;
   readonly onDraft: (value: string) => void;
@@ -21,6 +23,7 @@ export interface ComposerProps {
 export function Composer({
   draft,
   running,
+  accepting = false,
   disabled = false,
   onDraft,
   onSend,
@@ -46,10 +49,15 @@ export function Composer({
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          if (!running && !disabled) onSend();
+          if ((!running || accepting) && !disabled) onSend();
         }}
       />
-      <Button id="run" variant="primary" isDisabled={running || disabled} onPress={onSend}>
+      <Button
+        id="run"
+        variant="primary"
+        isDisabled={(running && !accepting) || disabled}
+        onPress={onSend}
+      >
         Send
       </Button>
       {children}

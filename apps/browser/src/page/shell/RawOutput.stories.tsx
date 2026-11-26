@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { failedTurn, noteTurn, plainReplyTurn } from "../turns.fixtures.ts";
 import { RawOutput } from "./RawOutput.tsx";
 
-/** The CLI's raw standard output and standard error for the newest message, in a disclosure that starts closed. */
+/** The CLI's raw standard output and standard error for the newest run, in a disclosure that starts closed. */
 const meta = {
   title: "Shell/RawOutput",
   component: RawOutput,
-  args: { turn: undefined },
+  args: { turns: [] },
 } satisfies Meta<typeof RawOutput>;
 
 export default meta;
@@ -22,7 +22,7 @@ export const Empty: Story = {
 
 /** The output of a plain answer, opened. */
 export const WithOutput: Story = {
-  args: { turn: plainReplyTurn },
+  args: { turns: [plainReplyTurn] },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button"));
   },
@@ -30,11 +30,11 @@ export const WithOutput: Story = {
 
 /** Output and standard error together, opened. */
 export const WithStderr: Story = {
-  args: { turn: noteTurn },
+  args: { turns: [noteTurn] },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button"));
   },
 };
 
 /** A failed run, closed. */
-export const Closed: Story = { args: { turn: failedTurn } };
+export const Closed: Story = { args: { turns: [failedTurn] } };

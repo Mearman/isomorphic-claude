@@ -25,6 +25,16 @@ import {
 } from "claude-runtime/host/scenario.ts";
 import { machineOf, memoryMachine, type MachineChoice } from "claude-runtime/host/machine.ts";
 import { sessionIdOf } from "./output.ts";
+import {
+  answerPermission,
+  endInput,
+  readOutput,
+  sendMessage,
+  startHost,
+  written,
+  type HostState,
+  type PermissionAnswer,
+} from "./sdk-host.ts";
 import { recordedSince, recordIds } from "./session-records.ts";
 import type { Snapshot } from "./persistence.ts";
 import { TERMINAL_SIZE } from "./terminal-link.ts";
@@ -43,6 +53,12 @@ export interface Run {
   readonly scenario: RunScenario;
   /** The Claude Code bundle the frame runs. */
   readonly bundle: ChosenBundle;
+  /** What the page holds as the run's SDK host, when it hosts the run: its standard input stays open for the page's lines. Null for any other run. */
+  readonly host: HostState | null;
+  /** Where in the run's standard output each message after the first was sent, so each of the run's turns shows the output that answered it. */
+  readonly cuts: readonly number[];
+  /** How much standard output the run has written so far. */
+  readonly seen: number;
 }
 
 /** Everything the page shows. */
@@ -74,6 +90,10 @@ export interface State {
   readonly run: Run | null;
   /** Whether the next message starts Claude Code interactive, in a terminal, in place of printing one answer. */
   readonly interactive: boolean;
+  /** Whether the page hosts the next message's run as an Agent SDK host: its input stays open, later messages go to the same process, and the page answers its permission requests. */
+  readonly sdkHost: boolean;
+  /** Where the newest run's turns begin among `turns`. */
+  readonly newestRun: number;
   /** Whether the next message runs in exact mode: the prompt and the typed flags are the CLI's whole argument list and the typed variables its only settings, with none of the page's own options, defaults or resumption. */
   readonly exact: boolean;
   /** The newest run that had a terminal, whose screen the page keeps until a new conversation; null when there is none. */
@@ -104,6 +124,10 @@ export type Action =
   | { readonly type: "stop" }
   | { readonly type: "interactive"; readonly value: boolean }
   | { readonly type: "exact"; readonly value: boolean }
+  | { readonly type: "sdk-host"; readonly value: boolean }
+  | { readonly type: "permission"; readonly requestId: string; readonly answer: PermissionAnswer }
+  | { readonly type: "host-written"; readonly count: number }
+  | { readonly type: "end-input" }
   | { readonly type: "reset" }
   | { readonly type: "restore"; readonly snapshot: Snapshot };
 
@@ -131,6 +155,8 @@ export function initialState(code: CodeChoice = defaultCode): State {
     failed: null,
     run: null,
     interactive: false,
+    sdkHost: false,
+    newestRun: 0,
     exact: false,
     terminalRun: null,
     recording: null,
@@ -138,11 +164,43 @@ export function initialState(code: CodeChoice = defaultCode): State {
   };
 }
 
-/** Replaces the output of the newest turn. */
-function withOutput(turns: readonly Turn[], out: Readonly<Output>): Turn[] {
-  return turns.map((turn, index) =>
-    index === turns.length - 1 ? { ...turn, stdout: out.stdout, stderr: out.stderr } : turn,
-  );
+/** Where the newest run's turns begin among the turns, and where in its standard output each turn after the first begins. */
+interface RunTurns {
+  readonly first: number;
+  readonly cuts: readonly number[];
+}
+
+/** Replaces the output of the newest run's turns: each takes the standard output from its cut to the next, the newest the rest and the standard error. */
+function withOutput(
+  turns: readonly Turn[],
+  out: Readonly<Output>,
+  { first, cuts }: Readonly<RunTurns>,
+): Turn[] {
+  const bounds = [0, ...cuts, out.stdout.length];
+
+  return turns.map((turn, index) => {
+    if (index < first) return turn;
+    const at = index - first;
+    const newest = index === turns.length - 1;
+
+    return {
+      ...turn,
+      stdout: out.stdout.slice(bounds[at], bounds[at + 1]),
+      stderr: newest ? out.stderr : "",
+    };
+  });
+}
+
+/** Sends a later message to the process the page hosts: a turn of its own, whose output starts where the run's output stands now. Nothing is sent once the input has ended. */
+function sendToHost(state: State, run: Readonly<Run>, prompt: string): State {
+  if (run.host === null || run.host.ended || prompt === "") return state;
+
+  return {
+    ...state,
+    draft: "",
+    turns: [...state.turns, { prompt, stdout: "", stderr: "", stopped: false }],
+    run: { ...run, host: sendMessage(run.host, prompt), cuts: [...run.cuts, run.seen] },
+  };
 }
 
 /** The status line a finished process leaves. */
@@ -158,7 +216,8 @@ function finalStatus(exit: number | null, errors: readonly string[]): string {
 /** Starts a run for the draft, or says why it cannot start: nothing is sent for an empty draft or a run in flight, and a bad option leaves the draft where it is. */
 function send(state: State, origin: string, session: string | undefined): State {
   const prompt = state.draft.trim();
-  if (state.run !== null || state.loading !== null) return state;
+  if (state.run !== null) return sendToHost(state, state.run, prompt);
+  if (state.loading !== null) return state;
   // An interactive run needs no first message: the person types at its terminal. In exact mode the typed flags may be the whole command, such as `--version`.
   if (prompt === "" && !state.interactive && !state.exact) return state;
   const checked = validateOptions(state.options, {
@@ -171,6 +230,7 @@ function send(state: State, origin: string, session: string | undefined): State 
   const bundle = state.chosen;
   if (bundle === null) return state;
   const runs = state.runs + 1;
+  const hosted = state.sdkHost && !state.interactive;
 
   return {
     ...state,
@@ -182,9 +242,13 @@ function send(state: State, origin: string, session: string | undefined): State 
     draft: "",
     status: "running",
     runs,
+    newestRun: state.interactive ? state.newestRun : state.turns.length,
     run: {
       id: runs,
       bundle,
+      host: hosted ? startHost(prompt) : null,
+      cuts: [],
+      seen: 0,
       scenario: {
         ...buildScenario({
           prompt,
@@ -193,6 +257,7 @@ function send(state: State, origin: string, session: string | undefined): State 
           sessionId: state.sessionId,
           origin,
           exact: state.exact,
+          sdkHost: hosted,
           ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),
         }),
         held: state.held,
@@ -235,15 +300,23 @@ function receive(state: State, message: FrameMessage): State {
     // A run on a stored session reports no files: they are read from the session, and so are its records.
     return message.files === undefined ? next : withRecorded(next, message.files);
   }
+  const { run } = state;
   const updated = {
     ...state,
     sessionId: state.sessionId ?? sessionIdOf(message.out.stdout),
     files: message.files ?? state.files,
-    turns: withOutput(state.turns, message.out),
+    turns: withOutput(state.turns, message.out, { first: state.newestRun, cuts: run.cuts }),
   };
 
   return message.type === "progress"
-    ? updated
+    ? {
+        ...updated,
+        run: {
+          ...run,
+          seen: message.out.stdout.length,
+          host: run.host === null ? null : readOutput(run.host, message.out.stdout),
+        },
+      }
     : { ...updated, status: finalStatus(message.exit, message.errors), run: null };
 }
 
@@ -266,6 +339,20 @@ function stop(state: State): State {
     status: "stopped",
     run: null,
   };
+}
+
+/** What the page holds as the SDK host of `run`, or null when it hosts none. */
+export function hostOf(run: Readonly<Run> | null): HostState | null {
+  return run === null ? null : run.host;
+}
+
+/** Applies `change` to the host of the run in flight, when the page hosts one. */
+function withHost(state: State, change: (host: HostState) => HostState): State {
+  const { run } = state;
+  const host = hostOf(run);
+  if (run === null || host === null) return state;
+
+  return { ...state, run: { ...run, host: change(host) } };
 }
 
 /** Starts a new conversation: the starting files and no session to resume. */
@@ -376,6 +463,16 @@ export function reduce(state: State, action: Action): State {
       return state.run !== null || state.loading !== null
         ? state
         : { ...state, exact: action.value };
+    case "sdk-host":
+      return state.run !== null || state.loading !== null
+        ? state
+        : { ...state, sdkHost: action.value };
+    case "permission":
+      return withHost(state, (host) => answerPermission(host, action.requestId, action.answer));
+    case "host-written":
+      return withHost(state, (host) => written(host, action.count));
+    case "end-input":
+      return withHost(state, endInput);
     case "reset":
       return reset(state);
     case "restore":
