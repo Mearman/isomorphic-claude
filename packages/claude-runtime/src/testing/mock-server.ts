@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:
 import { text } from "node:stream/consumers";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
+import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
 /** Which scripted conversation the mock plays: a single text reply, or a walk through tool calls. */
@@ -57,7 +58,12 @@ export interface McpServer {
 
 /** What a faulted request gets instead of an answer. */
 export type Fault =
-  | { readonly status: number; readonly retryAfterSeconds?: number }
+  | {
+      readonly status: number;
+      readonly retryAfterSeconds?: number;
+      /** The error the body names, `overloaded_error` with the message "mock fault" unless given. */
+      readonly error?: { readonly type: string; readonly message: string };
+    }
   | { readonly stallMs: number }
   | {
       /** Sends the start of a streamed reply, then holds the rest back this long, so the connection goes quiet in the middle of a stream; a request that is not streamed is held as a whole. */
@@ -88,18 +94,12 @@ export interface Step {
 }
 
 /** What the mock records of each request it receives, for a test to assert on. */
-export interface RequestSummary {
+export interface RequestSummary extends ToolSummary {
   method: string;
   url: string;
   toolCount: number;
-  /** The names of the tools the request offers the model. */
-  toolNames: readonly string[];
-  /** The input properties each offered tool declares, by tool name. */
-  toolInputs: Readonly<Record<string, readonly string[]>>;
   /** For a request to the mock's MCP server: the JSON-RPC method and, on `initialize`, the protocol version the client offered. */
   rpc?: { readonly method: string; readonly protocolVersion?: string };
-  /** The length of each offered tool's description, by tool name. */
-  toolDescriptionLengths: Readonly<Record<string, number>>;
   /** The names of the tools the conversation lists as available through `ToolSearch` without offering them yet. */
   deferredToolNames: readonly string[];
   messageCount: number;
@@ -288,31 +288,6 @@ function toolResultsOf(request: MessagesRequest): readonly ToolResult[] {
   );
 }
 
-/** The names of the tools a request offers. */
-function toolNamesOf(request: MessagesRequest): readonly string[] {
-  return (request.tools ?? []).flatMap((tool) => (tool.name === undefined ? [] : [tool.name]));
-}
-
-/** The input properties each offered tool declares, by tool name: where a test reads what a variable changes in a tool's schema. */
-function toolInputsOf(request: MessagesRequest): Readonly<Record<string, readonly string[]>> {
-  return Object.fromEntries(
-    (request.tools ?? []).flatMap((tool) =>
-      tool.name === undefined
-        ? []
-        : [[tool.name, Object.keys(tool.input_schema?.properties ?? {})]],
-    ),
-  );
-}
-
-/** The length of each offered tool's description, by tool name: where a test reads what a variable cuts from a description. */
-function toolDescriptionLengthsOf(request: MessagesRequest): Readonly<Record<string, number>> {
-  return Object.fromEntries(
-    (request.tools ?? []).flatMap((tool) =>
-      tool.name === undefined ? [] : [[tool.name, tool.description?.length ?? 0]],
-    ),
-  );
-}
-
 const DEFERRED_HEADER = "deferred tools are now available via ToolSearch";
 
 /** The names of the deferred tools the conversation lists: the lines that follow the header the CLI puts in its first message, up to the blank line. */
@@ -422,9 +397,7 @@ function summarise(
       cacheControlTtls: cacheTtlsIn(request),
     },
     toolCount: request.tools?.length ?? 0,
-    toolNames: toolNamesOf(request),
-    toolInputs: toolInputsOf(request),
-    toolDescriptionLengths: toolDescriptionLengthsOf(request),
+    ...summariseTools(request.tools ?? []),
     deferredToolNames: deferredToolNamesOf(request),
     messageCount: messages.length,
     shape,
@@ -752,7 +725,7 @@ export async function startMockMessages(
     const step =
       script === "tools"
         ? (options.plan?.({
-            toolNames: toolNamesOf(request),
+            toolNames: summariseTools(request.tools ?? []).toolNames,
             deferredToolNames: deferredToolNamesOf(request),
             results: toolResultsOf(request),
           }) ?? (options.plan === undefined ? steps[done] : undefined))
@@ -878,7 +851,7 @@ export async function startMockMessages(
       response.end(
         JSON.stringify({
           type: "error",
-          error: { type: "overloaded_error", message: "mock fault" },
+          error: fault.error ?? { type: "overloaded_error", message: "mock fault" },
         }),
       );
 
