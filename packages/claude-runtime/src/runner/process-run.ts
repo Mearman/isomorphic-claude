@@ -35,9 +35,27 @@ export interface ProcessRun {
 }
 
 /**
+ * Where a relay sends an address: the relay of the address itself, else that of the longest key ending in `/` that the address starts with, followed by the rest of the address; undefined when no key matches.
+ * @param relays - Addresses mapped to where a request for them goes instead; a key ending in `/` stands for every address under it.
+ * @param asked - The address as the process asks for it.
+ */
+export function relayOf(
+  relays: Readonly<Record<string, string>>,
+  asked: string,
+): string | undefined {
+  const exact = relays[asked];
+  if (exact !== undefined) return exact;
+  const under = Object.entries(relays)
+    .filter(([key]) => key.endsWith("/") && asked.startsWith(key))
+    .sort(([one], [other]) => other.length - one.length)[0];
+
+  return under === undefined ? undefined : `${under[1]}${asked.slice(under[0].length)}`;
+}
+
+/**
  * A `fetch` that asks the relay in place of an address `relays` names and passes every other request on unchanged.
  * @param fetcher - The `fetch` that makes the requests.
- * @param relays - Addresses, each exactly as the process asks for it, mapped to where the request goes instead.
+ * @param relays - Addresses, each exactly as the process asks for it or, for a key ending in `/`, every address under it, mapped to where the request goes instead.
  */
 export function relayedFetch(
   fetcher: typeof fetch,
@@ -45,7 +63,7 @@ export function relayedFetch(
 ): typeof fetch {
   return async (input, init) => {
     const asked = input instanceof Request ? input.url : String(input);
-    const relay = relays[asked];
+    const relay = relayOf(relays, asked);
     if (relay === undefined) return fetcher(input, init);
 
     return fetcher(input instanceof Request ? new Request(relay, input) : relay, init);

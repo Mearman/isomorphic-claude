@@ -49,7 +49,7 @@ export const scenarioSchema = z.object({
   session: z.string().optional(),
   /** The terminal the process runs in, which makes it interactive: its output arrives as `tty` messages and it reads `TerminalInput`. Absent means no terminal: the output is collected as text. */
   tty: terminalSizeSchema.optional(),
-  /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these exact addresses are redirected. */
+  /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these addresses are redirected: each key exactly, and a key ending in `/` for every address under it, the rest of the address appended to its relay. */
   relays: z.record(z.string(), z.string()).optional(),
   /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's (see `onMachine` in `machine.ts`). Absent means the machine in memory. */
   machine: remoteMachineSchema.optional(),
