@@ -94,16 +94,6 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     },
   },
   {
-    // With no stream-json input a printed run's input closes after its one prompt, so there is no message to replay and no session left idle with its input open, where the idle compaction that acts within a run's time would run.
-    fact: "the page refuses --input-format, so no stream-json user message reaches the CLI's standard input",
-    names: ["--replay-user-messages", "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"],
-    check: () => {
-      expect(validateOptions({ ...defaultOptions, flags: "--input-format stream-json" }).ok).toBe(
-        false,
-      );
-    },
-  },
-  {
     fact: "the shims have no TLS: a TLS connection, a TLS server and an https request all throw",
     names: [
       "CLAUDE_CODE_CERT_STORE",

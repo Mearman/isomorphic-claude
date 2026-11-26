@@ -5,6 +5,7 @@ import type {
   StepContext,
 } from "claude-runtime/testing/mock-server.ts";
 import { BEDROCK_UNSIGNED } from "./routes.ts";
+import { SDK_HOST_LONG_CASES } from "./sdk-host.ts";
 import type { EffectCase, RunView } from "./types.ts";
 
 /** The smallest first-byte deadline the CLI accepts; the CLI adds a little for the size of the request. */
@@ -204,4 +205,5 @@ export const LONG_CASES: readonly EffectCase[] = [
         ? "the slow tool call was moved to the background"
         : undefined,
   },
+  ...SDK_HOST_LONG_CASES,
 ];
