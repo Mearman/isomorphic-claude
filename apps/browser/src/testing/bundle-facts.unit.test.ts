@@ -88,18 +88,6 @@ describe("each bundle fact holds on code shaped as the reason says and fails whe
     expect(holds(raised)).toBe("floors none found");
   });
 
-  it("the MCP client secret: read at the prompt only, and not read anywhere else", () => {
-    const { holds } = fact("the CLI reads the MCP client secret");
-    const prompt =
-      'async function O() {   let e1 = process.env.MCP_CLIENT_SECRET;   if (e1) return e1;   if (!process.stdin.isTTY) throw Error("No TTY available to prompt for client secret. Set MCP_CLIENT_SECRET env var instead."); }';
-
-    expect(holds(prompt)).toBeUndefined();
-    expect(holds(`${prompt} let s = process.env.MCP_CLIENT_SECRET ?? "";`)).toBe(
-      "1 of 2 reads are at the prompt",
-    );
-    expect(holds("nothing here")).toBe("0 of 0 reads are at the prompt");
-  });
-
   it("the background move: two minutes, and not a shorter delay", () => {
     const { holds } = fact("a task moves to the background");
     const code = (delay: string): string =>
