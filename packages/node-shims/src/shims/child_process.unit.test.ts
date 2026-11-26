@@ -298,6 +298,23 @@ describe("coreutils, git, ps and tmux stubs", () => {
     expect(other.status).toBeNull();
   });
 
+  it("runs a script on PATH by its name ahead of the built-in program of that name", () => {
+    const base = vfsDirectory({
+      "bin/cat": "#!/bin/sh\necho from-the-script\n",
+      "f.txt": "text\n",
+    });
+    const env = { PATH: `${base}/bin` };
+    const spawned = spawnSync("cat", ["f.txt"], { cwd: base, env, encoding: "utf8" });
+    const typed = spawnSync("sh", ["-c", "cat f.txt; head -1 f.txt"], {
+      cwd: base,
+      env,
+      encoding: "utf8",
+    });
+
+    expect([spawned.status, spawned.stdout]).toEqual([0, "from-the-script\n"]);
+    expect(typed.stdout).toBe("from-the-script\ntext\n");
+  });
+
   it("runs a program other than a shell given as a path only when that file exists, as a system does", () => {
     const base = vfsDirectory({ "f.txt": "needle\n" });
     const typed = shell(`${base}/gone/rg needle f.txt`, base);
