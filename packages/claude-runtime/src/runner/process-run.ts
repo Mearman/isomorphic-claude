@@ -44,12 +44,18 @@ export interface ProcessRun {
 }
 
 /**
- * A `fetch` that sends every request `relayAddress` gives a relay address for (an `http` or `https` address on another origin than the relay's) to that address instead, keeping the request, and passes every other request on unchanged.
+ * A `fetch` that sends every request `relayAddress` gives a relay address for (an `http` or `https` address on another origin than the relay's) to that address instead, keeping the request, and passes every other request on unchanged. A request that names a proxy (Bun's `proxy` option, which Claude Code sets from `HTTPS_PROXY` and `HTTP_PROXY`) is refused with the error of a proxy that cannot be reached, since the page has no connection of its own to open to a proxy, and sending the request around it would hide the setting.
  * @param fetcher - The `fetch` that makes the requests.
  * @param relay - The page server's host relay, such as `http://127.0.0.1:18795/relay`.
  */
 export function relayedFetch(fetcher: typeof fetch, relay: string): typeof fetch {
   return async (input, init) => {
+    const proxy: unknown = init === undefined ? undefined : Reflect.get(init, "proxy");
+    if (typeof proxy === "string" && proxy !== "") {
+      throw new TypeError(
+        `fetch failed: cannot connect to the proxy ${proxy}: the page reaches hosts only through the page server's relay`,
+      );
+    }
     const asked = input instanceof Request ? input.url : String(input);
     const address = relayAddress(relay, asked);
     if (address === undefined) return fetcher(input, init);

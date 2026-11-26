@@ -20,6 +20,15 @@ function recording(): { readonly made: string[]; readonly fetcher: typeof fetch 
 }
 
 describe("relayedFetch", () => {
+  it("refuses a request that names a proxy instead of sending it around the proxy", async () => {
+    const { made, fetcher } = recording();
+    const fetching = relayedFetch(fetcher, RELAY);
+    await expect(
+      fetching("https://example.test/x", { proxy: "http://127.0.0.1:9" } as RequestInit),
+    ).rejects.toThrow(/cannot connect to the proxy http:\/\/127\.0\.0\.1:9/u);
+    expect(made).toEqual([]);
+  });
+
   it("asks the relay for an address on another origin, however the address is given, keeping the method", async () => {
     const { made, fetcher } = recording();
     const fetching = relayedFetch(fetcher, RELAY);
