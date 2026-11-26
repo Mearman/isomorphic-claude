@@ -72,6 +72,34 @@ describe("fingerprint", () => {
     expect(compare("hi", "hi")).toEqual(["turn 0 header content-length"]);
   });
 
+  it("ignores the size of a compressed request and the earlier tools' durations, and keeps the tools named", () => {
+    const sent = (bytes: string, durations: string, encoding?: string): RunView => {
+      const plain = view("prompt", FIRST, "a");
+      const [turn] = plain.requests;
+      if (turn === undefined) throw new Error("the view has no turn");
+      const headers = {
+        "content-length": bytes,
+        "x-claude-code-prev-tool-durations": durations,
+        ...(encoding === undefined ? {} : { "content-encoding": encoding }),
+      };
+
+      return { ...plain, requests: [{ ...turn, headers }] };
+    };
+
+    expect(
+      differences(
+        fingerprint(sent("100", "Bash=726", "gzip")),
+        fingerprint(sent("120", "Bash=837", "gzip")),
+      ),
+    ).toEqual([]);
+    expect(
+      differences(fingerprint(sent("100", "Bash=726")), fingerprint(sent("100", "Read=726"))),
+    ).toEqual(["turn 0 header x-claude-code-prev-tool-durations"]);
+    expect(
+      differences(fingerprint(sent("100", "Bash=1")), fingerprint(sent("120", "Bash=1"))),
+    ).toEqual(["turn 0 header content-length"]);
+  });
+
   it("tells a run that called another endpoint apart", () => {
     const plain = view("prompt", FIRST, "a");
     const [turn] = plain.requests;
