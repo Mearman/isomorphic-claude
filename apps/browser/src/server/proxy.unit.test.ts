@@ -1,19 +1,33 @@
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import http from "node:http";
 import type { IncomingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { afterEach, describe, expect, it } from "vitest";
 import { call, closeServer, listenOnFreePort } from "claude-runtime/testing/http-client.ts";
+import { isProviderError } from "providers-contract/errors.ts";
+import { createRemoteProvider } from "provider-remote/client.ts";
+import { connect } from "provider-remote/websocket-transport.ts";
+import { startSandboxAgent } from "sandbox-agent/src/agent.ts";
 import {
+  AGENT_REFUSAL,
+  agentTarget,
   anthropicPath,
   gatewayTarget,
+  handleUpgrade,
+  isAgentUrl,
   isAnthropicUrl,
   isGatewayUrl,
+  isSameOrigin,
   proxyToAnthropic,
   proxyToGateway,
   refuse,
 } from "./proxy.ts";
 
 const open: http.Server[] = [];
+/** What else a test started, stopped after it. */
+const stops: (() => Promise<void> | void)[] = [];
 
 /** Starts a loopback server whose connections are all closed after the test. */
 async function listen(
@@ -48,6 +62,7 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 }
 
 afterEach(async () => {
+  await Promise.all(stops.splice(0).map(async (stop) => stop()));
   await Promise.all(
     open.splice(0).map(async (server) => (server.listening ? closeServer(server) : undefined)),
   );
@@ -328,5 +343,176 @@ describe("the Anthropic relay", () => {
 
     expect(reply.status).toBe(502);
     expect(reply.body).toContain("unreachable");
+  });
+});
+
+describe("agentTarget", () => {
+  it("accepts a decimal port from 1024 to 65535 with its path, as the gateway relay does", () => {
+    expect(agentTarget("/agent/41234")).toEqual({ port: 41234, path: "/" });
+    expect(agentTarget("/agent/1024/")).toEqual({ port: 1024, path: "/" });
+    expect(agentTarget("/agent/65535?a=1")).toEqual({ port: 65535, path: "/?a=1" });
+  });
+
+  it.each([
+    "/agent/80",
+    "/agent/1023",
+    "/agent/65536",
+    "/agent/08080",
+    "/agent/localhost:8080",
+    "/agent/127.0.0.1:8080/x",
+    "/agent/example.com/x",
+    "/agent/@evil.example:8080/x",
+    "/agent/",
+    "/agent",
+    "/agents/8080",
+    "/gw/8080",
+  ])("refuses %s", (url) => {
+    expect(agentTarget(url)).toBeUndefined();
+  });
+
+  it("recognises the relay's URLs so a malformed one is refused", () => {
+    expect(isAgentUrl("/agent")).toBe(true);
+    expect(isAgentUrl("/agent/x")).toBe(true);
+    expect(isAgentUrl("/agentx")).toBe(false);
+  });
+});
+
+describe("isSameOrigin", () => {
+  const request = (headers: IncomingHttpHeaders): { headers: IncomingHttpHeaders } => ({ headers });
+
+  it("lets through a page of the server's own origin and a client that is not a browser page", () => {
+    expect(isSameOrigin(request({ host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173" }))).toBe(
+      true,
+    );
+    expect(isSameOrigin(request({ host: "127.0.0.1:5173" }))).toBe(true);
+  });
+
+  it("refuses a page of any other origin, and an origin that is not a URL", () => {
+    expect(isSameOrigin(request({ host: "127.0.0.1:5173", origin: "https://evil.example" }))).toBe(
+      false,
+    );
+    expect(isSameOrigin(request({ host: "127.0.0.1:5173", origin: "http://127.0.0.1:5174" }))).toBe(
+      false,
+    );
+    expect(isSameOrigin(request({ host: "127.0.0.1:5173", origin: "null" }))).toBe(false);
+    expect(isSameOrigin(request({ origin: "http://127.0.0.1:5173" }))).toBe(false);
+  });
+});
+
+/** A made-up token for an agent that lives only as long as the test. */
+const AGENT_TOKEN = "relay-test-throwaway-token";
+
+/** A sandbox agent over a temporary directory, stopped and removed after the test. */
+async function agent(): Promise<number> {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "agent-relay-")));
+  const running = await startSandboxAgent({ root, token: AGENT_TOKEN, port: 0 });
+  stops.push(async () => {
+    await running.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  return running.port;
+}
+
+/** A front server that relays upgrades as the real server does. */
+async function agentFront(): Promise<number> {
+  const { server, port } = await listen((_request, response) => {
+    response.writeHead(404);
+    response.end();
+  });
+  server.on("upgrade", handleUpgrade);
+
+  return port;
+}
+
+/** What the front answers to an upgrade request to `url` with `headers`: the status line and body of a refusal, or the status of an accepted handshake. */
+async function upgradeAnswer(
+  port: number,
+  url: string,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const outgoing = http.request({
+      host: "127.0.0.1",
+      port,
+      path: url,
+      headers: {
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+        ...headers,
+      },
+    });
+    outgoing.on("upgrade", (incoming, socket) => {
+      socket.destroy();
+      resolve({ status: incoming.statusCode ?? 0, body: "" });
+    });
+    outgoing.on("response", (incoming) => {
+      void text(incoming).then((body) => {
+        resolve({ status: incoming.statusCode ?? 0, body });
+      }, reject);
+    });
+    outgoing.on("error", reject);
+    outgoing.end();
+  });
+}
+
+describe("handleUpgrade", () => {
+  it("relays a WebSocket to a sandbox agent on a loopback port, frames and all", async () => {
+    const agentPort = await agent();
+    const port = await agentFront();
+    const transport = await connect(`ws://127.0.0.1:${String(port)}/agent/${String(agentPort)}`, {
+      token: AGENT_TOKEN,
+    });
+    stops.push(() => {
+      transport.close();
+    });
+    const info = await createRemoteProvider(transport).process.info({});
+
+    expect(info.background).toBe(true);
+  });
+
+  it("passes the agent's refusal of a wrong token back to the client", async () => {
+    const agentPort = await agent();
+    const port = await agentFront();
+    const refused = await connect(`ws://127.0.0.1:${String(port)}/agent/${String(agentPort)}`, {
+      token: "wrong",
+    }).then(
+      () => "accepted",
+      (error: unknown) => (isProviderError(error) ? error.data.code : String(error)),
+    );
+
+    expect(refused).toBe("EACCES");
+  });
+
+  it("refuses a page of another origin with 403, before reaching the agent", async () => {
+    const agentPort = await agent();
+    const port = await agentFront();
+    const answer = await upgradeAnswer(port, `/agent/${String(agentPort)}`, {
+      origin: "https://evil.example",
+    });
+
+    expect(answer).toEqual({ status: 403, body: AGENT_REFUSAL });
+  });
+
+  it.each(["/agent/80", "/agent/example.com", "/gw/18081", "/elsewhere"])(
+    "refuses an upgrade to %s with 403",
+    async (url) => {
+      const port = await agentFront();
+
+      expect(await upgradeAnswer(port, url)).toEqual({ status: 403, body: AGENT_REFUSAL });
+    },
+  );
+
+  it("answers 502 with the reason when nothing listens on the port", async () => {
+    const dead = await listen(() => undefined);
+    const deadPort = dead.port;
+    await closeServer(dead.server);
+    const port = await agentFront();
+    const answer = await upgradeAnswer(port, `/agent/${String(deadPort)}`);
+
+    expect(answer.status).toBe(502);
+    expect(answer.body).toContain("unreachable");
   });
 });

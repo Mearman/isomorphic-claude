@@ -112,6 +112,34 @@ describe("gatewayRelay under vite dev", () => {
     expect((await fetch(`${base}/gw/${String(unused)}/x`)).status).toBe(502);
   });
 
+  it("refuses an agent relay upgrade outside its guard, and relays one to a loopback port", async () => {
+    const upgradeStatus = async (url: string): Promise<number> =>
+      new Promise((resolve, reject) => {
+        const outgoing = http.request(`${base}${url}`, {
+          headers: {
+            connection: "Upgrade",
+            upgrade: "websocket",
+            "sec-websocket-version": "13",
+            "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+          },
+        });
+        outgoing.on("upgrade", (incoming, socket) => {
+          socket.destroy();
+          resolve(incoming.statusCode ?? 0);
+        });
+        outgoing.on("response", (incoming) => {
+          incoming.resume();
+          resolve(incoming.statusCode ?? 0);
+        });
+        outgoing.on("error", reject);
+        outgoing.end();
+      });
+
+    expect(await upgradeStatus("/agent/80")).toBe(403);
+    // The gateway is a plain HTTP server, which answers the relayed handshake with its own reply.
+    expect(await upgradeStatus(`/agent/${String(gatewayPort)}`)).toBe(200);
+  });
+
   it("does not serve a build-time bundle: the page loads Claude Code at run time", async () => {
     const bundle = await fetch(`${base}/cli.browser.mjs`);
     expect(bundle.headers.get("content-type")).not.toContain("javascript");

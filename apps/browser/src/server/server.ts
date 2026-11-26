@@ -11,6 +11,7 @@ import {
   anthropicPath,
   PLATFORM_UPSTREAM,
   gatewayTarget,
+  handleUpgrade,
   isAnthropicUrl,
   isGatewayUrl,
   isPlatformHelloUrl,
@@ -241,14 +242,14 @@ async function handle(
 }
 
 /**
- * Builds the server for the page and the `/gw/<port>`, `/anthropic` and `/platform-hello` relays, without listening: `startServer` starts it.
- * Every response, a 404 and a relayed reply included, carries the cross-origin isolation headers.
+ * Builds the server for the page and the `/gw/<port>`, `/anthropic` and `/platform-hello` relays, and the `/agent/<port>` WebSocket relay to a sandbox agent, without listening: `startServer` starts it.
+ * Every response, a 404 and a relayed reply included, carries the cross-origin isolation headers. Every other upgrade request is refused.
  * Throws when `options.host` is not a loopback address.
  */
 export function createServer(options: Readonly<ServerOptions>): http.Server {
   assertLoopback(options.host);
 
-  return http.createServer((request, response) => {
+  const server = http.createServer((request, response) => {
     for (const [name, value] of Object.entries(ISOLATION_HEADERS)) response.setHeader(name, value);
     handle(request, response, options).catch((error: unknown) => {
       if (response.headersSent) {
@@ -259,6 +260,9 @@ export function createServer(options: Readonly<ServerOptions>): http.Server {
       reply(response, SERVER_ERROR, error instanceof Error ? error.message : "server error");
     });
   });
+  server.on("upgrade", handleUpgrade);
+
+  return server;
 }
 
 /**
