@@ -55,6 +55,22 @@ describe("fingerprint", () => {
     expect(differences(one, other)).toEqual(["turn 0 header anthropic-beta", "turn 0 system"]);
   });
 
+  it("ignores the size of a request that carries a subagent's duration, and no other", () => {
+    const sized = (messageText: string, bytes: string): RunView => {
+      const plain = view("prompt", FIRST, "a");
+      const [turn] = plain.requests;
+      if (turn === undefined) throw new Error("the view has no turn");
+      const request = { ...turn, messageText, headers: { "content-length": bytes } };
+
+      return { ...plain, requests: [request] };
+    };
+    const compare = (first: string, second: string): readonly string[] =>
+      differences(fingerprint(sized(first, "100")), fingerprint(sized(second, "101")));
+
+    expect(compare("<duration_ms>99</duration_ms>", "<duration_ms>100</duration_ms>")).toEqual([]);
+    expect(compare("hi", "hi")).toEqual(["turn 0 header content-length"]);
+  });
+
   it("tells a run that called another endpoint apart", () => {
     const plain = view("prompt", FIRST, "a");
     const [turn] = plain.requests;

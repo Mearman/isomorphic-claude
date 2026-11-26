@@ -12,6 +12,9 @@ const VOLATILE: readonly (readonly [pattern: RegExp, stand: string])[] = [
   [/\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?/gu, "<date>"],
 ];
 
+/** A part whose length differs between identical runs, so the size of a request that carries one differs too: how long a subagent took. */
+const VARIABLE_LENGTH = /<duration_ms>\d+<\/duration_ms>/u;
+
 /** The init line's fields that name one run rather than what the CLI started with. */
 const RUN_FIELDS: ReadonlySet<string> = new Set(["session_id", "uuid"]);
 
@@ -55,6 +58,11 @@ export function fingerprint(
   const endpoints = [...new Set(view.requests.map(({ method, url }) => `${method} ${url}`))].sort();
   const init = Object.entries(initMessage(view.raw) ?? {}).filter(([key]) => !RUN_FIELDS.has(key));
   const perTurn = turns.flatMap((request, turn) => {
+    // The size of the body catches a change no other part holds, but says nothing of a request that carries a part of varying length.
+    const sized = !VARIABLE_LENGTH.test(request.messageText);
+    const headers = Object.entries(request.headers).filter(
+      ([name]) => sized || name !== "content-length",
+    );
     const parts: Readonly<Record<string, unknown>> = {
       ...request.body,
       toolNames: request.toolNames,
@@ -64,9 +72,7 @@ export function fingerprint(
       deferredToolNames: request.deferredToolNames,
       messageText: request.messageText,
       headerNames: Object.keys(request.headers).sort(),
-      ...Object.fromEntries(
-        Object.entries(request.headers).map(([name, value]) => [`header ${name}`, value]),
-      ),
+      ...Object.fromEntries(headers.map(([name, value]) => [`header ${name}`, value])),
     };
 
     return Object.entries(parts).map(
