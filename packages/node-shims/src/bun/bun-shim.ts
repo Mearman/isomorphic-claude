@@ -253,17 +253,29 @@ function createImplementation(): BunApi {
         }),
     },
     stdin: {
-      stream: () =>
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.close();
-          },
-        }),
-      text: async () => Promise.resolve(""),
+      stream: () => webStream(process.stdin),
+      text: async () => new Response(webStream(process.stdin)).text(),
     },
     isStandaloneExecutable: false,
     main: process.argv[1],
   };
+}
+
+/**
+ * What `input` carries, as Bun's `stdin.stream()` gives standard input: each chunk as bytes, closed when `input` ends. A standard input that ends at once gives a stream that closes at once; one the host keeps open gives what the host writes as it writes it.
+ * @param input - The readable to read, the process's standard input for `Bun.stdin`.
+ */
+export function webStream(input: Readable): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      input.on("data", (chunk: Buffer | string) => {
+        controller.enqueue(new Uint8Array(Buffer.from(chunk)));
+      });
+      input.on("end", () => {
+        controller.close();
+      });
+    },
+  });
 }
 
 /** Property names a runtime probes on any object and expects to be absent rather than a function. */
