@@ -170,13 +170,13 @@ describe("buildScenario", () => {
     expect(buildScenario({ ...input, options: checked.value })).not.toHaveProperty("timeoutMs");
   });
 
-  it("starts the CLI interactive in a terminal, without -p and without resuming", () => {
+  it("starts the CLI interactive in a terminal, without -p, resuming the conversation", () => {
     const terminal = { cols: 90, rows: 20 };
     const scenario = buildScenario({ ...input, sessionId: "abc", terminal });
 
     expect(scenario.args.slice(0, 2)).toEqual(["hi", "--model"]);
     expect(scenario.args).not.toContain("-p");
-    expect(scenario.args).not.toContain("--resume");
+    expect(scenario.args.slice(-2)).toEqual(["--resume", "abc"]);
     expect(scenario.tty).toEqual(terminal);
     expect(scenario.env["TERM"]).toBe("xterm-256color");
   });

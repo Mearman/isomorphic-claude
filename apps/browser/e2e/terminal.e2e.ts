@@ -31,6 +31,8 @@ const SECOND_MESSAGE = "second message at the terminal";
 const REPLY = "scripted-reply-ok";
 /** The printed message sent after the interactive run, which continues its conversation. */
 const NEXT_MESSAGE = "and a printed message to follow";
+/** The printed message of the new conversation that the second interactive run resumes. */
+const PRINTED_MESSAGE = "a printed message before the terminal";
 
 /** A dialog the CLI shows before its prompt on a first start, and the keys that accept it. */
 interface Dialog {
@@ -79,8 +81,9 @@ export const ASSERTIONS: readonly string[] = [
   "/exit ends the run with status exit 0",
   "with the terminal off, the transcript shows the interactive run's message and reply",
   "the next printed message continues the interactive run's conversation",
-  "an interactive run after a printed message starts a conversation of its own",
+  "an interactive run after a printed message resumes its conversation",
   "[limit] CLAUDE_CODE_SYNC_SKILLS and its wait timeout: an interactive run asks for nothing but the model",
+  "with the terminal off, the transcript shows each message of the resumed conversation once",
   "the page raised no errors",
 ];
 
@@ -89,11 +92,12 @@ const AFTER_FIRST_STARTS = CREDENTIALS.length;
 
 /** The place of an assertion counted from the end of the list: the ones after the status panel's, whose number is the covered names'. */
 const FROM_END = {
-  exit: 6,
-  transcript: 5,
-  continued: 4,
-  ownConversation: 3,
-  syncLimit: 2,
+  exit: 7,
+  transcript: 6,
+  continued: 5,
+  resumed: 4,
+  syncLimit: 3,
+  once: 2,
   errors: 1,
 } as const;
 
@@ -298,7 +302,7 @@ export async function runTerminal(): Promise<Outcome[]> {
       `${String(continuing.length)} request(s) carried the next message; ${String(continuing.filter(({ messageText }) => messageText.includes(MESSAGE)).length)} also the interactive one`,
     );
     await page.click("#reset");
-    await sendAndFinish(page, "a printed message");
+    await sendAndFinish(page, PRINTED_MESSAGE);
     const outside: string[] = [];
     page.context().on("request", (request) => {
       if (!/^(?:http:\/\/127\.0\.0\.1|blob:|data:)/u.test(request.url()))
@@ -312,6 +316,8 @@ export async function runTerminal(): Promise<Outcome[]> {
         .join("\n"),
     );
     await page.click("#interactive");
+    // No time limit: the run ends only when it is told to.
+    await page.fill("#limit", "");
     await page.click("#run");
     await page.waitForSelector("#terminal .xterm-rows", { timeout: SCREEN_TIMEOUT_MS });
     await waitForScreen(
@@ -325,12 +331,18 @@ export async function runTerminal(): Promise<Outcome[]> {
     await passDialogs(page);
     await page.keyboard.type(SECOND_MESSAGE);
     await waitForScreen(page, new RegExp(SECOND_MESSAGE, "u"));
+    const beforeSecond = mock.requests.length;
     await press(page, ["Enter"]);
-    const drawn = await waitForScreen(page, new RegExp(REPLY, "u"));
+    // The resumed conversation already shows the printed message's reply, so this message's own is the second.
+    await waitForScreen(page, new RegExp(`${REPLY}[\\s\\S]*${REPLY}`, "u"));
+    const resumed = mock.requests
+      .slice(beforeSecond)
+      .filter(({ messageText }) => messageText.includes(SECOND_MESSAGE));
+    const earlierTurn = resumed.filter(({ messageText }) => messageText.includes(PRINTED_MESSAGE));
     check(
-      ASSERTIONS.length - FROM_END.ownConversation,
-      !drawn.includes("a printed message"),
-      "the reply was drawn on a screen without the printed message",
+      ASSERTIONS.length - FROM_END.resumed,
+      earlierTurn.length > 0,
+      `${String(resumed.length)} request(s) carried the terminal's message; ${String(earlierTurn.length)} also the printed one`,
     );
     const other = mock.requests
       .slice(earlier)
@@ -342,6 +354,17 @@ export async function runTerminal(): Promise<Outcome[]> {
       other.length === 0 && outside.length === 0
         ? `${String(mock.requests.length - earlier)} request(s), all for the model`
         : `also asked: ${[...other, ...outside].join(", ")}`,
+    );
+    await page.click("#stop");
+    await page.click("#interactive");
+    const conversation = await textOf(page, "output");
+    const times = [PRINTED_MESSAGE, SECOND_MESSAGE].map(
+      (message) => conversation.split(message).length - 1,
+    );
+    check(
+      ASSERTIONS.length - FROM_END.once,
+      times.every((count) => count === 1),
+      `shown ${times.join(" and ")} time(s): ${JSON.stringify(conversation.slice(0, 600))}`,
     );
     check(
       ASSERTIONS.length - FROM_END.errors,

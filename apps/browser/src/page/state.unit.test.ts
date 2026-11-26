@@ -281,6 +281,21 @@ describe("an interactive run", () => {
       { type: "send", origin: "http://127.0.0.1:1" },
     );
 
+  it("resumes the conversation of the printed messages before it", () => {
+    const printed = apply(
+      loaded(),
+      { type: "draft", value: "first" },
+      { type: "send", origin: "http://127.0.0.1:1" },
+      finish(JSON.stringify({ type: "system", session_id: "sess-1" }), 0),
+      { type: "interactive", value: true },
+      { type: "draft", value: "" },
+      { type: "send", origin: "http://127.0.0.1:1" },
+    );
+
+    expect(printed.run?.scenario.tty).toBeDefined();
+    expect(printed.run?.scenario.args.slice(-2)).toEqual(["--resume", "sess-1"]);
+  });
+
   it("adds the turns it records to the transcript, for the next message to continue", () => {
     const state = apply(started(), finish("", 0, { files: records }));
 
