@@ -1441,7 +1441,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": {
-      "reason": "the runner cannot honour it, found on trying: in a run the page hosts with stream-json input a missing MCP configuration file wrote the same stderr-only text and no result message with or without it, and the native 2.1.332 CLI with stream-json input did the same for each of thirteen startup refusals and failures tried (among them an invalid permission mode, session id, settings file, agents or JSON schema, a missing MCP configuration, a negative budget and a session to resume that does not exist, which writes a result message either way)",
+      "reason": "the runner cannot honour it, found on trying: in a run the page hosts with stream-json input a missing MCP configuration file wrote the same stderr-only text and no result message with or without it, and the native Linux 2.1.328 CLI with stream-json input did the same for each of ten startup refusals tried (an invalid permission mode, session id, settings file, agents, JSON schema, resume point or worktree, a missing MCP configuration, a negative budget and a session to resume that does not exist, which writes a result message either way)",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -1452,7 +1452,7 @@
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
-      "reason": "the runner cannot honour it, found on trying: in a run the page hosts, which shows each permission request, inline shells that remove files (rm in sh -c, in bash -c with eval, and through a variable) were asked about the same with it as without it under acceptEdits, and the native 2.1.332 CLI as an SDK host asked the same with it as without it under the default mode, acceptEdits and allow rules for Bash, sh and bash, and rm; an interactive run at the page's terminal drew the same screens with it or without it",
+      "reason": "the runner cannot honour it, found on trying: in a run the page hosts, which shows each permission request, inline shells that remove files (rm in sh -c, in bash -c with eval, and through a variable) were asked about the same with it as without it under acceptEdits, and the native Linux 2.1.328 CLI as an SDK host asked about all three the same with it as without it under the default mode, acceptEdits and allow rules for sh and bash, and for rm; an interactive run at the page's terminal drew the same screens with it or without it",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -1548,7 +1548,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: it bounds the dialog requests (request_user_dialog) the CLI forwards to an SDK host, and none arises in a run the page hosts: a permission request and an AskUserQuestion call both come as can_use_tool requests, which it does not bound (the native 2.1.332 CLI left one unanswered past 40 seconds with it at 5000), and no MCP server the runner's mock serves asks the CLI for input",
+      "reason": "the runner cannot honour it, found on trying: it bounds the dialog requests (request_user_dialog) the CLI forwards to an SDK host, and none arises in a run the page hosts: a permission request and an AskUserQuestion call both come as can_use_tool requests, which it does not bound (the native Linux 2.1.328 CLI left a Write and an AskUserQuestion request each unanswered past 40 seconds with it at 5000), and no MCP server the runner's mock serves asks the CLI for input",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
