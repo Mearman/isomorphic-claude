@@ -13,6 +13,7 @@ import type { Started } from "./child_process/start.ts";
 import type { SignalName } from "providers-contract/process-constants.ts";
 import { fdDuplicateWriter } from "./fs.ts";
 import { Readable, Writable } from "./stream.ts";
+import { promisify } from "./util.ts";
 
 /** A standard stream setting: only "pipe" (and its default and "overlapped") creates a stream, as in Node. */
 export type StdioValue = string | number | null | undefined;
@@ -632,6 +633,32 @@ export function exec(
     ? execFile("/bin/sh", ["-c", command], {}, second)
     : execFile("/bin/sh", ["-c", command], second ?? {}, third);
 }
+
+/** Both output channels of a program that ended well. */
+export interface ExecOutput {
+  stdout: Buffer | string;
+  stderr: Buffer | string;
+}
+
+/** Both output channels of the program `start` runs with a completion callback, or the callback's error, which carries them. */
+async function outputOf(start: (done: ExecCallback) => ChildProcess): Promise<ExecOutput> {
+  return new Promise((resolve, reject) => {
+    start((error, stdout, stderr) => {
+      if (error === null) resolve({ stdout, stderr });
+      else reject(error);
+    });
+  });
+}
+
+// Node gives `exec` and `execFile` forms of their own to `util.promisify`, which resolve both channels rather than the callback's first value; callers destructure `{ stdout }` from them.
+Object.defineProperty(exec, promisify.custom, {
+  value: async (command: string, options: ExecOptions = {}) =>
+    outputOf((done) => exec(command, options, done)),
+});
+Object.defineProperty(execFile, promisify.custom, {
+  value: async (command: string, args: readonly string[] = [], options: ExecOptions = {}) =>
+    outputOf((done) => execFile(command, args, options, done)),
+});
 
 /** Always throws: there is no process to fork. */
 export function fork(): never {
