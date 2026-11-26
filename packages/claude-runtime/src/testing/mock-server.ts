@@ -12,6 +12,9 @@ import {
   tokenReply,
   type McpOAuth,
 } from "./mock-oauth.ts";
+import { CORS, OK, sendJson } from "./json-reply.ts";
+import { MCP_PATH, rpcSchema, safeJson, serveMcp } from "./mock-mcp.ts";
+import { serviceAnswer } from "./service-answers.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
@@ -48,6 +51,10 @@ export interface MockOptions {
   pluginZip?: Readonly<Record<string, string>>;
   /** Answers the OAuth token endpoint (`POST /v1/oauth/token`, where the sign-in service takes a refresh or a code and the federation exchange takes an identity token) as a service that accepts the grant: this access token, a refresh token, an hour's lifetime and the scopes the request asked for. Unset: that path gets the same empty JSON reply as any other, which no client takes for a token. */
   oauthToken?: string;
+  /** Paths, without their query, whose requests the mock holds unanswered until it is closed, so a client's own deadline for them is what ends the wait. Unset: every path is answered. */
+  holdPaths?: readonly string[];
+  /** Feature flags the mock serves at `/api/eval/<client key>`, where Claude Code downloads its feature flags, by name with the value each takes. Unset: that path gets the same empty JSON reply as any other, and every flag keeps its built-in default. */
+  features?: Readonly<Record<string, unknown>>;
 }
 
 /** One tool the mock's MCP server offers. */
@@ -98,6 +105,8 @@ export interface StepContext {
   readonly deferredToolNames: readonly string[];
   /** The results of the tool calls made so far, in order, each in full. */
   readonly results: readonly ToolResult[];
+  /** The mock's own origin, such as `http://127.0.0.1:41234`, for a step whose input names an address the mock serves. */
+  readonly origin: string;
 }
 
 /** One scripted tool call. */
@@ -132,6 +141,8 @@ export interface RequestSummary extends ToolSummary {
   receivedAt: number;
   /** Every header the request carried that had one value, by lower-case name. */
   headers: Readonly<Record<string, string>>;
+  /** The body as text, decoded from gzip when it came compressed, for a request that is not to the messages endpoint (an OTLP export, a check the CLI makes); empty for a model request, whose fields are in `body`. */
+  text: string;
   /** The fields of the request body that a test of a flag or variable reads: what the CLI asked the model for. */
   body: {
     readonly model?: string;
@@ -168,7 +179,6 @@ export const TOOLS_DONE_REPLY = "scripted-tools-done";
 const PLAIN_REPLY = "x";
 
 const LOOPBACK = "127.0.0.1";
-const OK = 200;
 const NO_CONTENT = 204;
 const INPUT_TOKENS = 10;
 const OUTPUT_TOKENS = 5;
@@ -190,14 +200,6 @@ const blockSchema = z.looseObject({
 });
 
 /** The parts of a Messages request the mock reads. */
-const rpcSchema = z.looseObject({
-  method: z.string(),
-  id: z.union([z.string(), z.number()]).optional(),
-  params: z
-    .looseObject({ name: z.string().optional(), protocolVersion: z.string().optional() })
-    .optional(),
-});
-
 const requestSchema = z.looseObject({
   model: z.string().optional(),
   stream: z.boolean().optional(),
@@ -368,7 +370,7 @@ function summarise(
   url: string,
   request: MessagesRequest,
   headers: IncomingHttpHeaders,
-): RequestSummary {
+): Omit<RequestSummary, "text"> {
   const messages = request.messages ?? [];
   const shape = messages
     .slice(-SHAPE_MESSAGES)
@@ -510,9 +512,6 @@ function streamEvents(id: string, model: string, reply: Reply): readonly StreamE
   return events;
 }
 
-/** Headers every reply carries, so a page on another origin can call the mock directly. */
-const CORS = { "access-control-allow-origin": "*" };
-
 /** A scripted reply: the message id, its blocks and why it stopped. */
 interface Reply {
   id: string;
@@ -592,100 +591,6 @@ function sendMessage(
   );
 }
 
-/** Answers with JSON. */
-function sendJson(response: ServerResponse, body: object): void {
-  response.writeHead(OK, { "content-type": "application/json", ...CORS });
-  response.end(JSON.stringify(body));
-}
-
-const MCP_PATH = "/mcp";
-const ACCEPTED = 202;
-const METHOD_NOT_ALLOWED = 405;
-const MCP_PROTOCOL_VERSION = "2025-06-18";
-
-/** The JSON in `raw`, or undefined when it does not parse. */
-function safeJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
-/** One request to the mock's MCP server, with the server it is for and the timers the mock clears on close. */
-interface McpRequest {
-  readonly method: string;
-  readonly raw: string;
-  readonly server: Readonly<McpServer>;
-  readonly timers: Set<NodeJS.Timeout>;
-}
-
-/** Answers one request to the mock's MCP server: JSON-RPC over POST, each reply one JSON object, notifications accepted with no body. */
-function serveMcp(
-  response: ServerResponse,
-  { method, raw, server, timers }: Readonly<McpRequest>,
-): void {
-  if (method !== "POST") {
-    response.writeHead(METHOD_NOT_ALLOWED, { allow: "POST", ...CORS });
-    response.end();
-
-    return;
-  }
-  const parsed = rpcSchema.safeParse(safeJson(raw));
-  if (!parsed.success || parsed.data.id === undefined) {
-    response.writeHead(ACCEPTED, CORS);
-    response.end();
-
-    return;
-  }
-  const { id, method: rpc, params } = parsed.data;
-  const reply = (result: object, delayMs = 0): void => {
-    const send = (): void => {
-      sendJson(response, { jsonrpc: "2.0", id, result });
-    };
-    if (delayMs <= 0) {
-      send();
-
-      return;
-    }
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      send();
-    }, delayMs);
-    timers.add(timer);
-  };
-  if (rpc === "initialize") {
-    reply(
-      {
-        protocolVersion: params?.protocolVersion ?? MCP_PROTOCOL_VERSION,
-        capabilities: { tools: {} },
-        serverInfo: { name: "mock-mcp", version: "1.0.0" },
-      },
-      server.initializeDelayMs,
-    );
-
-    return;
-  }
-  if (rpc === "tools/list") {
-    reply({
-      tools: server.tools.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: { type: "object", properties: {} },
-      })),
-    });
-
-    return;
-  }
-  if (rpc === "tools/call") {
-    const tool = server.tools.find((candidate) => candidate.name === params?.name);
-    reply({ content: [{ type: "text", text: tool?.output ?? "unknown tool" }] }, tool?.delayMs);
-
-    return;
-  }
-  reply({});
-}
-
 /**
  * Starts a deterministic stand-in for the Anthropic Messages API on loopback, with no model behind it.
  * A request without tools is answered `x`. With tools, the `"text"` script answers `scripted-reply-ok`, and the `"tools"` script first walks a Read, Edit, Grep and Bash tool call over `<workDir>/a.txt` and `<workDir>/b.txt` (one per tool result the conversation already holds), then answers `scripted-tools-done`.
@@ -697,6 +602,8 @@ export async function startMockMessages(
 ): Promise<MockMessages> {
   const script = options.script ?? "text";
   const steps = stepsIn(options.workDir ?? "/work");
+  /** The port the mock listens on, known once it is listening and before any request arrives. */
+  const listening = { port: 0 };
   const requests: RequestSummary[] = [];
   const timers = new Set<NodeJS.Timeout>();
   let delayPending = (options.delayFirstReplyMs ?? 0) > 0;
@@ -743,6 +650,7 @@ export async function startMockMessages(
             toolNames: summariseTools(request.tools ?? []).toolNames,
             deferredToolNames: deferredToolNamesOf(request),
             results: toolResultsOf(request),
+            origin: `http://${LOOPBACK}:${String(listening.port)}`,
           }) ?? (options.plan === undefined ? steps[done] : undefined))
         : undefined;
     if (step !== undefined) {
@@ -808,6 +716,7 @@ export async function startMockMessages(
     const summary = {
       ...summarise(method, url, sent, request.headers),
       ...(token === undefined ? {} : { form: token }),
+      text: url.startsWith("/v1/messages") ? "" : raw,
     };
     const rpc =
       options.mcp !== undefined && url.split("?")[0] === MCP_PATH
@@ -867,6 +776,17 @@ export async function startMockMessages(
     if ((body.tools?.length ?? 0) > 0) latestResults = toolResultsOf(body);
     if (url.startsWith("/v1/messages/count_tokens")) {
       sendJson(response, { input_tokens: INPUT_TOKENS });
+
+      return;
+    }
+    const pathOnly = url.split("?")[0] ?? url;
+    if (options.holdPaths?.includes(pathOnly) === true) {
+      // The reply is never sent: the held request stays open until the server is closed.
+      return;
+    }
+    const service = serviceAnswer(url, options.features);
+    if (service !== undefined) {
+      sendJson(response, service);
 
       return;
     }
@@ -950,6 +870,7 @@ export async function startMockMessages(
   if (address === null || typeof address === "string") {
     throw new Error("the mock server has no TCP address");
   }
+  listening.port = address.port;
 
   return {
     port: address.port,
