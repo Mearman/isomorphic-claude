@@ -6,7 +6,13 @@ import {
   type BridgeMessage,
 } from "../host/loopback-bridge.ts";
 import { RELAY_REDIRECT, RELAYED_LOCATION, relayAddress } from "../host/relay.ts";
-import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
+import {
+  CLI_EXECUTABLE,
+  type FrameMessage,
+  type Output,
+  type Scenario,
+  type TerminalInput,
+} from "../host/protocol.ts";
 
 declare global {
   /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require`. */
@@ -183,6 +189,7 @@ export async function runProcess({
 }: ProcessRun): Promise<void> {
   globalThis.__PROCESS_INIT = {
     argv: ["node", "/$bunfs/root/cli", ...scenario.args],
+    execPath: CLI_EXECUTABLE,
     env: scenario.env,
     cwd: scenario.cwd,
     ...(scenario.tty === undefined ? {} : { tty: scenario.tty }),

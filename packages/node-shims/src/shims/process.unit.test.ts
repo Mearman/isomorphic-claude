@@ -28,12 +28,18 @@ async function settle(): Promise<void> {
 }
 
 describe("createProcess", () => {
-  it("reports argv, env and the working directory it is given", () => {
+  it("reports argv, the executable, env and the working directory it is given", () => {
     const process = createProcess(
-      { argv: ["node", "cli", "-p"], env: { HOME: "/h" }, cwd: "/start" },
+      {
+        argv: ["node", "cli", "-p"],
+        execPath: "/h/.local/bin/claude",
+        env: { HOME: "/h" },
+        cwd: "/start",
+      },
       {},
     );
     expect(process.argv).toEqual(["node", "cli", "-p"]);
+    expect(process.execPath).toBe("/h/.local/bin/claude");
     const { env } = process;
     expect(env["HOME"]).toBe("/h");
     expect(process.cwd()).toBe("/start");

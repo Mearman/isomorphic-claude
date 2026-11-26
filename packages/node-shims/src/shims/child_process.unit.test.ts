@@ -278,6 +278,26 @@ describe("coreutils, git, ps and tmux stubs", () => {
     expect(run("grep", ["needle", "f.txt"], base).stdout).toBe("needle\n");
   });
 
+  it("runs the process's own executable started as rg as its embedded ripgrep, and as nothing else", () => {
+    const base = vfsDirectory({ "f.txt": "needle\nhay\n" });
+    const own = globalThis.process.execPath;
+    const embedded = spawnSync(own, ["needle", "f.txt"], {
+      cwd: base,
+      argv0: "rg",
+      encoding: "utf8",
+    });
+    const plain = spawnSync(own, ["needle", "f.txt"], { cwd: base, encoding: "utf8" });
+    const other = spawnSync(`${base}/elsewhere`, ["needle", "f.txt"], {
+      cwd: base,
+      argv0: "rg",
+      encoding: "utf8",
+    });
+
+    expect([embedded.status, embedded.stdout]).toEqual([0, "needle\n"]);
+    expect(plain.status).toBeNull();
+    expect(other.status).toBeNull();
+  });
+
   it("runs a file holding the shim marker as the built-in program of its name, by path", () => {
     const base = vfsDirectory({
       "bin/rg": SHIM_MARKER,

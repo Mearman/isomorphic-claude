@@ -11,6 +11,7 @@ import {
   type Options,
   type ScenarioInput,
 } from "./scenario.ts";
+import { CLI_EXECUTABLE } from "./protocol.ts";
 
 const options = (change: Partial<Options>): Options => ({ ...defaultOptions, ...change });
 
@@ -314,10 +315,11 @@ describe("buildScenario", () => {
     },
   );
 
-  it("starts with the shim programs and the kept files, which win over the programs", () => {
+  it("starts with the shim programs, the CLI's own executable and the kept files, which win over the programs", () => {
     const { files } = buildScenario({ ...input, files: { "/work/a.txt": "x", "/bin/sh": "mine" } });
 
     expect(files["/usr/bin/cat"]).toBe("#!shim\n");
+    expect(files[CLI_EXECUTABLE]).toBe("#!shim\n");
     expect(files["/work/a.txt"]).toBe("x");
     expect(files["/bin/sh"]).toBe("mine");
   });
