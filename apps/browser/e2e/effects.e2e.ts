@@ -24,6 +24,7 @@ import {
   assertSetupRan,
   SETUP_PERMISSIONS,
   type EffectCase,
+  type HostedRun,
   type RunView,
 } from "./effect-cases/types.ts";
 
@@ -151,9 +152,10 @@ const FIRST_PARTY_KEY = "sk-ant-api03-effects-probe-key";
 /** The subscription token a case signs in with: a made-up value of the shape the page takes. */
 const MOCK_TOKEN = "sk-ant-oat01-mock-token-for-the-effect-cases";
 
-/** How the page is set for a run beyond its fields of text: exact mode, the model field, and the API key or subscription token in place of the gateway. */
+/** How the page is set for a run beyond its fields of text: exact mode, the page as the run's SDK host, the model field, and the API key or subscription token in place of the gateway. */
 interface RunMode {
   readonly exact?: boolean | undefined;
+  readonly host?: HostedRun | undefined;
   readonly model?: string | undefined;
   readonly firstParty?: boolean | undefined;
   readonly credential?: "oauthToken" | undefined;
@@ -167,16 +169,87 @@ function kindOf({ firstParty = false, signIn = false, credential }: Readonly<Run
   return credential ?? (firstParty ? "apiKey" : "gateway");
 }
 
-/** Sets the exact-mode toggle and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
+/** Sets the exact-mode and SDK host toggles and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
 async function setMode(page: Page, mode: Readonly<RunMode>): Promise<void> {
   if ((await page.getAttribute("#exact", "aria-pressed")) !== String(mode.exact ?? false)) {
     await page.click("#exact");
+  }
+  if ((await page.getAttribute("#sdk-host", "aria-pressed")) !== String(mode.host !== undefined)) {
+    await page.click("#sdk-host");
   }
   const kind = kindOf(mode);
   if (!(await textOf(page, "credential-kind")).includes(kind)) await chooseKind(page, kind);
   if (kind === "apiKey" || kind === "oauthToken") {
     await page.fill("#credential", kind === "apiKey" ? FIRST_PARTY_KEY : MOCK_TOKEN);
   }
+}
+
+/** How often the harness looks at a hosted run to answer it. */
+const HOST_POLL_MS = 500;
+/** How long a hosted run may write nothing to standard output before the next message, or the end of its input, is sent anyway: a run whose settings do not make it answer must still end. */
+const HOST_QUIET_MS = 90_000;
+
+/** The number of result messages in a run's raw output: one for each message the CLI has answered. */
+function resultCount(raw: string): number {
+  return raw.split("\n").filter((text) => text.startsWith('{"type":"result"')).length;
+}
+
+/** Where the person at a hosted run has got to: the messages still to send, how many have been sent, whether the input has ended, and the output last seen and since when it has not changed. */
+interface HostProgress {
+  readonly followUps: readonly string[];
+  readonly sent: number;
+  readonly inputEnded: boolean;
+  readonly raw: string;
+  readonly quietSince: number;
+  /** When the page first showed each permission request, by its id. */
+  readonly askedAt: Readonly<Record<string, number>>;
+}
+
+/** Acts as the person at a run the page hosts, one look at a time, until the run ends: answers each permission request as `host` says, sends each follow-up once the one before has its result (or the run has been quiet too long), then ends the input unless the case holds it open. */
+async function driveHost(
+  page: Page,
+  host: Readonly<HostedRun>,
+  ended: () => boolean,
+  progress: Readonly<HostProgress> = {
+    followUps: host.followUps ?? [],
+    sent: 1,
+    inputEnded: false,
+    raw: "",
+    quietSince: Date.now(),
+    askedAt: {},
+  },
+): Promise<void> {
+  if (ended()) return;
+  const permissions = host.permissions ?? "allow";
+  const request = page.locator("#host [data-request]").first();
+  const asked = (await request.count()) > 0 ? await request.getAttribute("data-request") : null;
+  const askedAt =
+    asked === null || asked in progress.askedAt
+      ? progress.askedAt
+      : { ...progress.askedAt, [asked]: Date.now() };
+  const waited = asked === null ? 0 : Date.now() - (askedAt[asked] ?? Date.now());
+  if (permissions !== "none" && asked !== null && waited >= (host.answerAfterMs ?? 0)) {
+    await request
+      .getByRole("button", { name: permissions === "allow" ? "Allow" : "Deny" })
+      .click()
+      .catch(() => undefined);
+  }
+  const raw = await textOf(page, "raw");
+  const quietSince = raw === progress.raw ? progress.quietSince : Date.now();
+  const answered = resultCount(raw) >= progress.sent || Date.now() - quietSince > HOST_QUIET_MS;
+  const [next, ...rest] = progress.followUps;
+  let after: HostProgress = { ...progress, raw, quietSince, askedAt };
+  if (answered && next !== undefined) {
+    await page.fill("#prompt", next);
+    await page.click("#run");
+    after = { ...after, followUps: rest, sent: progress.sent + 1, quietSince: Date.now() };
+  } else if (answered && host.holdInput !== true && !progress.inputEnded) {
+    await page.click("#end-input").catch(() => undefined);
+    after = { ...after, inputEnded: true };
+  }
+  await page.waitForTimeout(HOST_POLL_MS);
+
+  return driveHost(page, host, ended, after);
 }
 
 /** What the page showed when a run ended. */
@@ -227,6 +300,9 @@ export async function runWith(
       );
     });
   if (!loaded) await assertPrebuiltBundleUsed(page);
+  let over = false;
+  const hosting =
+    mode.host === undefined ? Promise.resolve() : driveHost(page, mode.host, () => over);
   // A run that never ends is cut off by the page's own time limit, set short here, so one hung case costs minutes, not the job.
   await waitForPage(
     page,
@@ -237,7 +313,10 @@ export async function runWith(
     },
     "the run to end",
     minutes * 60_000 + RUN_GRACE_MS,
-  );
+  ).finally(() => {
+    over = true;
+  });
+  await hosting;
   const done = {
     status: await textOf(page, "status"),
     files: await textOf(page, "files"),
@@ -291,6 +370,7 @@ async function runCase(
   await startNewConversation(page);
   const mode = {
     exact: effect.exact,
+    host: effect.host,
     model: effect.model,
     firstParty: effect.firstParty,
     credential: effect.credential,
@@ -301,6 +381,7 @@ async function runCase(
     effect.plan === undefined &&
     effect.fault === undefined &&
     effect.inputTokens === undefined &&
+    effect.cacheReadTokens === undefined &&
     effect.bedrockStream === undefined &&
     effect.mcp === undefined &&
     effect.pluginZip === undefined &&
@@ -313,6 +394,9 @@ async function runCase(
           ...(effect.plan === undefined ? {} : { plan: effect.plan }),
           ...(effect.fault === undefined ? {} : { fault: effect.fault }),
           ...(effect.inputTokens === undefined ? {} : { inputTokens: effect.inputTokens }),
+          ...(effect.cacheReadTokens === undefined
+            ? {}
+            : { cacheReadTokens: effect.cacheReadTokens }),
           ...(effect.bedrockStream === undefined ? {} : { bedrockStream: effect.bedrockStream }),
           ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
@@ -335,10 +419,11 @@ async function runCase(
             });
       try {
         upstream.current = prepare.port;
-        // Under Claude Code's own sign-in the run has nothing to sign in with until its setup has written it, so the setup runs on the gateway.
+        // Under Claude Code's own sign-in the run has nothing to sign in with until its setup has written it, so the setup runs on the gateway; and a setup prepares files with one printed prompt, so it is never hosted, whatever the case's own run is.
         await runWith(page, prepare.port, "prepare", {
           ...mode,
           signIn: false,
+          host: undefined,
           loaded,
           flags: `${SETUP_PERMISSIONS} ${withMock(flags, prepare.port)}`,
           env: withMock(env, prepare.port),
