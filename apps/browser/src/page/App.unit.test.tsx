@@ -641,15 +641,16 @@ describe("App choosing a Claude Code version", () => {
       return { session, written };
     }
 
-    it("an api key from the page reaches the run as ANTHROPIC_API_KEY", async () => {
+    it("an api key from the page reaches the run as ANTHROPIC_API_KEY, with the Anthropic API relayed through the page's server", async () => {
       renderApp();
       await enter("apiKey");
       await clickSend();
 
       expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
-      expect(window.__SCENARIO?.env["ANTHROPIC_BASE_URL"]).toBe(
-        `${window.location.origin}/anthropic`,
-      );
+      expect(window.__SCENARIO?.env["ANTHROPIC_BASE_URL"]).toBeUndefined();
+      expect(window.__SCENARIO?.relays).toEqual({
+        "https://api.anthropic.com/": `${window.location.origin}/anthropic/`,
+      });
     });
 
     it("an oauth token from the page reaches the run as CLAUDE_CODE_OAUTH_TOKEN", async () => {

@@ -30,6 +30,8 @@ export interface HarnessOptions {
   claudeCode?: ClaudeCodeSource;
   /** The index in `mock` of the mock the page server's `/anthropic` and `/platform-hello` relays reach in place of Anthropic's services, so a test can see what arrives. Without it the relays would reach the real services. */
   anthropicUpstreamMock?: number;
+  /** The origin the page server's `/anthropic` and `/platform-hello` relays reach, read for each request, for a test whose mock changes from run to run; it takes the place of `anthropicUpstreamMock`. */
+  anthropicUpstream?: () => string;
   /** Seeds the page's bundle cache with a bundle built in Node (`pnpm run build:bundle`) before the page opens, so it neither downloads nor builds Claude Code in the browser: that build holds several gigabytes of the renderer for a run of cases that only need the CLI. Defaults to the bundle under `dist` when `E2E_PREBUILT_BUNDLE` is `1`. */
   prebuilt?: PrebuiltBundle;
   /** Extra routes answered ahead of the server's own, keyed by exact request path (query string excluded). They carry the isolation headers. */
@@ -311,15 +313,13 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
 
     return `http://${LOOPBACK}:${String(mock.port)}`;
   };
+  const upstream =
+    options.anthropicUpstream ??
+    (anthropicUpstreamMock === undefined ? undefined : () => upstreamMock(anthropicUpstreamMock));
   const pageServer = createServer({
     pageDir: options.pageDir ?? path.join(REPOSITORY, "dist", "page"),
     host: LOOPBACK,
-    ...(anthropicUpstreamMock === undefined
-      ? {}
-      : {
-          anthropicUpstream: () => upstreamMock(anthropicUpstreamMock),
-          platformUpstream: () => upstreamMock(anthropicUpstreamMock),
-        }),
+    ...(upstream === undefined ? {} : { anthropicUpstream: upstream, platformUpstream: upstream }),
   });
   const prebuilt = options.prebuilt ?? prebuiltFromEnvironment();
   const prebuiltBody =

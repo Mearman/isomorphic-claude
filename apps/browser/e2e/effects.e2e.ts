@@ -13,7 +13,7 @@ import {
   type MockMessages,
   type RequestSummary,
 } from "claude-runtime/testing/mock-server.ts";
-import { textOf, waitForPage, type Outcome } from "./driver.ts";
+import { chooseKind, textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
 import { LIMIT_CASES, limitNames, type LimitCase } from "./effect-cases/limits.ts";
@@ -129,17 +129,28 @@ const FIRST_START_TIMEOUT_MS = 840_000;
 /** How long a run may take to start once an earlier run has loaded the bundle. */
 const LATER_START_TIMEOUT_MS = 180_000;
 
-/** How the page is set for a run beyond its fields of text: exact mode and the model field. */
+/** A made-up key of the shape an Anthropic API key has, for the runs that address the Anthropic API, whose relay the harness points at a mock. */
+const FIRST_PARTY_KEY = "sk-ant-api03-effects-probe-key";
+
+/** How the page is set for a run beyond its fields of text: exact mode, the model field, and the API key in place of the gateway. */
 interface RunMode {
   readonly exact?: boolean | undefined;
   readonly model?: string | undefined;
+  readonly firstParty?: boolean | undefined;
 }
 
-/** Sets the exact-mode toggle to what `mode` asks for, pressing it only when it differs, so a case leaves the next one the page's default mode unless it asks otherwise. */
-async function setMode(page: Page, { exact = false }: Readonly<RunMode>): Promise<void> {
+/** Sets the exact-mode toggle and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
+async function setMode(
+  page: Page,
+  { exact = false, firstParty = false }: Readonly<RunMode>,
+): Promise<void> {
   if ((await page.getAttribute("#exact", "aria-pressed")) !== String(exact)) {
     await page.click("#exact");
   }
+  const keyed = (await page.$("#credential")) !== null;
+  if (firstParty && !keyed) await chooseKind(page, "apiKey");
+  if (!firstParty && keyed) await chooseKind(page, "gateway");
+  if (firstParty) await page.fill("#credential", FIRST_PARTY_KEY);
 }
 
 /** What the page showed when a run ended. */
@@ -240,6 +251,9 @@ export async function startNewConversation(
     await startNewConversation(page, attemptsLeft - 1);
 }
 
+/** The port of the mock that the page server's Anthropic relays reach: the one the run in progress uses, so a run that addresses the Anthropic API reaches the same mock as a gateway run would. */
+const upstream = { current: 0 };
+
 /** Runs one case on the page: the shared text mock, or a mock of its own when the case scripts tool calls or faults. Starts a new conversation first so no earlier session changes the request. A case with a `setup` makes that run first, on its own mock, without a reset in between, so what it wrote is there when the real run starts. */
 async function runCase(
   page: Page,
@@ -248,7 +262,7 @@ async function runCase(
   loaded: boolean,
 ): Promise<RunView> {
   await startNewConversation(page);
-  const mode = { exact: effect.exact, model: effect.model };
+  const mode = { exact: effect.exact, model: effect.model, firstParty: effect.firstParty };
   if (effect.setup !== undefined) {
     const { plan, flags, env, mcp } = effect.setup;
     const prepare = await startMockMessages({
@@ -257,6 +271,7 @@ async function runCase(
       ...(mcp === undefined ? {} : { mcp }),
     });
     try {
+      upstream.current = prepare.port;
       await runWith(page, prepare.port, "prepare", {
         ...mode,
         loaded,
@@ -286,6 +301,7 @@ async function runCase(
         });
   try {
     const mock = own ?? text;
+    upstream.current = mock.port;
     const before = mock.requests.length;
     const run = await runWith(
       page,
@@ -415,7 +431,10 @@ async function runLimit(
  */
 export async function runEffects(): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
-  const harness = await startHarness({ mock: ["text"] });
+  const harness = await startHarness({
+    mock: ["text"],
+    anthropicUpstream: () => `http://127.0.0.1:${String(upstream.current)}`,
+  });
   try {
     const [mock] = harness.mocks;
     if (mock === undefined) throw new Error("the harness started no mock");

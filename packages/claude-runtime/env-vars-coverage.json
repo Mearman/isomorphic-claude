@@ -626,9 +626,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_FEATURE_FLAGS": {
-      "reason": "Stops the CLI downloading its feature flags from Anthropic and turns off what needs them, and the runner's fetch reaches only the page origin relays, never Anthropic's flag service, so the CLI has no flags to download with or without the variable: the request, init message and headers the model sees were the same in both.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
       "reason": "the runner cannot honour it, found on trying: no survey shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -992,9 +992,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
-      "reason": "the runner cannot honour it, found on trying: after a Bash step that printed several hundred kilobytes, the next request reached the mock with the same headers and body with the variable at 1 and without it, because the page reaches the model through its own relay, which the CLI treats as a proxy and so skips compressing for",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "CLAUDE_CODE_HIDE_CWD": {
       "evidence": "observed",
@@ -1397,14 +1397,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS": {
-      "reason": "the runner cannot honour it, found on trying: acts on a failed fast-mode availability check to api.anthropic.com, which the page never makes (the model is the mock)",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK": {
-      "reason": "the runner cannot honour it, found on trying: fast mode is off (sdk_opt_in_required) and no fast-mode check request appears",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": {
       "evidence": "observed",
@@ -1598,9 +1598,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WEBFETCH_DEADLINE_MS": {
-      "reason": "the runner cannot honour it, found on trying: the mock answers non-messages paths at once and WebFetch's domain check needs claude.ai, so no slow download can be made",
+      "reason": "the runner cannot honour it: WebFetch first asks Anthropic whether the domain may be fetched (api.anthropic.com/api/web/domain_info) through Claude Code's own HTTP client, which sends only through Node's https; the shims make no request through Node's http or https, so the check fails ('Unable to verify if domain ... is safe to fetch') before any download the deadline could time. An http and https client in the shims built on fetch would let the check reach the first-party relay",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR": {
       "evidence": "observed",
@@ -1715,9 +1715,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "DISABLE_ERROR_REPORTING": {
-      "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools, headers or request",
+      "reason": "the runner cannot honour it: Claude Code sends error reports only to Datadog's log intake (browser-intake-us5-datadoghq.com), a third-party host the page server does not relay to (it relays Anthropic's hosts alone), and only on the Anthropic route with its error-reporting feature flag served on, so with or without the variable no report reaches anything the page can observe",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
       "reason": "the runner cannot honour it, found on trying: /extra-usage is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
@@ -1730,9 +1730,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_GROWTHBOOK": {
-      "reason": "the runner cannot honour it, found on trying: feature-flag fetching leaves no trace in the recorded requests or output",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "DISABLE_INSTALLATION_CHECKS": {
       "reason": "the runner cannot honour it, found on trying: no installation notice shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -1740,8 +1740,8 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
-      "reason": "the runner cannot honour it, found on trying: /install-github-app is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_INTERLEAVED_THINKING": {

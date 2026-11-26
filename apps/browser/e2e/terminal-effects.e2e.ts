@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import { startMockMessages, type MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { setGateway, type Outcome } from "./driver.ts";
+import { chooseKind, setGateway, type Outcome } from "./driver.ts";
 import { TERMINAL_CASES } from "./terminal-cases/cases.ts";
 import { terminalFingerprint } from "./terminal-cases/fingerprint.ts";
 import { terminalSlice } from "./terminal-cases/slices.ts";
@@ -77,6 +77,17 @@ function joined(first: string | undefined, second: string, separator: string): s
   return [first ?? "", second].filter((part) => part !== "").join(separator);
 }
 
+/** A made-up key of the shape an Anthropic API key has, for the runs that address the Anthropic API, whose relay the harness points at the shared mock. */
+const FIRST_PARTY_KEY = "sk-ant-api03-terminal-probe-key";
+
+/** Sets the credential to an API key when `firstParty`, else to the gateway, changing it only when it differs. */
+async function setCredential(page: Page, firstParty: boolean): Promise<void> {
+  const keyed = (await page.$("#credential")) !== null;
+  if (firstParty && !keyed) await chooseKind(page, "apiKey");
+  if (!firstParty && keyed) await chooseKind(page, "gateway");
+  if (firstParty) await page.fill("#credential", FIRST_PARTY_KEY);
+}
+
 /** Makes one interactive run under `conditions`, on a mock of its own when they script tool calls. */
 async function runUnder(
   page: Page,
@@ -94,6 +105,7 @@ async function runUnder(
         });
   const mock = own ?? text;
   await setGateway(page, mock.port);
+  await setCredential(page, conditions.firstParty === true);
   const address = `${new URL(page.url()).origin}/gw/${String(mock.port)}`;
   try {
     return await runAtTerminal(
@@ -129,6 +141,9 @@ async function runCase(
         ? {
             ...(terminalCase.plan === undefined ? {} : { plan: terminalCase.plan }),
             ...(terminalCase.steps === undefined ? {} : { steps: terminalCase.steps }),
+            ...(terminalCase.firstParty === undefined
+              ? {}
+              : { firstParty: terminalCase.firstParty }),
             env: terminalCase.given ?? "",
           }
         : { ...terminalCase, env: joined(terminalCase.given, terminalCase.env ?? "", "\n") },

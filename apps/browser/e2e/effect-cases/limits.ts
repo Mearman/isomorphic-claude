@@ -112,7 +112,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       DISABLE_COST_WARNINGS: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
-      DISABLE_INSTALL_GITHUB_APP_COMMAND: "1",
       DISABLE_UPGRADE_COMMAND: "1",
       IS_DEMO: "1",
     },
@@ -179,7 +178,7 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // Each of these acts on a sign-in, an account service or a check the page never makes: the run authenticates with the page's own key and reaches only the mock.
+    // Each of these acts on a sign-in or an account service the page never uses: the run authenticates with the page's own key and reaches only the mock.
     title: "sign-in and account settings",
     env: {
       ANTHROPIC_FEDERATION_RULE_ID: "probe-rule",
@@ -190,22 +189,17 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "probe-refresh-token",
       CLAUDE_CODE_OAUTH_SCOPES: "user:inference",
       CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE: "1",
-      CLAUDE_CODE_SKIP_FAST_MODE_NETWORK_ERRORS: "1",
-      CLAUDE_CODE_SKIP_FAST_MODE_ORG_CHECK: "1",
       ENABLE_CLAUDEAI_MCP_SERVERS: "1",
     },
   },
   {
-    // Each of these switches a report, a flag download or a check that leaves no trace in what reaches the mock.
-    title: "reporting and feature-flag settings",
+    // Each of these switches a report, a survey or a check that leaves no trace in what reaches the mock.
+    title: "reporting and feedback settings",
     env: {
-      CLAUDE_CODE_DISABLE_FEATURE_FLAGS: "1",
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
       CLAUDE_CODE_ENABLE_TELEMETRY: "1",
       CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "500",
       CLAUDE_CODE_SEND_FEEDBACK: "1",
-      DISABLE_ERROR_REPORTING: "1",
-      DISABLE_GROWTHBOOK: "1",
     },
     flags: { "--prompt-suggestions": "" },
     contradicts: (view: Readonly<RunView>): string | undefined =>
@@ -297,10 +291,10 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // The page's own relay counts as a proxy to the CLI, so it never compresses a request body, however large.
-    title: "request compression settings",
+    // The browser's fetch sets accept-encoding itself and forbids a page to change it, so asking for uncompressed responses changes nothing the mock receives.
+    title: "response compression settings",
     given: { plan: steps(bash("seq 1 100000")) },
-    env: { CLAUDE_CODE_GZIP_REQUEST_BODIES: "1", CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION: "1" },
+    env: { CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION: "1" },
   },
   {
     // A slash command of the terminal interface is answered as unavailable in a print run, with or without the variable that removes it.
@@ -394,12 +388,12 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT: "1" },
   },
   {
-    // WebFetch is refused under the page's permission mode, so no download runs for these to time or cache.
-    title: "WebFetch cache and deadline",
+    // WebFetch is refused under the page's permission mode, so no download runs for this to cache.
+    title: "WebFetch cache",
     given: {
       plan: steps({ tool: "WebFetch", input: { url: "https://example.com/", prompt: "probe" } }),
     },
-    env: { CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS: "100", CLAUDE_CODE_WEBFETCH_DEADLINE_MS: "100" },
+    env: { CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS: "100" },
   },
   {
     // Auto mode reports its safety check unavailable and asks no classifier, so the model it would use and the server switch change nothing.
