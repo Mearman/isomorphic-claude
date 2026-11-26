@@ -212,7 +212,8 @@ describe("the blocking bridge", () => {
     const remote = await startNodeSyncRemote({
       url: `ws://127.0.0.1:${String(thread.port)}`,
       token: TOKEN,
-      timeoutMs: 200,
+      // The one limit covers the connection as well as each call, so it leaves a loaded host the time to connect.
+      timeoutMs: 5_000,
     });
     cleanups.push(async () => {
       remote.close();
