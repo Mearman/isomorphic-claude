@@ -233,10 +233,9 @@
       "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_PROFILE": {
-      "evidence": "observed",
-      "note": "under Claude Code's own sign-in, with ANTHROPIC_CONFIG_DIR naming a directory that holds configs/<profile>.json, a federation profile as the Workload Identity Federation reference lays it out, the CLI exchanges the profile's identity token at the token endpoint (through the host relay, to the mock) and calls the model with the exchanged token; without the variable it has nothing to sign in with. The token it caches in the profile's credentials directory is held in page memory (packages/claude-runtime/src/host/held.ts)",
-      "status": "passthrough",
-      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
+      "reason": "Under Claude Code's own sign-in, which sets no credential, a federation profile written in ANTHROPIC_CONFIG_DIR as the Workload Identity Federation reference lays it out (configs/<profile>.json, an identity token from a file or a variable) and named by ANTHROPIC_PROFILE is read (the run's init message changes) but signs nothing in: auth status reported no login, and the run ended 'Not logged in' having made no request, no token exchange among them, while the same federation through ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_ORGANIZATION_ID exchanges and signs in. Why the profile's exchange is not made is not found; the limit case fails once a run with the variable makes a request.",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_SMALL_FAST_MODEL": {
       "evidence": "observed",
