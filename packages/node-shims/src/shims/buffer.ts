@@ -1,7 +1,8 @@
 /**
  * Node's `buffer` for the browser: the npm polyfill plus `constants`, `isUtf8` and `isAscii`, which it lacks.
  */
-import * as polyfill from "buffer/";
+// The file is named, not the directory: Node does not resolve a directory import.
+import * as polyfill from "buffer/index.js";
 
 /** The largest value of a single byte that is ASCII. */
 const MAX_ASCII = 127;
