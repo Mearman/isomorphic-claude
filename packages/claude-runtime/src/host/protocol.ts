@@ -39,6 +39,8 @@ export const scenarioSchema = z.object({
   session: z.string().optional(),
   /** The terminal the process runs in, which makes it interactive: its output arrives as `tty` messages and it reads `TerminalInput`. Absent means no terminal: the output is collected as text. */
   tty: terminalSizeSchema.optional(),
+  /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these exact addresses are redirected. */
+  relays: z.record(z.string(), z.string()).optional(),
 });
 
 /** The scenario the page hands to a runner frame. */

@@ -147,6 +147,16 @@ describe("buildScenario", () => {
     expect(scenario.args[0]).toBe("--model");
   });
 
+  it("relays the two addresses of the first-start connectivity check for a terminal run alone", () => {
+    const interactive = buildScenario({ ...input, terminal: { cols: 80, rows: 24 } });
+
+    expect(interactive.relays).toEqual({
+      "https://api.anthropic.com/api/hello": "http://127.0.0.1:5173/anthropic/api/hello",
+      "https://platform.claude.com/v1/oauth/hello": "http://127.0.0.1:5173/platform-hello",
+    });
+    expect(buildScenario(input).relays).toBeUndefined();
+  });
+
   it("resumes the conversation by its session id", () => {
     expect(buildScenario({ ...input, sessionId: "abc" }).args.slice(-2)).toEqual([
       "--resume",

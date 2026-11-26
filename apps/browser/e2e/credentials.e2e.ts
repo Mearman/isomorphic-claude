@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { finished, type Outcome } from "./driver.ts";
+import { chooseKind, finished, type Outcome } from "./driver.ts";
 
 /** A made-up secret of the shape a key has; a run's persisted state and the page's storage must not hold it or its tail. */
 const CANARY = "e2e-credential-canary-0123456789abcdefghij";
@@ -23,12 +23,6 @@ export const ASSERTIONS: readonly string[] = [
   "[gateway-still-works] a gateway run still reaches the mock through /gw with the throwaway key",
   "the page raised no errors",
 ];
-
-/** Picks an auth kind from the control's list. */
-async function chooseKind(page: Page, kind: string): Promise<void> {
-  await page.click("#credential-kind");
-  await page.getByRole("option", { name: kind, exact: true }).click();
-}
 
 /** Everything in the page's IndexedDB databases and web storage, as one text, so a secret in any record can be found. */
 async function storedText(page: Page): Promise<string> {

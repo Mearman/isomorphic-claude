@@ -27,7 +27,7 @@ export interface HarnessOptions {
   pageDir?: string;
   /** The Claude Code the page opens on: a registry and a version in it. Without it the harness starts a mirror of `E2E_REGISTRY` (the public npm registry by default) that keeps its tarballs in `E2E_NPM_CACHE`, and the page opens on `CLAUDE_CODE_VERSION` (the registry's `latest` tag by default). */
   claudeCode?: ClaudeCodeSource;
-  /** The index in `mock` of the mock the page server's `/anthropic` relay reaches in place of the Anthropic API, so a test can see the credential headers that arrive. Without it the relay would reach the real API. */
+  /** The index in `mock` of the mock the page server's `/anthropic` and `/platform-hello` relays reach in place of Anthropic's services, so a test can see what arrives. Without it the relays would reach the real services. */
   anthropicUpstreamMock?: number;
   /** Seeds the page's bundle cache with a bundle built in Node (`pnpm run build:bundle`) before the page opens, so it neither downloads nor builds Claude Code in the browser: that build holds several gigabytes of the renderer for a run of cases that only need the CLI. Defaults to the bundle under `dist` when `E2E_PREBUILT_BUNDLE` is `1`. */
   prebuilt?: PrebuiltBundle;
@@ -297,18 +297,22 @@ async function seedBundleCache(
 export async function startHarness(options: Readonly<HarnessOptions> = {}): Promise<Harness> {
   const mocks: MockMessages[] = [];
   const browsers: Browser[] = [];
+  const { anthropicUpstreamMock } = options;
+  /** The origin of the mock that stands for Anthropic's services. */
+  const upstreamMock = (index: number): string => {
+    const mock = mocks[index];
+    if (mock === undefined) throw new Error("anthropicUpstreamMock names no started mock");
+
+    return `http://${LOOPBACK}:${String(mock.port)}`;
+  };
   const pageServer = createServer({
     pageDir: options.pageDir ?? path.join(REPOSITORY, "dist", "page"),
     host: LOOPBACK,
-    ...(options.anthropicUpstreamMock === undefined
+    ...(anthropicUpstreamMock === undefined
       ? {}
       : {
-          anthropicUpstream: () => {
-            const mock = mocks[options.anthropicUpstreamMock ?? 0];
-            if (mock === undefined) throw new Error("anthropicUpstreamMock names no started mock");
-
-            return `http://${LOOPBACK}:${String(mock.port)}`;
-          },
+          anthropicUpstream: () => upstreamMock(anthropicUpstreamMock),
+          platformUpstream: () => upstreamMock(anthropicUpstreamMock),
         }),
   });
   const prebuilt = options.prebuilt ?? prebuiltFromEnvironment();

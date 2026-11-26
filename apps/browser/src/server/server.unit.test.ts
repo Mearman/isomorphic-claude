@@ -39,6 +39,7 @@ beforeAll(async () => {
     host: "127.0.0.1",
     port: 0,
     anthropicUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
+    platformUpstream: () => `http://127.0.0.1:${String(upstreamPort)}`,
   });
   upstream = http.createServer((request, response) => {
     response.writeHead(200, {
@@ -182,6 +183,29 @@ describe("the Anthropic relay", () => {
     const refused = await call({ port: running.port, path: "/anthropic" });
     expect(refused.status).toBe(403);
     expectIsolated(refused.headers);
+  });
+});
+
+describe("the sign-in service's connectivity relay", () => {
+  it("asks the upstream for its one path, whatever the query, with the isolation headers", async () => {
+    const relayed = await call({
+      port: running.port,
+      path: "/platform-hello?next=/v1/oauth/token",
+    });
+    expect(relayed.status).toBe(200);
+    expect(relayed.body).toBe("upstream GET /v1/oauth/hello");
+    expectIsolated(relayed.headers);
+  });
+
+  it("refuses any other method", async () => {
+    const refused = await call({ port: running.port, path: "/platform-hello", method: "POST" });
+    expect(refused.status).toBe(403);
+    expectIsolated(refused.headers);
+  });
+
+  it("serves nothing below the path", async () => {
+    const missing = await call({ port: running.port, path: "/platform-hello/v1/oauth/token" });
+    expect(missing.status).toBe(404);
   });
 });
 

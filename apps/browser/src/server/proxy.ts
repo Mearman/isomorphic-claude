@@ -2,7 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { ANTHROPIC_PREFIX } from "claude-runtime/host/scenario.ts";
+import { ANTHROPIC_PREFIX, PLATFORM_HELLO_PATH } from "claude-runtime/host/scenario.ts";
 import { isIsolationHeader } from "./isolation.ts";
 
 /** The path prefix under which the server relays to a gateway on this machine. */
@@ -143,6 +143,33 @@ export function anthropicPath(url: string): string | undefined {
   return rest.startsWith("?") ? `/${rest}` : rest;
 }
 
+/** The host of the sign-in service whose connectivity address Claude Code asks on its first interactive start. */
+export const PLATFORM_UPSTREAM = "https://platform.claude.com";
+
+/** The one path the relay asks that service for. */
+const PLATFORM_HELLO_UPSTREAM_PATH = "/v1/oauth/hello";
+
+/** Whether a request URL names the relay of the sign-in service's connectivity address. */
+export function isPlatformHelloUrl(url: string): boolean {
+  return url.split("?", 1)[0] === PLATFORM_HELLO_PATH;
+}
+
+/**
+ * Relays a `GET` or `HEAD` for the connectivity address of the sign-in service at `upstream`; any other method is refused with 403. The upstream path is fixed, whatever the request's query, so the relay reaches nothing else of that service.
+ */
+export function proxyPlatformHello(
+  request: IncomingMessage,
+  response: ServerResponse,
+  upstream: Readonly<URL>,
+): void {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    refuse(response);
+
+    return;
+  }
+  proxyToAnthropic(request, response, upstream, PLATFORM_HELLO_UPSTREAM_PATH);
+}
+
 /** Request headers the relay never forwards: the page's own origin and storage (the API refuses a browser origin it has not been told to allow), hop-by-hop headers and anything the browser adds about where the request came from. */
 function isBrowserHeader(name: string): boolean {
   return (
@@ -157,7 +184,7 @@ function isBrowserHeader(name: string): boolean {
 }
 
 /**
- * Relays `request` to the Anthropic API at `upstream` and streams the reply back unbuffered.
+ * Relays `request` to an Anthropic service at `upstream` and streams the reply back unbuffered.
  * The host is fixed by `upstream`, never by the request, so the relay cannot reach anything else. The method, path, body and headers pass through (the key or token the CLI sends is the person's own, in `x-api-key` or `authorization`) except the browser's origin, referer, cookies and `sec-` headers, and `host` is rewritten. An unreachable upstream answers 502 with the reason; the upstream request is destroyed when the client goes away.
  */
 export function proxyToAnthropic(
