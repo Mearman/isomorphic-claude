@@ -80,8 +80,10 @@ describe("fingerprint", () => {
       differences(fingerprint(results(first)), fingerprint(results(second)));
 
     expect(
-      compare("Task ID: w9h2wa40q wf_28d37a81-d54", "Task ID: wxdj2h413 wf_3fe650e8-235"),
+      compare("Task ID: w9h2wa40q wf_28d37a81-d54", "Task ID: wshktzdcl wf_3fe650e8-235"),
     ).toEqual([]);
+    expect(compare("<task-id>wshktzdcl</task-id>", "<task-id>w9h2wa40q</task-id>")).toEqual([]);
+    expect(compare("/tasks/wotrpxu61.output", "/tasks/wshktzdcl.output")).toEqual([]);
     expect(compare("wrangling", "wondering")).toEqual(["tool results"]);
   });
 
