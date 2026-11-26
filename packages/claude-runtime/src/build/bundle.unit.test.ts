@@ -21,7 +21,7 @@ function module(name: string, text: string | Uint8Array, loader = 1): BunModule 
 
 const PROGRAM = `
 import os from "node:os";
-import { join } from "path";
+import assert from "assert";
 import { helper } from "./lib/helper.js";
 import note from "./note.txt";
 import blob from "./blob.zst";
@@ -32,7 +32,7 @@ try { stub.anything(); } catch (error) { stubMessage = error.message; }
 globalThis.__outcome = {
   platform: os.platform(),
   sameModule: required === os || required.platform === os.platform,
-  joined: join("a", "b"),
+  asserted: typeof assert.strictEqual,
   helper: helper(),
   note,
   blob: Array.from(blob),
@@ -112,7 +112,7 @@ describe("bundleBrowser", () => {
 
   it("resolves a built-in module to its shim and an npm-provided one to its package", async () => {
     const outcome = await run(result.code, result.assets);
-    expect(outcome).toMatchObject({ platform: "shimmed", sameModule: true, joined: "a/b" });
+    expect(outcome).toMatchObject({ platform: "shimmed", sameModule: true, asserted: "function" });
   });
 
   it("collects the text assets under their virtual ids", () => {

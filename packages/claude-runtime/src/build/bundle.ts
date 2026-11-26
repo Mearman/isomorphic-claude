@@ -52,6 +52,9 @@ export const SHIM_ALIASES: Readonly<Record<string, string>> = {
   child_process: "child_process.ts",
   url: "url.ts",
   process: "process.ts",
+  path: "path.ts",
+  "path/posix": "path.ts",
+  "path/win32": "path.ts#win32",
   "stream/promises": "promises.ts#streamPromises",
   "timers/promises": "promises.ts#timersPromises",
   "stream/web": "promises.ts#streamWeb",
@@ -73,8 +76,6 @@ export const SHIM_ALIASES: Readonly<Record<string, string>> = {
 
 /** Built-in modules provided by npm packages: the specifier to resolve from `packageDir` (a trailing slash keeps esbuild from treating it as the built-in). */
 export const NPM_ALIASES: Readonly<Record<string, string>> = {
-  path: "path-browserify",
-  "path/posix": "path-browserify",
   assert: "assert/",
   string_decoder: "string_decoder/",
 };
