@@ -595,4 +595,65 @@ describe("startMockMessages", () => {
 
     expect(running.requests[0]?.receivedAt).toBeGreaterThanOrEqual(before);
   });
+
+  it("answers a request marked as refused with no content and the category in its stop details", async () => {
+    const { port } = await mock({ fault: () => ({ refusal: { category: "cyber" } }) });
+
+    expect(await ask(port, conversation(0))).toMatchObject({
+      content: [],
+      stop_reason: "refusal",
+      stop_details: { type: "refusal", category: "cyber" },
+    });
+  });
+
+  it("ends a streamed reply with the error event it is told to send after the start", async () => {
+    const { port } = await mock({
+      fault: () => ({ errorMidStream: { type: "api_error", message: "broke" } }),
+    });
+    const answer = await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body(conversation(0), { stream: true }),
+    });
+
+    expect([...answer.body.matchAll(/^event: (\w+)$/gmu)].map(([, name]) => name)).toEqual([
+      "message_start",
+      "error",
+    ]);
+    expect(answer.body).toContain('"message":"broke"');
+  });
+
+  it("puts a fault's headers on its reply, and gives the fault the request it decides on", async () => {
+    const seen: string[] = [];
+    const { port } = await mock({
+      fault: (_attempt, request) => {
+        seen.push(request.url);
+
+        return { status: 429, headers: { "anthropic-ratelimit-unified-status": "rejected" } };
+      },
+    });
+    const answer = await call({
+      port,
+      path: "/v1/messages",
+      method: "POST",
+      body: body(conversation(0)),
+    });
+
+    expect(answer.headers["anthropic-ratelimit-unified-status"]).toBe("rejected");
+    expect(seen).toEqual(["/v1/messages"]);
+  });
+
+  it("answers a plain Bedrock call with a message, and lets a fault refuse it", async () => {
+    const { port } = await mock({
+      bedrockStream: "eventstream",
+      fault: (_attempt, request) => (request.url.includes("denied") ? { status: 403 } : undefined),
+    });
+    const invoke = async (model: string) =>
+      call({ port, path: `/model/${model}/invoke`, method: "POST", body: body(conversation(0)) });
+    const allowed = await invoke("allowed");
+
+    expect(JSON.parse(allowed.body)).toMatchObject({ model: "allowed", type: "message" });
+    expect((await invoke("denied")).status).toBe(403);
+  });
 });

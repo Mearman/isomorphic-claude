@@ -1,11 +1,11 @@
 import type {
   Fault,
-  McpServer,
   RequestSummary,
   Step,
   StepContext,
   ToolResult,
 } from "claude-runtime/testing/mock-server.ts";
+import type { McpServer } from "claude-runtime/testing/mock-mcp.ts";
 
 /** What a case can see of the run it drove: everything the page and the mock model recorded. */
 export interface RunView {

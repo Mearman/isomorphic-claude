@@ -284,8 +284,9 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     covers: ["CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT"],
     bedrockStream: "untyped",
     env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=1\nCLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_DEFAULT=1",
-    shows: ({ status }: Readonly<RunView>): string | undefined =>
-      status === "exit 1"
+    // The client rejects the untyped stream and asks for the whole reply instead; with the default type applied it reads the stream and asks for nothing more.
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.some((request) => request.url.endsWith("/invoke"))
         ? "the Bedrock client rejected a stream reply with no content type"
         : undefined,
   },

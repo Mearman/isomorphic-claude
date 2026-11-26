@@ -4,6 +4,8 @@ import { text } from "node:stream/consumers";
 import { createGunzip } from "node:zlib";
 import { z } from "zod";
 import { eventStreamFrame } from "./event-stream.ts";
+import { CORS, OK, sendJson } from "./mock-http.ts";
+import { MCP_PATH, rpcSchema, safeJson, serveMcp, type McpServer } from "./mock-mcp.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
@@ -27,34 +29,17 @@ export interface MockOptions {
    */
   plan?: (context: Readonly<StepContext>) => Step | undefined;
   /**
-   * Makes a request to `/v1/messages` fail or stall instead of being answered. It is called once per such request, in order, with the 1-based count of those requests so far, and returns what to do: `undefined` answers normally, `{ status }` answers that HTTP status with an API error body (and an optional `retryAfterSeconds` header), `{ stallMs }` holds the response open that long before answering normally, and `{ drop: true }` closes the connection without answering.
+   * Makes a request to `/v1/messages` fail, stall or be refused instead of being answered. It is called once per such request, in order, with the 1-based count of those requests so far and the request's summary, and returns what to do: `undefined` answers normally, and any other value is one of the shapes `Fault` describes.
    */
-  fault?: (attempt: number) => Fault | undefined;
+  fault?: (attempt: number, request: Readonly<RequestSummary>) => Fault | undefined;
   /** The input token count every reply reports as its usage, where the CLI reads how full the conversation is (what drives compaction). Defaults to a small fixed count. */
   inputTokens?: number;
-  /** Answers a Bedrock streaming request (`/model/<id>/invoke-with-response-stream`) with the reply in AWS event-stream framing, the body a Bedrock client expects: `"eventstream"` names that framing in the `content-type` header and `"untyped"` leaves the header out. Unset: that path gets an empty JSON reply, which a Bedrock client rejects on its content type. */
+  /** Answers Bedrock model requests: a streaming one (`/model/<id>/invoke-with-response-stream`) with the reply in AWS event-stream framing, the body a Bedrock client expects (`"eventstream"` names that framing in the `content-type` header and `"untyped"` leaves the header out), and a plain one (`/model/<id>/invoke`) with a JSON message; `fault` sees both. Unset: those paths get an empty JSON reply, which a Bedrock client rejects on its content type when it asked to stream. */
   bedrockStream?: "eventstream" | "untyped";
   /** Serves an MCP server over HTTP at `/mcp` (JSON-RPC in the Streamable HTTP transport, one JSON reply per request), offering these tools, so a run that declares it with `--mcp-config` connects and can call them. Unset: `/mcp` gets the same empty JSON reply as any other path. */
   mcp?: Readonly<McpServer>;
   /** Serves a plugin archive at `/plugin.zip`: a ZIP of these files, by path. Unset: that path gets the same empty JSON reply as any other. */
   pluginZip?: Readonly<Record<string, string>>;
-}
-
-/** One tool the mock's MCP server offers. */
-export interface McpTool {
-  readonly name: string;
-  readonly description: string;
-  /** The text a call returns. */
-  readonly output: string;
-  /** How long a call is held before it is answered, in milliseconds. Defaults to none. */
-  readonly delayMs?: number;
-}
-
-/** The MCP server the mock serves at `/mcp`. */
-export interface McpServer {
-  readonly tools: readonly McpTool[];
-  /** How long `initialize` is held before it is answered, in milliseconds, so a connection that gives up sooner fails. Defaults to none. */
-  readonly initializeDelayMs?: number;
 }
 
 /** What a faulted request gets instead of an answer. */
@@ -64,8 +49,18 @@ export type Fault =
       readonly retryAfterSeconds?: number;
       /** The error the body names, `overloaded_error` with the message "mock fault" unless given. */
       readonly error?: { readonly type: string; readonly message: string };
+      /** Further headers of the reply, such as the rate-limit headers a subscription's usage limit is reported in. */
+      readonly headers?: Readonly<Record<string, string>>;
     }
   | { readonly stallMs: number }
+  | {
+      /** Answers with no content and the stop reason `refusal`, as a request a safety classifier flags is answered: `category` is the policy the stop details name. */
+      readonly refusal: { readonly category: string };
+    }
+  | {
+      /** Starts a streamed reply and then sends this error as the stream's `error` event, ending the reply there; a request that is not streamed is answered normally. */
+      readonly errorMidStream: { readonly type: string; readonly message: string };
+    }
   | {
       /** Sends the start of a streamed reply, then holds the rest back this long, so the connection goes quiet in the middle of a stream; a request that is not streamed is held as a whole. */
       readonly stallMidStreamMs: number;
@@ -154,14 +149,14 @@ export const TOOLS_DONE_REPLY = "scripted-tools-done";
 const PLAIN_REPLY = "x";
 
 const LOOPBACK = "127.0.0.1";
-const OK = 200;
 const NO_CONTENT = 204;
 const INPUT_TOKENS = 10;
 const OUTPUT_TOKENS = 5;
 /** A Vertex request path: the model and whether the call streams are in the path, not the body. */
 const VERTEX_PATH =
   /^\/projects\/[^/]+\/locations\/[^/]+\/publishers\/anthropic\/models\/([^/:]+):(streamRawPredict|rawPredict)/u;
-const BEDROCK_STREAM_PATH = /^\/model\/([^/]+)\/invoke-with-response-stream/u;
+/** A Bedrock request path: the model is in the path, and the ending says whether the reply streams. */
+const BEDROCK_PATH = /^\/model\/([^/]+)\/invoke(-with-response-stream)?(?:\?|$)/u;
 const SHAPE_MESSAGES = 4;
 const SHAPE_TEXT = 60;
 const SHAPE_RESULT = 120;
@@ -176,14 +171,6 @@ const blockSchema = z.looseObject({
 });
 
 /** The parts of a Messages request the mock reads. */
-const rpcSchema = z.looseObject({
-  method: z.string(),
-  id: z.union([z.string(), z.number()]).optional(),
-  params: z
-    .looseObject({ name: z.string().optional(), protocolVersion: z.string().optional() })
-    .optional(),
-});
-
 const requestSchema = z.looseObject({
   model: z.string().optional(),
   stream: z.boolean().optional(),
@@ -421,7 +408,7 @@ type StreamEvent = readonly [name: string, data: object];
 
 /** The events of a streamed reply that holds `blocks`. */
 function streamEvents(id: string, model: string, reply: Reply): readonly StreamEvent[] {
-  const { blocks, stopReason, inputTokens } = reply;
+  const { blocks, stopReason, stopDetails, inputTokens } = reply;
   const events: StreamEvent[] = [
     [
       "message_start",
@@ -486,7 +473,11 @@ function streamEvents(id: string, model: string, reply: Reply): readonly StreamE
       "message_delta",
       {
         type: "message_delta",
-        delta: { stop_reason: stopReason, stop_sequence: null },
+        delta: {
+          stop_reason: stopReason,
+          stop_sequence: null,
+          ...(stopDetails === undefined ? {} : { stop_details: stopDetails }),
+        },
         usage: { output_tokens: OUTPUT_TOKENS },
       },
     ],
@@ -496,15 +487,16 @@ function streamEvents(id: string, model: string, reply: Reply): readonly StreamE
   return events;
 }
 
-/** Headers every reply carries, so a page on another origin can call the mock directly. */
-const CORS = { "access-control-allow-origin": "*" };
-
 /** A scripted reply: the message id, its blocks and why it stopped. */
 interface Reply {
   id: string;
   blocks: readonly ReplyBlock[];
   stopReason: string;
+  /** The `stop_details` the reply carries, as a refusal does. */
+  stopDetails?: object;
   inputTokens: number;
+  /** An error that ends a streamed reply after its first event, in place of the rest. */
+  streamError?: { readonly type: string; readonly message: string };
 }
 
 /** Answers a Messages request with `blocks`, as server-sent events when the request asked to stream and as one JSON message otherwise. */
@@ -522,7 +514,7 @@ function sendMessage(
   reply: Reply,
   stall?: Stall,
 ): void {
-  const { id, blocks, stopReason, inputTokens } = reply;
+  const { id, blocks, stopReason, stopDetails, inputTokens, streamError } = reply;
   const model = request.model ?? "mock";
   if (request.stream === true) {
     response.writeHead(OK, {
@@ -537,7 +529,13 @@ function sendMessage(
       "cache-control": "no-cache",
       ...CORS,
     });
-    const events = streamEvents(id, model, reply);
+    const events =
+      streamError === undefined
+        ? streamEvents(id, model, reply)
+        : [
+            ...streamEvents(id, model, reply).slice(0, 1),
+            ["error", { type: "error", error: streamError }] as const,
+          ];
     const write = (list: typeof events): void => {
       for (const [name, data] of list) {
         response.write(
@@ -573,103 +571,10 @@ function sendMessage(
       content: blocks,
       stop_reason: stopReason,
       stop_sequence: null,
+      ...(stopDetails === undefined ? {} : { stop_details: stopDetails }),
       usage: { input_tokens: inputTokens, output_tokens: OUTPUT_TOKENS },
     }),
   );
-}
-
-/** Answers with JSON. */
-function sendJson(response: ServerResponse, body: object): void {
-  response.writeHead(OK, { "content-type": "application/json", ...CORS });
-  response.end(JSON.stringify(body));
-}
-
-const MCP_PATH = "/mcp";
-const ACCEPTED = 202;
-const METHOD_NOT_ALLOWED = 405;
-const MCP_PROTOCOL_VERSION = "2025-06-18";
-
-/** The JSON in `raw`, or undefined when it does not parse. */
-function safeJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
-
-/** One request to the mock's MCP server, with the server it is for and the timers the mock clears on close. */
-interface McpRequest {
-  readonly method: string;
-  readonly raw: string;
-  readonly server: Readonly<McpServer>;
-  readonly timers: Set<NodeJS.Timeout>;
-}
-
-/** Answers one request to the mock's MCP server: JSON-RPC over POST, each reply one JSON object, notifications accepted with no body. */
-function serveMcp(
-  response: ServerResponse,
-  { method, raw, server, timers }: Readonly<McpRequest>,
-): void {
-  if (method !== "POST") {
-    response.writeHead(METHOD_NOT_ALLOWED, { allow: "POST", ...CORS });
-    response.end();
-
-    return;
-  }
-  const parsed = rpcSchema.safeParse(safeJson(raw));
-  if (!parsed.success || parsed.data.id === undefined) {
-    response.writeHead(ACCEPTED, CORS);
-    response.end();
-
-    return;
-  }
-  const { id, method: rpc, params } = parsed.data;
-  const reply = (result: object, delayMs = 0): void => {
-    const send = (): void => {
-      sendJson(response, { jsonrpc: "2.0", id, result });
-    };
-    if (delayMs <= 0) {
-      send();
-
-      return;
-    }
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      send();
-    }, delayMs);
-    timers.add(timer);
-  };
-  if (rpc === "initialize") {
-    reply(
-      {
-        protocolVersion: params?.protocolVersion ?? MCP_PROTOCOL_VERSION,
-        capabilities: { tools: {} },
-        serverInfo: { name: "mock-mcp", version: "1.0.0" },
-      },
-      server.initializeDelayMs,
-    );
-
-    return;
-  }
-  if (rpc === "tools/list") {
-    reply({
-      tools: server.tools.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: { type: "object", properties: {} },
-      })),
-    });
-
-    return;
-  }
-  if (rpc === "tools/call") {
-    const tool = server.tools.find((candidate) => candidate.name === params?.name);
-    reply({ content: [{ type: "text", text: tool?.output ?? "unknown tool" }] }, tool?.delayMs);
-
-    return;
-  }
-  reply({});
 }
 
 /**
@@ -697,7 +602,14 @@ export async function startMockMessages(
     {
       midStreamStallMs = 0,
       eventStream,
-    }: { midStreamStallMs?: number; eventStream?: Stall["eventStream"] } = {},
+      refusal,
+      streamError,
+    }: {
+      midStreamStallMs?: number;
+      eventStream?: Stall["eventStream"];
+      refusal?: { readonly category: string };
+      streamError?: Reply["streamError"];
+    } = {},
   ): void => {
     const stall: Stall = {
       afterStartMs: midStreamStallMs,
@@ -706,17 +618,32 @@ export async function startMockMessages(
     };
     messageCount += 1;
     const id = `msg_mock${String(messageCount)}`;
+    const common = {
+      id,
+      inputTokens: options.inputTokens ?? INPUT_TOKENS,
+      ...(streamError === undefined ? {} : { streamError }),
+    };
+    if (refusal !== undefined) {
+      sendMessage(
+        response,
+        request,
+        {
+          ...common,
+          blocks: [],
+          stopReason: "refusal",
+          stopDetails: { type: "refusal", category: refusal.category, explanation: null },
+        },
+        stall,
+      );
+
+      return;
+    }
     const hasTools = (request.tools?.length ?? 0) > 0;
     if (!hasTools) {
       sendMessage(
         response,
         request,
-        {
-          id,
-          blocks: [{ type: "text", text: PLAIN_REPLY }],
-          stopReason: "end_turn",
-          inputTokens: options.inputTokens ?? INPUT_TOKENS,
-        },
+        { ...common, blocks: [{ type: "text", text: PLAIN_REPLY }], stopReason: "end_turn" },
         stall,
       );
 
@@ -736,7 +663,7 @@ export async function startMockMessages(
         response,
         request,
         {
-          id,
+          ...common,
           blocks: [
             {
               type: "tool_use",
@@ -746,7 +673,6 @@ export async function startMockMessages(
             },
           ],
           stopReason: "tool_use",
-          inputTokens: options.inputTokens ?? INPUT_TOKENS,
         },
         stall,
       );
@@ -757,12 +683,7 @@ export async function startMockMessages(
     sendMessage(
       response,
       request,
-      {
-        id,
-        blocks: [{ type: "text", text: reply }],
-        stopReason: "end_turn",
-        inputTokens: options.inputTokens ?? INPUT_TOKENS,
-      },
+      { ...common, blocks: [{ type: "text", text: reply }], stopReason: "end_turn" },
       stall,
     );
   };
@@ -815,8 +736,8 @@ export async function startMockMessages(
 
       return;
     }
-    const bedrockModel =
-      options.bedrockStream !== undefined ? BEDROCK_STREAM_PATH.exec(url)?.[1] : undefined;
+    const bedrock = options.bedrockStream !== undefined ? BEDROCK_PATH.exec(url) : null;
+    const bedrockModel = bedrock?.[1];
     // A Bedrock client names the model in the path and streams by the path, not by body fields.
     const vertex = VERTEX_PATH.exec(url);
     // A Vertex client does the same, and streams when the path says `streamRawPredict`.
@@ -824,7 +745,7 @@ export async function startMockMessages(
       vertex === null
         ? bedrockModel === undefined
           ? sent
-          : { ...sent, model: decodeURIComponent(bedrockModel), stream: true }
+          : { ...sent, model: decodeURIComponent(bedrockModel), stream: bedrock?.[2] !== undefined }
         : {
             ...sent,
             model: decodeURIComponent(vertex[1] ?? ""),
@@ -843,13 +764,14 @@ export async function startMockMessages(
       return;
     }
     attempts += 1;
-    const fault = options.fault?.(attempts);
+    const fault = options.fault?.(attempts, summary);
     if (fault !== undefined && "status" in fault) {
       response.writeHead(fault.status, {
         "content-type": "application/json",
         ...(fault.retryAfterSeconds === undefined
           ? {}
           : { "retry-after": String(fault.retryAfterSeconds) }),
+        ...fault.headers,
         ...CORS,
       });
       response.end(
@@ -863,6 +785,16 @@ export async function startMockMessages(
     }
     if (fault !== undefined && "drop" in fault) {
       response.destroy();
+
+      return;
+    }
+    if (fault !== undefined && "refusal" in fault) {
+      answer(response, body, { refusal: fault.refusal, eventStream: framing });
+
+      return;
+    }
+    if (fault !== undefined && "errorMidStream" in fault) {
+      answer(response, body, { streamError: fault.errorMidStream, eventStream: framing });
 
       return;
     }
