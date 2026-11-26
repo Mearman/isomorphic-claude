@@ -4,7 +4,8 @@ import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-h
 import { chooseKind, setGateway, waitForPage, type Outcome } from "./driver.ts";
 import { SIGNED_IN_TOKEN } from "./effect-cases/types.ts";
 import { runWith } from "./effects.e2e.ts";
-import { SIGN_IN_PROMPT, TERMINAL_CASES } from "./terminal-cases/cases.ts";
+import { TERMINAL_CASES } from "./terminal-cases/cases.ts";
+import { SIGN_IN_PROMPT } from "./terminal-cases/sign-in.ts";
 import { terminalFingerprint } from "./terminal-cases/fingerprint.ts";
 import { terminalSlice } from "./terminal-cases/slices.ts";
 import type { TerminalCase, TerminalConditions } from "./terminal-cases/types.ts";
@@ -213,9 +214,12 @@ async function runUnder(
       mock,
       {
         env: (conditions.env ?? "").replaceAll("{mock}", address).replaceAll("{mockUrl}", mockUrl),
-        flags: (conditions.flags ?? "").replaceAll("{mockUrl}", mockUrl),
+        flags: (conditions.flags ?? "")
+          .replaceAll("{mock}", address)
+          .replaceAll("{mockUrl}", mockUrl),
         steps: conditions.steps ?? [MESSAGE],
         stopAt: conditions.stopAt,
+        heldMs: conditions.heldMs,
         exits: conditions.exits,
         keep: conditions.setup !== undefined,
         stops: conditions.stops,
