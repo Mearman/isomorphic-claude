@@ -1,4 +1,5 @@
 import { exitOf, consoleLine, describeError } from "./dump.ts";
+import { relayAddress } from "../host/relay.ts";
 import type { FrameMessage, Output, Scenario, TerminalInput } from "../host/protocol.ts";
 
 declare global {
@@ -35,38 +36,17 @@ export interface ProcessRun {
 }
 
 /**
- * Where a relay sends an address: the relay of the address itself, else that of the longest key ending in `/` that the address starts with, followed by the rest of the address; undefined when no key matches.
- * @param relays - Addresses mapped to where a request for them goes instead; a key ending in `/` stands for every address under it.
- * @param asked - The address as the process asks for it.
- */
-export function relayOf(
-  relays: Readonly<Record<string, string>>,
-  asked: string,
-): string | undefined {
-  const exact = relays[asked];
-  if (exact !== undefined) return exact;
-  const under = Object.entries(relays)
-    .filter(([key]) => key.endsWith("/") && asked.startsWith(key))
-    .sort(([one], [other]) => other.length - one.length)[0];
-
-  return under === undefined ? undefined : `${under[1]}${asked.slice(under[0].length)}`;
-}
-
-/**
- * A `fetch` that asks the relay in place of an address `relays` names and passes every other request on unchanged.
+ * A `fetch` that sends every request `relayAddress` gives a relay address for (an `http` or `https` address on another origin than the relay's) to that address instead, keeping the request, and passes every other request on unchanged.
  * @param fetcher - The `fetch` that makes the requests.
- * @param relays - Addresses, each exactly as the process asks for it or, for a key ending in `/`, every address under it, mapped to where the request goes instead.
+ * @param relay - The page server's host relay, such as `http://127.0.0.1:18795/relay`.
  */
-export function relayedFetch(
-  fetcher: typeof fetch,
-  relays: Readonly<Record<string, string>>,
-): typeof fetch {
+export function relayedFetch(fetcher: typeof fetch, relay: string): typeof fetch {
   return async (input, init) => {
     const asked = input instanceof Request ? input.url : String(input);
-    const relay = relayOf(relays, asked);
-    if (relay === undefined) return fetcher(input, init);
+    const address = relayAddress(relay, asked);
+    if (address === undefined) return fetcher(input, init);
 
-    return fetcher(input instanceof Request ? new Request(relay, input) : relay, init);
+    return fetcher(input instanceof Request ? new Request(address, input) : address, init);
   };
 }
 
@@ -106,8 +86,8 @@ export async function runProcess({ scenario, post, files, input }: ProcessRun): 
     ...(scenario.tty === undefined ? {} : { tty: scenario.tty }),
   };
   const terminal = scenario.tty === undefined ? undefined : connectTerminal(post, input);
-  if (scenario.relays !== undefined) {
-    globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relays);
+  if (scenario.relay !== undefined) {
+    globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
   }
   globalThis.__ASSETS = scenario.assets;
   const errors: string[] = [];

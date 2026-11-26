@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_GATEWAY_PORT } from "./proxy.ts";
+import { MAX_GATEWAY_PORT, relayPolicyFrom } from "./proxy.ts";
 import { startServer } from "./server.ts";
 
 /** The server's settings, which `start-ui` passes in the environment. */
@@ -16,5 +16,6 @@ const running = await startServer({
   host: environment.HOST,
   port: environment.PORT,
   pageDir: environment.PAGE_DIR,
+  relay: relayPolicyFrom(process.env),
 });
 console.log(`serving http://${running.host}:${String(running.port)}/`);

@@ -16,7 +16,7 @@ const PAGE_READY_TIMEOUT_MS = 30_000;
 
 /** The assertions of the credentials flow, in the order they run. The bracketed tags are what the gate pins. */
 export const ASSERTIONS: readonly string[] = [
-  "[credential-api-key] an api key typed on the page reaches the model as x-api-key, through the /anthropic relay",
+  "[credential-api-key] an api key typed on the page reaches the model as x-api-key, through the host relay",
   "[credential-oauth-token] an oauth token typed on the page reaches the model as a bearer token and no api key",
   "[credential-not-persisted] no stored database or web storage holds the secret or its tail",
   "[credential-not-persisted] the page keeps no scenario on window after the run, and a reload clears the field",
@@ -83,7 +83,7 @@ async function runOnce(page: Page, prompt: string): Promise<{ status: string; ou
 }
 
 /**
- * Drives the credential control in a real browser, against the shim bundle in `dist`, with the page server's `/anthropic` relay pointed at a mock: an API key and a subscription token each arrive as the right header, nothing of the secret is stored, and the gateway path still works.
+ * Drives the credential control in a real browser, against the shim bundle in `dist`, with the page server's host relay pointing Anthropic's hosts at a mock: an API key and a subscription token each arrive as the right header, nothing of the secret is stored, and the gateway path still works.
  * Returns the outcome of each assertion; the caller decides the exit code. The harness is stopped before returning, even after an error.
  */
 export async function runCredentials(): Promise<Outcome[]> {
