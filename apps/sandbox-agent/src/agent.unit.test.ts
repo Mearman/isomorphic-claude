@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,6 +43,30 @@ async function agentAndClient(allowExec: boolean) {
 }
 
 describe("the sandbox agent", () => {
+  it("starts its client's processes in the working directory it was given, inside the root", async () => {
+    const root = temporaryRoot();
+    const work = path.join(root, "work");
+    mkdirSync(work);
+    const agent = await startSandboxAgent({ root, token: TOKEN, port: 0, cwd: work });
+    const transport = await connect(`ws://127.0.0.1:${String(agent.port)}`, { token: TOKEN });
+    cleanups.push(async () => {
+      transport.close();
+      await agent.close();
+    });
+    const info = await createRemoteProvider(transport).process.info({});
+
+    expect(info.cwd).toBe(work);
+    expect(info.homedir).toBe(root);
+  });
+
+  it("refuses a working directory outside the root", async () => {
+    const root = temporaryRoot();
+
+    await expect(startSandboxAgent({ root, token: TOKEN, port: 0, cwd: tmpdir() })).rejects.toThrow(
+      "is not inside the root",
+    );
+  });
+
   it("writes into the real root for a connected client and refuses a path outside it", async () => {
     const { root, provider } = await agentAndClient(false);
     const inside = path.join(root, "hello.txt");

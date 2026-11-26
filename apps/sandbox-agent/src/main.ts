@@ -1,5 +1,5 @@
 /**
- * Starts the sandbox agent from the command line: `node src/main.ts --root <dir> [--port <n>] [--host <address>] [--allow-exec] [--max-processes <n>]`, with the token in the `SANDBOX_AGENT_TOKEN` environment variable (never an argument, which any process on the machine can read). Prints one JSON line, `{"port": <n>}`, once it is listening, and stops on SIGINT or SIGTERM.
+ * Starts the sandbox agent from the command line: `node src/main.ts --root <dir> [--port <n>] [--host <address>] [--allow-exec] [--max-processes <n>] [--cwd <dir inside the root>]`, with the token in the `SANDBOX_AGENT_TOKEN` environment variable (never an argument, which any process on the machine can read). Prints one JSON line, `{"port": <n>}`, once it is listening, and stops on SIGINT or SIGTERM.
  */
 import { parseArgs } from "node:util";
 import { startSandboxAgent } from "./agent.ts";
@@ -11,6 +11,7 @@ const { values } = parseArgs({
     host: { type: "string" },
     "allow-exec": { type: "boolean", default: false },
     "max-processes": { type: "string" },
+    cwd: { type: "string" },
   },
 });
 const token = process.env["SANDBOX_AGENT_TOKEN"] ?? "";
@@ -25,6 +26,7 @@ const running = await startSandboxAgent({
   ...(values["max-processes"] === undefined
     ? {}
     : { maxProcesses: Number(values["max-processes"]) }),
+  ...(values.cwd === undefined ? {} : { cwd: values.cwd }),
 });
 console.log(JSON.stringify({ port: running.port }));
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
