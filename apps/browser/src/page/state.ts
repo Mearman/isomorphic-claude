@@ -24,6 +24,7 @@ import {
   type RunScenario,
 } from "claude-runtime/host/scenario.ts";
 import { sessionIdOf } from "./output.ts";
+import { recordedSince, recordIds } from "./session-records.ts";
 import type { Snapshot } from "./persistence.ts";
 import { TERMINAL_SIZE } from "./terminal-link.ts";
 
@@ -70,6 +71,11 @@ export interface State {
   readonly interactive: boolean;
   /** The newest run that had a terminal, whose screen the page keeps until a new conversation; null when there is none. */
   readonly terminalRun: number | null;
+  /** While an interactive run's conversation is still being read from its session records: the turns before the run and the records that were there; null otherwise. */
+  readonly recording: {
+    readonly turns: readonly Turn[];
+    readonly earlier: ReadonlySet<string>;
+  } | null;
   /** How many runs have started; each run's frame is a new process. */
   readonly runs: number;
 }
@@ -115,6 +121,7 @@ export function initialState(code: CodeChoice = defaultCode): State {
     run: null,
     interactive: false,
     terminalRun: null,
+    recording: null,
     runs: 0,
   };
 }
@@ -154,6 +161,7 @@ function send(state: State, origin: string, session: string | undefined): State 
       ? state.turns
       : [...state.turns, { prompt, stdout: "", stderr: "", stopped: false }],
     terminalRun: state.interactive ? runs : null,
+    recording: state.interactive ? { turns: state.turns, earlier: recordIds(state.files) } : null,
     draft: "",
     status: "running",
     runs,
@@ -175,16 +183,32 @@ function send(state: State, origin: string, session: string | undefined): State 
   };
 }
 
+/** The state with the turns an interactive run has recorded so far, which a later message continues. Once the run is over, `files` is its last word and the records are read no more. */
+function withRecorded(state: State, files: Readonly<Files>): State {
+  const updated = { ...state, files };
+  if (state.recording === null) return updated;
+  const { turns, sessionId } = recordedSince(files, state.recording.earlier);
+
+  return {
+    ...updated,
+    turns: [...state.recording.turns, ...turns],
+    sessionId: sessionId ?? state.sessionId,
+    recording: state.run === null ? null : state.recording,
+  };
+}
+
 /** Takes what a frame posted: the output and files so far, and at the end the status. */
 function receive(state: State, message: FrameMessage): State {
   // What a process writes to its terminal goes to the terminal, not into the page's state.
   if (state.run === null || message.type === "tty") return state;
   if (state.run.scenario.tty !== undefined) {
-    const files = message.files ?? state.files;
+    const next =
+      message.type === "progress"
+        ? state
+        : { ...state, status: finalStatus(message.exit, message.errors), run: null };
 
-    return message.type === "progress"
-      ? { ...state, files }
-      : { ...state, files, status: finalStatus(message.exit, message.errors), run: null };
+    // A run on a stored session reports no files: they are read from the session, and so are its records.
+    return message.files === undefined ? next : withRecorded(next, message.files);
   }
   const updated = {
     ...state,
@@ -202,8 +226,10 @@ function receive(state: State, message: FrameMessage): State {
 function stop(state: State): State {
   if (state.loading !== null) return { ...state, loading: null, status: "stopped" };
   if (state.run === null) return state;
-  // Stopping an interactive run leaves the conversation of the printed messages as it was.
-  if (state.run.scenario.tty !== undefined) return { ...state, status: "stopped", run: null };
+  // A stopped interactive run keeps the turns it had recorded.
+  if (state.run.scenario.tty !== undefined) {
+    return withRecorded({ ...state, status: "stopped", run: null }, state.files);
+  }
   const resumed = state.run.scenario.args.includes("--resume");
 
   return {
@@ -227,6 +253,7 @@ function reset(state: State): State {
     sessionId: null,
     turns: [],
     terminalRun: null,
+    recording: null,
     status: "idle",
   };
 }
@@ -311,7 +338,7 @@ export function reduce(state: State, action: Action): State {
     case "frame":
       return receive(state, action.message);
     case "files":
-      return { ...state, files: action.files };
+      return withRecorded(state, action.files);
     case "stop":
       return stop(state);
     case "interactive":

@@ -222,7 +222,8 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
     <PageFrame
       header={<Header status={state.status} running={running} source={state.source} />}
       transcript={
-        terminal === undefined ? (
+        // With the Terminal toggle off and no run going, the conversation shows, an interactive run's turns included.
+        terminal === undefined || (!running && !state.interactive) ? (
           <Transcript turns={state.turns} running={running} />
         ) : (
           <TerminalView key={terminal.run} link={terminal} />

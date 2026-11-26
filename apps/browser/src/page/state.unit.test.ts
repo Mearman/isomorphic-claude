@@ -38,12 +38,19 @@ function progress(stdout: string, files: Readonly<Record<string, string>> = {}):
   return { type: "frame", message };
 }
 
-function finish(stdout: string, exit: number | null, errors: readonly string[] = []): Action {
+function finish(
+  stdout: string,
+  exit: number | null,
+  {
+    errors = [],
+    files = { "/work/b.txt": "b" },
+  }: Readonly<{ errors?: readonly string[]; files?: Readonly<Record<string, string>> }> = {},
+): Action {
   const message: FrameMessage = {
     type: "done",
     out: { stdout, stderr: "err" },
     exit,
-    files: { "/work/b.txt": "b" },
+    files: { ...files },
     errors: [...errors],
   };
 
@@ -99,13 +106,13 @@ describe("reduce", () => {
     expect(ok).toMatchObject({ status: "exit 0", run: null, files: { "/work/b.txt": "b" } });
     expect(ok.turns[0]).toMatchObject({ stderr: "err", stopped: false });
 
-    const failed = apply(loaded(), send, finish("", 1, ["import: " + "x".repeat(300)]));
+    const failed = apply(loaded(), send, finish("", 1, { errors: ["import: " + "x".repeat(300)] }));
     expect(failed.status).toBe(`exit 1 (import: ${"x".repeat(152)})`);
 
     expect(apply(loaded(), send, finish("", null)).status).toBe("no exit: the time limit passed");
-    expect(apply(loaded(), send, finish("", null, ["import: Error: boom"])).status).toBe(
-      "no exit (import: Error: boom)",
-    );
+    expect(
+      apply(loaded(), send, finish("", null, { errors: ["import: Error: boom"] })).status,
+    ).toBe("no exit (import: Error: boom)");
   });
 
   it("resumes the conversation in the next run", () => {
@@ -253,5 +260,62 @@ describe("choosing a Claude Code version", () => {
     expect(needsCode(failed)).toBe(true);
     expect(reduce(failed, send)).toBe(failed);
     expect(reduce(failed, { type: "code-setting", patch: { version: "2.1.8" } }).failed).toBeNull();
+  });
+});
+
+describe("an interactive run", () => {
+  const records = {
+    "/home/user/.claude/projects/-work/s9.jsonl": JSON.stringify({
+      type: "user",
+      uuid: "u1",
+      sessionId: "s9",
+      timestamp: "2026-01-01T00:00:00Z",
+      message: { role: "user", content: "typed at the terminal" },
+    }),
+  };
+  const started = (): State =>
+    apply(
+      loaded(),
+      { type: "interactive", value: true },
+      { type: "draft", value: "" },
+      { type: "send", origin: "http://127.0.0.1:1" },
+    );
+
+  it("adds the turns it records to the transcript, for the next message to continue", () => {
+    const state = apply(started(), finish("", 0, { files: records }));
+
+    expect(state.turns.map(({ prompt }) => prompt)).toEqual(["typed at the terminal"]);
+    expect(state.sessionId).toBe("s9");
+    expect(state.recording).toBeNull();
+  });
+
+  it("reads the records of a stored session when they arrive after the run has ended", () => {
+    // A run on a stored session ends without reporting files: they are read from the session afterwards.
+    const done: FrameMessage = {
+      type: "done",
+      out: { stdout: "", stderr: "" },
+      exit: 0,
+      errors: [],
+    };
+    const over = apply(started(), { type: "frame", message: done });
+
+    expect(over.turns).toEqual([]);
+    const read = apply(over, { type: "files", files: records });
+    expect(read.turns.map(({ prompt }) => prompt)).toEqual(["typed at the terminal"]);
+    expect(read.recording).toBeNull();
+  });
+
+  it("keeps the turns recorded before it was stopped", () => {
+    const state = apply(started(), progress("", records), { type: "stop" });
+
+    expect(state.turns).toHaveLength(1);
+    expect(state.status).toBe("stopped");
+  });
+
+  it("leaves the conversation as it was when it records no message", () => {
+    const state = apply(started(), finish("", 0, { files: {} }));
+
+    expect(state.turns).toEqual([]);
+    expect(state.sessionId).toBeNull();
   });
 });
