@@ -1,10 +1,13 @@
 import { initMessage, type RunView } from "./types.ts";
 
-/** Parts of a run's text that differ between two identical runs: identifiers, the billing header's content hash, dates and times, the port of the mock a case starts for itself, the names of saved tool output, subagent identifiers and how long a subagent took. */
+/** Parts of a run's text that differ between two identical runs: identifiers, the billing header's content hash, dates and times, the port of the mock a case starts for itself, the names of saved tool output, subagent and workflow identifiers and how long a subagent took. */
 const VOLATILE: readonly (readonly [pattern: RegExp, stand: string])[] = [
   [/127\.0\.0\.1:\d+/gu, "127.0.0.1:<port>"],
   [/\/tool-results\/[A-Za-z0-9]+/gu, "/tool-results/<id>"],
   [/\ba[0-9a-f]{16}\b/gu, "<agent id>"],
+  [/\bwf_[0-9a-f]{8}-[0-9a-f]{3}\b/gu, "<workflow run id>"],
+  // A workflow's task id: a w and eight letters or digits, at least one a digit, which no word of the same length has.
+  [/\bw(?=[a-z]*\d)[a-z0-9]{8}\b/gu, "<workflow task id>"],
   [/<duration_ms>\d+<\/duration_ms>/gu, "<duration_ms><ms></duration_ms>"],
   [/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu, "<uuid>"],
   [/\bcch=[0-9a-f]+/giu, "cch=<hash>"],
