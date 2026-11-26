@@ -80,9 +80,9 @@ describe("relayOf", () => {
 
 describe("connectInput", () => {
   afterEach(() => {
-    delete globalThis.__STDIN_PUSH;
-    delete globalThis.__STDIN_END;
-    delete globalThis.__TTY_RESIZE;
+    globalThis.__STDIN_PUSH = undefined;
+    globalThis.__STDIN_END = undefined;
+    globalThis.__TTY_RESIZE = undefined;
   });
 
   it("holds open input sent before the shims made standard input, then delivers it and the end in order", () => {
