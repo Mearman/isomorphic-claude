@@ -73,17 +73,21 @@ export interface Finished {
   source: string;
 }
 
-/** Waits until the page's status is the exit of a process, then reads what the page shows. */
+/** Waits until the page's status is the end of a process, then reads what the page shows. A run that ended without an exit, as one whose worker failed does, throws at once with what the page showed: its status never changes again. */
 export async function finished(page: Page): Promise<Finished> {
   await waitForPage(
     page,
-    () => (document.querySelector("#status")?.textContent.trim() ?? "").startsWith("exit "),
+    () => /^(?:no )?exit\b/u.test(document.querySelector("#status")?.textContent.trim() ?? ""),
     "the run to exit",
     RUN_TIMEOUT_MS,
   );
+  const status = await textOf(page, "status");
+  if (!status.startsWith("exit ")) {
+    throw new Error(`the run ended without an exit; the page showed ${await describePage(page)}`);
+  }
 
   return {
-    status: await textOf(page, "status"),
+    status,
     output: await textOf(page, "output"),
     files: await textOf(page, "files"),
     source: (await page.locator("#source").count()) === 0 ? "" : await textOf(page, "source"),
