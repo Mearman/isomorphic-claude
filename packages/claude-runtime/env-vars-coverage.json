@@ -717,9 +717,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_POLICY_SKILLS": {
-      "reason": "the runner cannot honour it, found on trying: a setup run wrote a skill under four candidate managed-skills directories; none loaded with or without the variable, so the runtime shows no managed-skills source",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY": {
       "reason": "the runner cannot honour it, found on trying: with the PowerShell tool on, a call to rmdir of the home directory was refused with 'Remove-Item on system path /home/user is blocked' with the variable at 1 and without it, so the variable does not change the check that fires on the page's Linux paths",
