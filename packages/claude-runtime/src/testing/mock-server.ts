@@ -40,7 +40,18 @@ export interface MockOptions {
   mcp?: Readonly<McpServer>;
   /** Serves a plugin archive at `/plugin.zip`: a ZIP of these files, by path. Unset: that path gets the same empty JSON reply as any other. */
   pluginZip?: Readonly<Record<string, string>>;
+  /** Answers the OAuth token endpoint (`POST /v1/oauth/token`, where the sign-in service takes a refresh or a code and the federation exchange takes an identity token) as a service that accepts the grant: this access token, a refresh token, an hour's lifetime and the scopes the request asked for. Unset: that path gets the same empty JSON reply as any other, which no client takes for a token. */
+  oauthToken?: string;
 }
+
+/** The path of the OAuth token endpoint. */
+export const OAUTH_TOKEN_PATH = "/v1/oauth/token";
+
+/** The refresh token the mock's token endpoint hands out beside its access token. */
+export const MOCK_REFRESH_TOKEN = "mock-refresh-token";
+
+/** How long the mock's tokens last, in seconds. */
+const TOKEN_LIFETIME_S = 3600;
 
 /** What a faulted request gets instead of an answer. */
 export type Fault =
@@ -107,6 +118,8 @@ export interface RequestSummary extends ToolSummary {
   result?: string;
   /** Whether that tool result was an error. */
   resultIsError?: boolean;
+  /** For a request to the OAuth token endpoint: the fields of its body, read as JSON or as a form. */
+  form?: Readonly<Record<string, string>>;
   /** The credential headers the request carried, as sent: `x-api-key` for a key, `authorization` for a token. */
   auth: { readonly apiKey?: string; readonly authorization?: string };
   /** When the mock received the request, in milliseconds since the epoch. */
@@ -577,6 +590,20 @@ function sendMessage(
   );
 }
 
+/** The fields of a token request's body: a JSON object's string fields, or a form's. */
+function formOf(raw: string): Record<string, string> {
+  const parsed = safeJson(raw);
+  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+    return Object.fromEntries(
+      Object.entries(parsed).flatMap(([name, value]) =>
+        typeof value === "string" ? [[name, value]] : [],
+      ),
+    );
+  }
+
+  return Object.fromEntries(new URLSearchParams(raw));
+}
+
 /**
  * Starts a deterministic stand-in for the Anthropic Messages API on loopback, with no model behind it.
  * A request without tools is answered `x`. With tools, the `"text"` script answers `scripted-reply-ok`, and the `"tools"` script first walks a Read, Edit, Grep and Bash tool call over `<workDir>/a.txt` and `<workDir>/b.txt` (one per tool result the conversation already holds), then answers `scripted-tools-done`.
@@ -707,7 +734,11 @@ export async function startMockMessages(
       request.headers["content-encoding"] === "gzip" ? request.pipe(createGunzip()) : request,
     );
     const sent = parseRequest(raw);
-    const summary = summarise(method, url, sent, request.headers);
+    const token = url.split("?")[0] === OAUTH_TOKEN_PATH ? formOf(raw) : undefined;
+    const summary = {
+      ...summarise(method, url, sent, request.headers),
+      ...(token === undefined ? {} : { form: token }),
+    };
     const rpc =
       options.mcp !== undefined && url.split("?")[0] === MCP_PATH
         ? rpcSchema.safeParse(safeJson(raw))
@@ -725,6 +756,17 @@ export async function startMockMessages(
           }
         : summary,
     );
+    if (options.oauthToken !== undefined && token !== undefined) {
+      sendJson(response, {
+        access_token: options.oauthToken,
+        token_type: "Bearer",
+        expires_in: TOKEN_LIFETIME_S,
+        refresh_token: MOCK_REFRESH_TOKEN,
+        scope: token["scope"] ?? "user:inference",
+      });
+
+      return;
+    }
     if (options.pluginZip !== undefined && url.split("?")[0] === "/plugin.zip") {
       response.writeHead(OK, { "content-type": "application/zip", ...CORS });
       response.end(zipOf(options.pluginZip));

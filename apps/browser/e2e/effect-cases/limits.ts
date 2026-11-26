@@ -98,7 +98,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL: "1",
       CLAUDE_CODE_FORCE_STRIKETHROUGH: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
-      CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
       CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: "1000",
       CLAUDE_CODE_LOOP_KEEPALIVE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
@@ -175,13 +174,7 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // Each of these acts on a sign-in or an account service the page never uses: the run authenticates with the page's own key and reaches only the mock.
     title: "sign-in and account settings",
     env: {
-      ANTHROPIC_FEDERATION_RULE_ID: "probe-rule",
-      ANTHROPIC_ORGANIZATION_ID: "probe-organisation",
       ANTHROPIC_PROFILE: "probe-profile",
-      ANTHROPIC_WORKSPACE_ID: "probe-workspace",
-      CLAUDE_CODE_API_KEY_HELPER_TTL_MS: "100",
-      CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "probe-refresh-token",
-      CLAUDE_CODE_OAUTH_SCOPES: "user:inference",
       CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE: "1",
       ENABLE_CLAUDEAI_MCP_SERVERS: "1",
     },

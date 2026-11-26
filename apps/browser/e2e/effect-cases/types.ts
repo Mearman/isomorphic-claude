@@ -65,6 +65,10 @@ export interface EffectCase {
   readonly model?: string;
   /** Runs with an Anthropic API key in place of the gateway: no base URL is set, so the CLI addresses the Anthropic API itself, and the page server relays it to the case's mock. */
   readonly firstParty?: true;
+  /** Runs under Claude Code's own sign-in: the page sets no credential and no base URL, so what the CLI signs in with is the case's own variables and settings, and the page server relays the Anthropic API to the case's mock. */
+  readonly signIn?: true;
+  /** Makes the mock answer the OAuth token endpoint with this access token (see `MockOptions.oauthToken`). */
+  readonly oauthToken?: string;
   /** The prompt sent. Defaults to a line naming the case. */
   readonly prompt?: string;
   /** Makes the mock model walk scripted tool calls (Bash, Read, Write and so on, which run on the page's in-browser machine) one per turn, and finish with a text reply once it returns undefined. Without it the mock answers with text at once. */

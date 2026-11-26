@@ -136,6 +136,9 @@ async function runUnder(
   if (conditions.setup !== undefined) await prepare(page, conditions.setup);
   await setGateway(page, mock.port);
   await setCredential(page, conditions.firstParty === true);
+  if ((await page.getAttribute("#exact", "aria-pressed")) !== String(conditions.exact === true)) {
+    await page.click("#exact");
+  }
   const address = `${new URL(page.url()).origin}/gw/${String(mock.port)}`;
   try {
     return await runAtTerminal(
@@ -168,7 +171,7 @@ async function runCase(
     const view = await runUnder(
       page,
       text,
-      // Without the settings the run reaches its prompt, so a screen it would stop at is not waited for.
+      // Without the settings the run reaches its prompt, so a screen it would stop at is not waited for; a subcommand in exact mode never reaches one, so it keeps its arguments and its stop.
       WITHOUT
         ? {
             ...(terminalCase.plan === undefined ? {} : { plan: terminalCase.plan }),
@@ -180,6 +183,14 @@ async function runCase(
               : { firstParty: terminalCase.firstParty }),
             ...(terminalCase.stops === undefined ? {} : { stops: terminalCase.stops }),
             flags: terminalCase.givenFlags ?? "",
+            ...(terminalCase.exact === undefined
+              ? {}
+              : {
+                  exact: terminalCase.exact,
+                  ...(terminalCase.flags === undefined ? {} : { flags: terminalCase.flags }),
+                  ...(terminalCase.stopAt === undefined ? {} : { stopAt: terminalCase.stopAt }),
+                  ...(terminalCase.exits === undefined ? {} : { exits: terminalCase.exits }),
+                }),
             env: terminalCase.given ?? "",
           }
         : {

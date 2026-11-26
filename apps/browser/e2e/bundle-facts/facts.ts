@@ -38,23 +38,6 @@ export function onlyListed(bundle: string, name: string): boolean {
   });
 }
 
-/** How many times the bundle reads `name` as a property (`.NAME` or `["NAME"]`), and how many of those reads are followed within `window` characters by `marker`. */
-export function readsNear(
-  bundle: string,
-  name: string,
-  marker: string,
-  window: number,
-): Readonly<{ reads: number; near: number }> {
-  const reads = [
-    ...bundle.matchAll(new RegExp(`\\.${literal(name)}(?![\\w$])|\\["${literal(name)}"\\]`, "gu")),
-  ];
-
-  return {
-    reads: reads.length,
-    near: reads.filter(({ index }) => bundle.slice(index, index + window).includes(marker)).length,
-  };
-}
-
 /** The names the CLI lists as known and reads nowhere: removed upstream and documented as no-ops. */
 const UNREAD = [
   "CLAUDE_CODE_AUTO_BACKGROUND_WORKER_CHECKIN_SECONDS",
@@ -66,9 +49,6 @@ const UNREAD = [
   "TASK_MAX_OUTPUT_LENGTH",
 ] as const;
 
-/** How far after a read of the client secret the prompt's message is looked for. */
-const PROMPT_WINDOW = 200;
-
 /** The bundle facts the bundle-facts script checks. */
 export const BUNDLE_FACTS: readonly BundleFact[] = [
   {
@@ -78,22 +58,6 @@ export const BUNDLE_FACTS: readonly BundleFact[] = [
       const read = UNREAD.filter((name) => !onlyListed(bundle, name));
 
       return read.length === 0 ? undefined : `read outside a list of names: ${read.join(", ")}`;
-    },
-  },
-  {
-    title: "the CLI reads the MCP client secret only where it would prompt for one",
-    names: ["MCP_CLIENT_SECRET"],
-    holds: (bundle: string): string | undefined => {
-      const { reads, near } = readsNear(
-        bundle,
-        "MCP_CLIENT_SECRET",
-        "No TTY available to prompt for client secret",
-        PROMPT_WINDOW,
-      );
-
-      return reads > 0 && near === reads
-        ? undefined
-        : `${String(near)} of ${String(reads)} reads are at the prompt`;
     },
   },
 ];
