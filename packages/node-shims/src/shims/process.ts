@@ -23,6 +23,8 @@ export interface ProcessInit {
   cwd?: string;
   /** Present for a terminal session: the size of the terminal in cells. */
   tty?: { cols?: number; rows?: number };
+  /** For a process with no terminal: `"open"` keeps standard input open, fed through `__STDIN_PUSH` and ended by `__STDIN_END`, as a pipe from a host that writes to it while the process runs; absent, standard input ends at once. */
+  stdin?: "open";
 }
 
 declare global {
@@ -36,8 +38,10 @@ declare global {
   var __LOG: ((message: unknown) => void) | undefined;
   /** The exit code, set by `process.exit` so the page can end the run. */
   var __EXIT: number | undefined;
-  /** Terminal sessions: how the page feeds the process's keystrokes. */
+  /** Terminal sessions and open standard input: how the page feeds the process's input. */
   var __STDIN_PUSH: ((bytes: Uint8Array) => boolean) | undefined;
+  /** Open standard input: how the page ends it, as a writer closing its end of a pipe. */
+  var __STDIN_END: (() => void) | undefined;
   /** Terminal sessions: where the process's terminal output goes, set by the page. */
   var __TTY_WRITE: ((bytes: Uint8Array) => void) | undefined;
   /** Terminal sessions: how the page reports a new terminal size. */
@@ -49,6 +53,7 @@ export interface ProcessHost {
   __OUT?: ProcessOutput | undefined;
   __EXIT?: number | undefined;
   __STDIN_PUSH?: ((bytes: Uint8Array) => boolean) | undefined;
+  __STDIN_END?: (() => void) | undefined;
   __TTY_WRITE?: ((bytes: Uint8Array) => void) | undefined;
   __TTY_RESIZE?: ((cols: number, rows: number) => void) | undefined;
 }
@@ -212,16 +217,16 @@ export class TerminalInput extends Readable {
   unref = (): this => this;
 }
 
-/** The standard input of a process with no terminal: it ends at once. */
+/** The standard input of a process with no terminal: it ends at once, or, when it is open, carries what the host pushes until the host ends it. */
 export class PlainInput extends Readable {
   isTTY = false;
 
   fd = STDIN_FD;
 
-  constructor() {
+  constructor(open = false) {
     super({
       read() {
-        this.push(null);
+        if (!open) this.push(null);
       },
     });
   }
@@ -312,7 +317,7 @@ export class ShimProcess extends EventEmitter {
 
   private readonly started = performance.now();
 
-  /** Builds the process for `init`. Output goes to `host.__OUT`, or to `host.__TTY_WRITE` in a terminal session (`init.tty`), which also installs `host.__STDIN_PUSH` and `host.__TTY_RESIZE`; `exit` records the code in `host.__EXIT` and throws a `ProcessExit`. */
+  /** Builds the process for `init`. Output goes to `host.__OUT`, or to `host.__TTY_WRITE` in a terminal session (`init.tty`), which also installs `host.__STDIN_PUSH` and `host.__TTY_RESIZE`; with no terminal, standard input ends at once unless `init.stdin` is `"open"`, which installs `host.__STDIN_PUSH` and `host.__STDIN_END`; `exit` records the code in `host.__EXIT` and throws a `ProcessExit`. */
   constructor(init: ProcessInit, host: ProcessHost) {
     super();
     this.directory = init.cwd ?? "/work";
@@ -344,7 +349,14 @@ export class ShimProcess extends EventEmitter {
     } else {
       this.stdout = new PlainOutput(host, "stdout", STDOUT_FD);
       this.stderr = new PlainOutput(host, "stderr", STDERR_FD);
-      this.stdin = new PlainInput();
+      const input = new PlainInput(init.stdin === "open");
+      if (init.stdin === "open") {
+        host.__STDIN_PUSH = (bytes) => input.push(Buffer.from(bytes));
+        host.__STDIN_END = () => {
+          input.push(null);
+        };
+      }
+      this.stdin = input;
     }
     this.exit = (code = 0) => {
       this.exitCode = code;

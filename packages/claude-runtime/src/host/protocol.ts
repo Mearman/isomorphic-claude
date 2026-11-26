@@ -15,13 +15,14 @@ export const terminalSizeSchema = z.object({
 /** The size of a terminal, in character cells. */
 export type TerminalSize = z.infer<typeof terminalSizeSchema>;
 
-/** What a person does at the terminal of an interactive run: bytes typed or answered by the terminal emulator, or a change of the terminal's size. */
+/** What the page sends a process's standard input: bytes typed or answered by the terminal emulator (or, for open input with no terminal, the lines the page writes), a change of the terminal's size, or the end of open input. */
 export const terminalInputSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("input"), data: z.instanceof(Uint8Array) }),
   terminalSizeSchema.extend({ type: z.literal("resize") }),
+  z.object({ type: z.literal("end") }),
 ]);
 
-/** A message from the page to a process that runs in a terminal. */
+/** A message from the page to a process's standard input: in a terminal, or open input with none. */
 export type TerminalInput = z.infer<typeof terminalInputSchema>;
 
 /** A sandbox agent a process's tools run on: the WebSocket address the page server relays to it, and the token it was started with, which is shown in the connection's first message and never in the address. */
@@ -49,6 +50,8 @@ export const scenarioSchema = z.object({
   session: z.string().optional(),
   /** The terminal the process runs in, which makes it interactive: its output arrives as `tty` messages and it reads `TerminalInput`. Absent means no terminal: the output is collected as text. */
   tty: terminalSizeSchema.optional(),
+  /** `"open"` keeps the standard input of a process with no terminal open: the page writes to it with `input` messages while the process runs and ends it with an `end` message, as an Agent SDK host does its pipe. Absent, standard input ends at once. */
+  stdin: z.literal("open").optional(),
   /** Addresses the process asks for that the browser would refuse it, each mapped to the address on the page's own origin that relays there. Only these addresses are redirected: each key exactly, and a key ending in `/` for every address under it, the rest of the address appended to its relay. */
   relays: z.record(z.string(), z.string()).optional(),
   /** The sandbox agent whose files and programs the process's tools use, in place of a file system and shell in memory: `files` and `session` are not used, the working directory is the agent's, and `HOME`, `TMPDIR`, `PATH` and `USER` are the agent's (see `onMachine` in `machine.ts`). Absent means the machine in memory. */
