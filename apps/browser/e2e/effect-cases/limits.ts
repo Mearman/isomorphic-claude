@@ -96,51 +96,26 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // Each of these acts only on the interactive terminal interface: its rendering, its keys and pointer, its startup screen, its pickers, its notices and its slash commands.
     title: "interactive-interface settings",
     env: {
-      ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION: "probe description",
-      ANTHROPIC_CUSTOM_MODEL_OPTION_NAME: "probe name",
-      ANTHROPIC_DEFAULT_FABLE_MODEL_NAME: "probe fable",
-      ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION: "probe description",
-      ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME: "probe haiku",
-      ANTHROPIC_DEFAULT_OPUS_MODEL_NAME: "probe opus",
-      ANTHROPIC_DEFAULT_SONNET_MODEL_NAME: "probe sonnet",
       CLAUDE_AX_PREPARK_MS: "50",
-      CLAUDE_AX_SCREEN_READER: "1",
       CLAUDE_AX_STARTUP_QUIET_MS: "50",
       CLAUDE_CLIENT_PRESENCE_FILE: "/work/presence",
-      CLAUDE_CODE_ACCESSIBILITY: "1",
-      CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT: "1",
-      CLAUDE_CODE_BS_AS_CTRL_BACKSPACE: "1",
-      CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: "1",
-      CLAUDE_CODE_DISABLE_MOUSE: "1",
-      CLAUDE_CODE_DISABLE_MOUSE_CLICKS: "1",
-      CLAUDE_CODE_DISABLE_TERMINAL_TITLE: "1",
       CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL: "1",
       CLAUDE_CODE_ENABLE_AWAY_SUMMARY: "1",
       CLAUDE_CODE_FORCE_STRIKETHROUGH: "1",
-      CLAUDE_CODE_FORCE_SYNC_OUTPUT: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
       CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
-      CLAUDE_CODE_HIDE_CWD: "1",
       CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: "1000",
       CLAUDE_CODE_LOOP_KEEPALIVE: "1",
-      CLAUDE_CODE_NATIVE_CURSOR: "1",
-      CLAUDE_CODE_NO_FLICKER: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
-      CLAUDE_CODE_RESUME_HINT_COMMAND: "probe-resume",
       CLAUDE_CODE_SCROLL_SPEED: "3",
-      CLAUDE_CODE_SYNTAX_HIGHLIGHT: "0",
-      CLAUDE_CODE_TMUX_TRUECOLOR: "1",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
       DISABLE_COST_WARNINGS: "1",
       DISABLE_EXTRA_USAGE_COMMAND: "1",
       DISABLE_INSTALLATION_CHECKS: "1",
       DISABLE_INSTALL_GITHUB_APP_COMMAND: "1",
-      DISABLE_LOGIN_COMMAND: "1",
       DISABLE_UPGRADE_COMMAND: "1",
-      FORCE_HYPERLINK: "1",
       IS_DEMO: "1",
     },
-    flags: { "--ax-screen-reader": "", "--allow-dangerously-skip-permissions": "" },
   },
   {
     // Each of these belongs to a claude.ai cloud, Remote Control, desktop or review session, which a print run on the page never is.
@@ -228,7 +203,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: {
       CLAUDE_CODE_DISABLE_FEATURE_FLAGS: "1",
       CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
-      CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: "1",
       CLAUDE_CODE_ENABLE_TELEMETRY: "1",
       CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "500",
       CLAUDE_CODE_SEND_FEEDBACK: "1",
@@ -339,11 +313,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { DISABLE_FEEDBACK_COMMAND: "1" },
   },
   {
-    title: "the /logout command",
-    given: { prompt: "/logout" },
-    env: { DISABLE_LOGOUT_COMMAND: "1" },
-  },
-  {
     // The descriptions and capability lists of the aliases feed the interactive pickers; with the alias pointed at a custom id they change nothing a print run sends.
     title: "Opus alias descriptions and capabilities",
     given: {
@@ -351,7 +320,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       env: "ANTHROPIC_DEFAULT_OPUS_MODEL=probe-opus-id",
     },
     env: {
-      ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION: "PROBE-OPUS-DESCRIPTION",
       ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES: "effort,thinking,adaptive_thinking",
     },
   },
@@ -383,7 +351,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "custom model option",
     given: { flags: "--model probe-custom-model --effort high" },
     env: {
-      ANTHROPIC_CUSTOM_MODEL_OPTION: "probe-custom-model",
       ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES: "effort,thinking",
     },
   },
@@ -391,18 +358,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     title: "effort forced on",
     given: { flags: "--model claude-haiku-4-5 --effort high" },
     env: { CLAUDE_CODE_ALWAYS_ENABLE_EFFORT: "1" },
-  },
-  {
-    // A print run writes no file history for /rewind, with or without checkpointing.
-    title: "file checkpointing",
-    given: {
-      plan: steps(
-        { tool: "Write", input: { file_path: "/work/c.txt", content: "one\n" } },
-        { tool: "Edit", input: { file_path: "/work/c.txt", old_string: "one", new_string: "two" } },
-        bash("find /home/user/.claude -path '*history*' | sort"),
-      ),
-    },
-    env: { CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING: "1" },
   },
   {
     // A nested session is still saved, so forcing persistence changes nothing on the page.
@@ -772,7 +727,7 @@ export const LIMIT_CASES: readonly LimitCase[] = [
   {
     // In a print run the CLI runs the turn as usual: it resumes no linked session and starts no Remote Control session.
     title: "print-run flags for linked and Remote Control sessions",
-    flags: { "--from-pr": "1", "--remote-control": "" },
+    flags: { "--remote-control": "" },
   },
   {
     // A setup run whose PreToolUse hook defers a call to an MCP tool, then this run resuming that session where the MCP server is not served: the run answers the same way with the variable and without it.

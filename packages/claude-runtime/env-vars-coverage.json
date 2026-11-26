@@ -66,24 +66,24 @@
       "test": "apps/browser/e2e/effects.e2e.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION": {
-      "reason": "The CLI treats the id as a known model for --model validation as well as a picker row, but with the id given to --model and the variable set or unset, an unknown id in this runner ended the same way both times (exit 1 with no request once the assumed window was small), so no change in what the CLI asks the model could be shown.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION": {
-      "reason": "It only describes a row of the interactive /model picker, which the -p stream-json run never shows.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME": {
-      "reason": "It only labels a row of the interactive /model picker, which the -p stream-json run never shows.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES": {
-      "reason": "ran custom model/pinned Opus alias with the capability list set to effort,thinking, effort, thinking, adaptive_thinking,interleaved_thinking and bogus, against the same runs without it, for claude-opus-4-1, claude-sonnet-4-5 and unknown model ids, with the effort level variable set: model, thinking, output_config, max_tokens and anthropic-beta were identical in every pair, so the list changes no field the CLI sends in a non-interactive run (it feeds the interactive /model and /effort pickers)",
+      "reason": "the runner cannot honour it, found on trying: with a custom model option set, the /model picker of an interactive run at the page's terminal drew the same row with the capability list as without it, and print runs sent the same requests",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL": {
       "evidence": "observed",
@@ -96,9 +96,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME": {
-      "reason": "It labels a row of the interactive /model picker, which needs a terminal UI the -p stream-json run never draws.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES": {
       "evidence": "observed",
@@ -111,14 +111,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION": {
-      "reason": "It sets the description shown in the interactive /model picker, which a -p run never draws.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME": {
-      "reason": "Only labels a row in the interactive /model picker, which a -p run never shows.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES": {
       "reason": "It declares which capabilities the custom Haiku model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
@@ -136,14 +136,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION": {
-      "reason": "The description is also used as the model's own description of the Opus alias in the CLI, but with the alias pointed at a custom id and a marker in the description, the marker reached neither the request body nor any message in a run with the variable or without it, so no effect could be shown in a -p run.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME": {
-      "reason": "It only labels a row of the interactive /model picker, which a -p stream-json run never renders.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES": {
       "reason": "It declares which capabilities the custom Opus model has, but with and without it (--effort high with effort, thinking and adaptive_thinking declared), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
@@ -161,9 +161,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME": {
-      "reason": "It only labels a row in the interactive /model picker, which the -p run never renders.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES": {
       "evidence": "observed",
@@ -304,9 +304,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_AGENT_SDK_MCP_NO_PREFIX": {
-      "reason": "It affects only in-process MCP servers an SDK client registers over the stream-json control channel, and the page runs plain -p with no SDK client.",
+      "reason": "the runner cannot honour it, found on trying: it affects only in-process MCP servers an SDK client registers over the stream-json control channel, which neither shape of run has; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS": {
       "evidence": "observed",
@@ -324,19 +324,19 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "CLAUDE_AX_PREPARK_MS": {
-      "reason": "It paces line writes in screen reader mode of the terminal UI, which a -p run does not have.",
+      "reason": "the runner cannot honour it, found on trying: it paces line writes in screen-reader rendering; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, and a print run draws nothing",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_AX_SCREEN_READER": {
-      "reason": "Only changes terminal screen-reader rendering, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_AX_STARTUP_QUIET_MS": {
-      "reason": "It holds the first render in screen-reader mode, a terminal interface the run never starts.",
+      "reason": "the runner cannot honour it, found on trying: it holds the first draw in screen-reader rendering; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, and a print run draws nothing",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": {
       "evidence": "observed",
@@ -349,14 +349,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CLIENT_PRESENCE_FILE": {
-      "reason": "Only gates Remote Control mobile pushes, which exist in a Remote Control session and not in a -p stream-json run.",
+      "reason": "the runner cannot honour it, found on trying: it gates Remote Control mobile pushes, which neither shape of run sends; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ACCESSIBILITY": {
-      "reason": "It controls the terminal cursor of the interactive UI, and the run has no pty.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": {
       "evidence": "observed",
@@ -364,9 +364,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT": {
-      "reason": "It changes how the fullscreen terminal renderer repaints, which never runs here.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": {
       "reason": "The CLI forces effort support on for models not on its unsupported list, but with --effort high on claude-haiku-4-5, claude-sonnet-4-5, claude-3-7-sonnet, claude-sonnet-4, claude-3-5-haiku, claude-opus-4-1, claude-opus-4, claude-3-opus and an unknown gateway model id, output_config and thinking were identical with and without the variable in every pair.",
@@ -384,9 +384,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS": {
-      "reason": "the runner cannot honour it: the artifact tool it configures is not offered in a -p run on this build: the tool list, init line and request are the same with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: the Artifact tool it configures is offered in neither shape of run on this build; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ARTIFACT_COMMENTS_AUTOREACT": {
       "reason": "Artifact comments reach the CLI over a claude.ai connection, which the runner (gateway or API-key/setup-token relay) never opens.",
@@ -439,9 +439,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BASH_EDIT_DIFF": {
-      "reason": "the diff is a TUI rendering: Bash that appends to a file gave an identical tool result and stream with the variable at 1, 0 and unset in print mode",
+      "reason": "the runner cannot honour it, found on trying: after a Bash step that appends to a file, an interactive run at the page's terminal drew the same screens and wrote the same kinds of control sequence with it as without it, and a print run gave the same tool result",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_BG_TASKS_REPORT_RUNNING": {
       "reason": "ran a background subagent with a held reply, with the variable at 0 and unset, with CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1: both runs emitted session_state_changed running then idle in the same order; the host-status difference is on the remote-control channel the page does not have",
@@ -449,14 +449,14 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_BRIDGE_SESSION_ID": {
-      "reason": "The CLI sets it itself only under an active Remote Control connection, which needs a claude.ai session and the interactive or remote-control entry point; a page cannot usefully set it and nothing in the runner opens that connection.",
+      "reason": "the runner cannot honour it, found on trying: the CLI sets it itself under an active Remote Control connection, which needs a claude.ai session neither shape of run has; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_BS_AS_CTRL_BACKSPACE": {
-      "reason": "It decodes terminal key bytes, and a -p run reads no keyboard input.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_CERT_STORE": {
       "reason": "Requests are fetch in the CLI's own realm in both shapes (the bundle's tls/https are the netstubs.ts stubs), so there is no TLS stack or trust store to configure.",
@@ -525,14 +525,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": {
-      "reason": "It switches the fullscreen terminal renderer off, and a -p run with no TTY never starts that renderer.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_ARTIFACT": {
-      "reason": "the runner cannot honour it: the artifact tool it removes is not offered in a -p run on this build: it is absent from the init message with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: the Artifact tool it removes is offered in neither shape of run on this build; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_ATTACHMENTS": {
       "evidence": "observed",
@@ -565,9 +565,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF": {
-      "reason": "It concerns a background-session supervisor handing work to the session's next process, and the run is one foreground -p process.",
+      "reason": "the runner cannot honour it, found on trying: it concerns a background-session supervisor, which neither shape of run starts; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP": {
       "reason": "The reap runs only on Bun's memoryPressure process event, which no shim (packages/node-shims/src/shims/process.ts) ever emits, so there is nothing for the variable to disable.",
@@ -575,9 +575,9 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_DISABLE_BG_STABLE_PATH": {
-      "reason": "It only changes which binary a macOS background-session PTY host re-executes, and there is no PTY host or installed binary here.",
+      "reason": "the runner cannot honour it, found on trying: it changes which binary a macOS background-session host re-executes, and neither shape of run starts one; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": {
       "evidence": "observed",
@@ -585,9 +585,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_CODE_DISABLE_CFC_PROMPT": {
-      "reason": "the runner cannot honour it: the Chrome integration section it removes is not in the system prompt of a -p run here: the prompt and tool list are the same with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: the Chrome integration section it removes is in the system prompt of neither shape of run; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_CLAUDE_MDS": {
       "evidence": "observed",
@@ -630,14 +630,14 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
-      "reason": "the runner cannot honour it, found on trying: no suggestion or survey events in non-interactive output; analytics disabled",
+      "reason": "the runner cannot honour it, found on trying: no survey shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": {
-      "reason": "checkpointing only backs files up for /rewind, an interactive command: after a Write and an Edit in a -p run no file-history directory exists under /home/user/.claude with or without the variable, and /rewind is not available to a run",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_FILE_MENTIONS": {
       "evidence": "observed",
@@ -660,14 +660,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": {
-      "reason": "It governs automatic backgrounding of MCP calls in an interactive session, which a -p run is not.",
+      "reason": "the runner cannot honour it, found on trying: no MCP call runs long enough to be backgrounded in either shape of run; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK": {
-      "reason": "the runner cannot honour it, found on trying: on the Bedrock route a 403 with the access-denied message to an unpinned default model ended the run with exit 1 and one request, with and without the variable; the fallback moves a later request to another model and a -p run makes one turn, and a model the page pins never falls back",
+      "reason": "the runner cannot honour it, found on trying: on the Bedrock route, an interactive run at the page's terminal whose first message is denied access to the model and whose second is answered made the same requests to the same model with it as without it, and a print run ended after the one denied request either way",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT": {
       "evidence": "observed",
@@ -676,14 +676,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUSE": {
-      "reason": "It disables mouse tracking in the fullscreen terminal renderer, which never starts without a TTY.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MOUSE_CLICKS": {
-      "reason": "Only changes mouse handling in the fullscreen TUI, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION": {
       "reason": "It only affects mTLS client certificates on the CLI's own TLS connections, which cannot exist when tls.connect is unavailable and API traffic is fetch.",
@@ -701,9 +701,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK": {
-      "reason": "It only matters to the PushNotification tool, which the CLI does not offer in this run (absent from apps/browser/e2e/remote-flow.ts:TOOL_CLASSES, which fails on any unknown offered tool), and the check reads terminal keyboard focus that no TTY here provides.",
+      "reason": "the runner cannot honour it, found on trying: it matters only to the PushNotification tool, which neither shape of run offers; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": {
       "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
@@ -747,9 +747,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_SHIP": {
-      "reason": "It turns off the /ship and /steward commands, which the CLI offers only when a server-side feature flag switches them on; the runner's mock model serves no such flag, so the commands are off here with or without the variable. Found on trying with the 2.1.331 CLI that introduced it: a /ship prompt sent one model request and ended the same way with the CLI's own flag override set (CLAUDE_INTERNAL_FC_OVERRIDES enabling the command's flag) as without it, so no difference the variable could make was observable.",
+      "reason": "the runner cannot honour it, found on trying: the /ship and /steward commands it turns off are offered only behind a server-side flag the mock model does not serve; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
       "reason": "the runner cannot honour it, found on trying: output_config is now recorded but carries no format field either way; --json-schema goes through a StructuredOutput tool",
@@ -762,9 +762,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": {
-      "reason": "the runner cannot honour it, found on trying: no title request is made in -p mode either way",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_THINKING": {
       "evidence": "observed",
@@ -772,9 +772,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK": {
-      "reason": "It only affects `claude ultrareview` and the /ultrareview command, which launch a cloud review from a terminal and are not a stream-json turn.",
+      "reason": "the runner cannot honour it, found on trying: /ultrareview is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_ULTRATHINK": {
       "evidence": "observed",
@@ -787,9 +787,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL": {
-      "reason": "It affects fullscreen terminal rendering, which a run with no pty never starts.",
+      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, because a conversation of one message never outgrows the screen the virtual scroll keeps",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_WEB_FETCH": {
       "evidence": "observed",
@@ -827,9 +827,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
-      "reason": "A session recap shown after idle time in an interactive session, never in a one-shot -p run.",
+      "reason": "the runner cannot honour it, found on trying: the recap shows after a session has been left idle, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin installs in the background, so there is no completed install to refresh after",
@@ -862,14 +862,14 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": {
-      "reason": "the runner cannot honour it, found on trying: no suggestion or survey events in non-interactive output; analytics disabled",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
-      "reason": "Affects only the /share slash command, and slash commands are not available in a -p run (README Limits).",
+      "reason": "the runner cannot honour it, found on trying: /bug is offered as the share command with or without it; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_TASKS": {
       "evidence": "observed",
@@ -877,9 +877,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_ENABLE_TELEMETRY": {
-      "reason": "It switches telemetry on, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
+      "reason": "the runner cannot honour it, found on trying: the OTLP exporter cannot send from the page; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": {
       "evidence": "observed",
@@ -892,9 +892,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY": {
-      "reason": "the runner cannot honour it, found on trying: applies to SDK streaming-input sessions that stay idle after a query; the page runs -p, which exits at once, so the delay never runs",
+      "reason": "the runner cannot honour it, found on trying: it applies to SDK streaming-input sessions, which neither shape of run is; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": {
       "evidence": "observed",
@@ -902,9 +902,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": {
-      "reason": "the runner cannot honour it: the code mode it enables adds no tool, slash command or request change in a -p run on this build, with the variable set or unset",
+      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal says 'Code Mode (experimental) isn't available: it needs Claude Code's native build' and starts with the ordinary tools, and a print run shows no change",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_EXTRA_BODY": {
       "evidence": "observed",
@@ -922,19 +922,19 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_FORCE_STRIKETHROUGH": {
-      "reason": "It forces terminal strikethrough rendering, and a run with no pty renders nothing to a terminal.",
+      "reason": "the runner cannot honour it, found on trying: after a TodoWrite with a completed item, an interactive run at the page's terminal drew the same screens and wrote the same kinds of control sequence with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_FORCE_SYNC_OUTPUT": {
-      "reason": "It switches DEC 2026 synchronised output for a terminal renderer, and the -p stream-json run writes JSON to a non-TTY with no renderer.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": {
-      "reason": "Draws mod Image elements in a terminal UI, and the run is a -p stream-json run with no pty.",
+      "reason": "the runner cannot honour it, found on trying: it draws a mod's Image elements, and no mod draws one on the page, so an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_FORK_SUBAGENT": {
       "evidence": "observed",
@@ -992,9 +992,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_HIDE_CWD": {
-      "reason": "It hides the working directory in the interactive startup logo, which a -p run never prints.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_IDE_HOST_OVERRIDE": {
       "reason": "The IDE link is a WebSocket to a local extension found by lockfile, and neither shape can open a local socket to one (net/tls are stubs, the remote machine has no IDE).",
@@ -1012,14 +1012,14 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
-      "reason": "it sets the context size at which Claude Code compacts a conversation the person has left idle (the docs: the idleCompaction setting, \"a conversation you leave idle\"), which is interactive-session behaviour; a -p run ends when the reply ends, so no conversation is ever left idle",
+      "reason": "the runner cannot honour it, found on trying: it sets the context size at which an idle conversation is compacted, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_LOOP_KEEPALIVE": {
-      "reason": "it changes how an interactive self-paced /loop ends its iterations, and the runner only runs non-interactive -p turns",
+      "reason": "the runner cannot honour it, found on trying: it changes how a self-paced /loop ends its iterations, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": {
       "evidence": "observed",
@@ -1097,9 +1097,9 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_NATIVE_CURSOR": {
-      "reason": "Only changes the terminal's own cursor at the input caret, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_NEW_INIT": {
       "evidence": "observed",
@@ -1107,9 +1107,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_NONBLOCKING_STDOUT": {
-      "reason": "It opens a second non-blocking descriptor for a terminal stdout, and the shimmed stdout is a plain buffer with no fd.",
+      "reason": "the runner cannot honour it, found on trying: it opens a second, non-blocking descriptor for the terminal's output, which the page's terminal does not distinguish, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES": {
       "reason": "the runner cannot honour it, found on trying: retried with 8 s stalls: the CLI made no non-streaming fallback request, so there is no timeout retry to limit",
@@ -1117,14 +1117,14 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_NO_FLICKER": {
-      "reason": "Only changes fullscreen TUI rendering, and the run is a -p stream-json run with no pty or TUI.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN": {
-      "reason": "It is only read by the `claude auth login` subcommand, which cannot run because every run's arguments start with -p and the prompt (scenario.ts buildScenario), and a -p run never exchanges it.",
+      "reason": "the runner cannot honour it, found on trying: it is read only by the `claude auth login` subcommand, which neither shape of run starts (a terminal run's first word is the prompt, followed by options the subcommand refuses); an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_OAUTH_SCOPES": {
       "reason": "Documented as read only together with CLAUDE_CODE_OAUTH_REFRESH_TOKEN, which is read only by the claude auth login subcommand; the page passes its own fixed arguments so that subcommand cannot run, and it needs a real OAuth token exchange.",
@@ -1198,9 +1198,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
-      "reason": "the runner cannot honour it, found on trying: the page runs one -p prompt per process and the docs tie reloading to a session that takes more than one prompt, so no reload can happen inside a run; a skill added or edited mid-run was never picked up with the variable at 1, at 0 or unset (the old skill body was loaded every time)",
+      "reason": "the runner cannot honour it, found on trying: in an interactive run at the page's terminal, a skill written into the project's .claude/skills during the first turn was not offered at the next prompt with the watch on or off, the runs drawing the same screens",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no plugin marketplace can be cloned or refreshed and there is no git operation for the timeout to bound",
@@ -1233,9 +1233,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "CLAUDE_CODE_PROCESS_WRAPPER": {
-      "reason": "It prefixes launches of Claude Code's own binary (the agent-view background service), which a -p run in a worker or on a remote provider never starts.",
+      "reason": "the runner cannot honour it, found on trying: it prefixes launches of Claude Code's own binary for the background service, which neither shape of run starts; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_PROJECT_DIR_NAME": {
       "evidence": "observed",
@@ -1278,9 +1278,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_RESUME_HINT_COMMAND": {
-      "reason": "It rewrites the resume hint printed when an interactive local session exits, and a -p run prints no such hint (documented behaviour, no runner code involved).",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_RESUME_INTERRUPTED_TURN": {
       "evidence": "observed",
@@ -1328,9 +1328,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SCROLL_SPEED": {
-      "reason": "It scales mouse-wheel scrolling in the fullscreen terminal renderer, which never runs here.",
+      "reason": "the runner cannot honour it, found on trying: it scales mouse-wheel scrolling, which the cases do not drive, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SEND_FEEDBACK": {
       "reason": "the runner cannot honour it, found on trying: no observable difference in init, tools or request",
@@ -1409,9 +1409,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_SKIP_MODEL_ACCESS_MEMORY": {
-      "reason": "the runner cannot honour it, found on trying: on the Bedrock route with a model alias pinned, the mock received exactly one request, the turn's own, and no startup model check before it, so a -p run neither writes nor reads the memory of models the account cannot invoke that this variable turns off",
+      "reason": "the runner cannot honour it, found on trying: on the Bedrock route, an interactive run at the page's terminal whose first message is denied access to the model and whose second is answered made the same requests to the same model with it as without it, so no remembered denial changed a later request",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SKIP_PROMPT_HISTORY": {
       "evidence": "observed",
@@ -1434,9 +1434,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
-      "reason": "Ran four inline sh -c and bash -c forms (command substitution, eval, redirect, variable-built rm) with and without the variable, twice: identical tool results; no approval prompt surfaces in a -p run on the page, which is where the variable acts.",
+      "reason": "the runner cannot honour it, found on trying: a Bash step running rm inside sh -c asked for no approval in an interactive run at the page's terminal with it or without it (the page's permission mode accepts it), drawing the same screens, and a print run gave the same tool results",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SUBAGENT_EFFORT": {
       "reason": "the runner cannot honour it, found on trying: with the default model and with an Opus model, with the main conversation at high effort, every request a spawned subagent made carried the main conversation's effort whatever this variable said",
@@ -1444,9 +1444,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SUBAGENT_HISTORY": {
-      "reason": "It changes how a subagent's history is kept, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
+      "reason": "the runner cannot honour it, found on trying: a print run's request and init line and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SUBAGENT_MODEL": {
       "evidence": "observed",
@@ -1484,9 +1484,9 @@
       "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: applies only to Agent SDK apps that reload skills mid-session; a -p run never does",
+      "reason": "the runner cannot honour it, found on trying: it applies only to Agent SDK apps that reload skills mid-session; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_SYNC_SKILLS_WAIT_TIMEOUT_MS": {
       "reason": "Observed from interactive runs at the page's terminal on 2.1.331, with an API key and with an OAuth token: with CLAUDE_CODE_SYNC_SKILLS=1 and a 20000 ms wait timeout the CLI reached its prompt and answered, and asked for nothing but the model, as without them. The sync reads the account's claude.ai skills (in the 2.1.331 bundle it starts only for an interactive launch of a session whose account allows it), which neither credential of the page gives.",
@@ -1494,9 +1494,9 @@
       "test": "apps/browser/e2e/terminal.e2e.ts"
     },
     "CLAUDE_CODE_SYNTAX_HIGHLIGHT": {
-      "reason": "It only colours diff output in the terminal UI. Run with it set to 0 and unset, a plain -p run sent the same request, with the same header names, auth and init line, so the colouring is not observable in print mode.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_TASK_LIST_ID": {
       "evidence": "observed",
@@ -1510,9 +1510,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_TMUX_TRUECOLOR": {
-      "reason": "It governs 24-bit colour output of the terminal renderer inside tmux, and the run writes plain stream-json with no terminal output.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE": {
       "reason": "The CLI sets up the tool memory cgroup through fs reads and writes of /proc and /sys, which the node provider's root confinement refuses and the in-memory provider lacks, so the cap never activates and the exclusion list has nothing to act on.",
@@ -1579,9 +1579,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_WARN_MEMORY_FREE_GIB": {
-      "reason": "With the threshold set at 100000 GiB, far above any machine's free memory, the full text of every message the model received (not a cut-down summary) carried no memory warning with the variable set or unset, so the check this variable tunes produced nothing observable in a -p run here.",
+      "reason": "the runner cannot honour it, found on trying: with the threshold at 100000 GiB no memory warning reached the model in a print run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS": {
       "reason": "the runner cannot honour it, found on trying: WebFetch is refused here ('requested permissions to use WebFetch') under the page's permission mode, so no fetch runs to be cached",
@@ -1614,9 +1614,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG": {
-      "reason": "It prints a line above the interactive prompt, and a -p run has no prompt UI.",
+      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, with no line above the prompt",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CONFIG_DIR": {
       "evidence": "observed",
@@ -1651,7 +1651,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_JOB_DIR": {
-      "reason": "the runner cannot honour it, found on trying: the value reaches Bash, and a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk; the bundle reads it only to write an exit-cause file when a background session ends for a named cause, which a -p run on the page never does, so no file appears under it",
+      "reason": "the runner cannot honour it, found on trying: the value reaches Bash, and a Write into its tmp directory was allowed with and without the variable, even under --permission-mode dontAsk; the bundle reads it only to write an exit-cause file when a background session ends for a named cause, and the page starts no background session in either shape of run, so no file appears under it",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -1661,9 +1661,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX": {
-      "reason": "Remote Control is started from an interactive claude.ai-logged-in session or its own command, never in a -p stream-json run, so no session name is generated.",
+      "reason": "the runner cannot honour it, found on trying: it names Remote Control sessions, which need a claude.ai sign-in neither shape of run has; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
@@ -1681,9 +1681,9 @@
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
     "DISABLE_AUTOUPDATER": {
-      "reason": "the runner cannot honour it, found on trying: the page already disables updates and print mode has no update path",
+      "reason": "the runner cannot honour it, found on trying: the page already disables updates; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_AUTO_COMPACT": {
       "evidence": "observed",
@@ -1696,9 +1696,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "DISABLE_COST_WARNINGS": {
-      "reason": "the runner cannot honour it, found on trying: cost warnings appear only in an interactive terminal UI",
+      "reason": "the runner cannot honour it, found on trying: no cost warning shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_DOCTOR_COMMAND": {
       "evidence": "observed",
@@ -1711,14 +1711,14 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_EXTRA_USAGE_COMMAND": {
-      "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: /extra-usage is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_FEEDBACK_COMMAND": {
-      "reason": "the runner cannot honour it, found on trying: /feedback answered 'isn't available in this environment' with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: /feedback stays offered with it; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_GROWTHBOOK": {
       "reason": "the runner cannot honour it, found on trying: feature-flag fetching leaves no trace in the recorded requests or output",
@@ -1726,14 +1726,14 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "DISABLE_INSTALLATION_CHECKS": {
-      "reason": "the runner cannot honour it, found on trying: no observable difference: the installation warning is a terminal-only notice",
+      "reason": "the runner cannot honour it, found on trying: no installation notice shows in either shape of run, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {
-      "reason": "the runner cannot honour it: the slash command it removes is absent from the init message of a -p run, which offers no interactive commands, with and without the variable",
+      "reason": "the runner cannot honour it, found on trying: /install-github-app is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_INTERLEAVED_THINKING": {
       "evidence": "observed",
@@ -1741,14 +1741,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_LOGIN_COMMAND": {
-      "reason": "the runner cannot honour it: the /login command it removes is absent from the slash list of a -p run, with and without the variable",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_LOGOUT_COMMAND": {
-      "reason": "/logout answers \"/logout isn't available in this environment.\" with and without the variable and the init slash_commands list holds no logout either way: it is a terminal-interface command",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_PROMPT_CACHING": {
       "evidence": "observed",
@@ -1781,14 +1781,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "DISABLE_UPDATES": {
-      "reason": "the runner cannot honour it, found on trying: the page already disables updates and print mode has no update path",
+      "reason": "the runner cannot honour it, found on trying: the page already disables updates; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_UPGRADE_COMMAND": {
-      "reason": "It hides an interactive slash command and the run has no slash-command UI.",
+      "reason": "the runner cannot honour it, found on trying: /upgrade is not offered in the page's interactive run; an interactive run at the page's terminal listed the same slash commands for /upg, /install-g, /extra, /shi, /ultrar, /feedb and /bug with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DO_NOT_TRACK": {
       "reason": "the runner cannot honour it, found on trying: telemetry is already disabled by the page; no observable difference in init or request",
@@ -1826,9 +1826,9 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "FORCE_HYPERLINK": {
-      "reason": "It only toggles OSC 8 links in the terminal UI (footer PR badge, sign-in URL), and the run has no terminal output.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "FORCE_PROMPT_CACHING_5M": {
       "evidence": "observed",
@@ -1846,9 +1846,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "IS_DEMO": {
-      "reason": "It hides the email and organisation in the interactive header and /status and skips onboarding, none of which a -p run shows.",
+      "reason": "the runner cannot honour it, found on trying: the page's run has no account email or organisation to hide and its onboarding is passed either way, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "MAX_MCP_OUTPUT_TOKENS": {
       "evidence": "observed",
@@ -1866,7 +1866,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "MCP_CLIENT_SECRET": {
-      "reason": "the runner cannot honour it, read in the 2.1.331 bundle: the only place the CLI reads this variable is the prompt that asks for an OAuth client secret when a server is added with `claude mcp add --client-secret` and no value (the bundle throws 'No TTY available to prompt for client secret. Set MCP_CLIENT_SECRET env var instead.' when it is unset and there is no terminal), and the docs describe it the same way: it avoids the interactive prompt when adding a server. That is a separate subcommand from the print run the runner starts, which never adds a server, so no run of the runner reaches the read. The browser redirect and callback server an OAuth sign-in needs are also unavailable in the page, whose listening sockets never accept connections.",
+      "reason": "the runner cannot honour it, read in the 2.1.331 bundle: the only place the CLI reads this variable is the prompt that asks for an OAuth client secret when a server is added with `claude mcp add --client-secret` and no value (the bundle throws 'No TTY available to prompt for client secret. Set MCP_CLIENT_SECRET env var instead.' when it is unset and there is no terminal), and the docs describe it the same way: it avoids the interactive prompt when adding a server. That is a separate subcommand, which neither shape of the runner's run starts (a terminal run's first word is the prompt, followed by options the subcommand refuses), so no run of the runner reaches the read. The browser redirect and callback server an OAuth sign-in needs are also unavailable in the page, whose listening sockets never accept connections.",
       "status": "unsupported",
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
@@ -2153,9 +2153,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--allow-dangerously-skip-permissions": {
-      "reason": "It makes the bypass-permissions mode available to switch to, but with and without it (a plain -p run), the request the model received (tools, system prompt, effort, thinking, model) and the init line were identical, so no change could be shown in this runner.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--allowedTools": {
       "evidence": "observed",
@@ -2188,9 +2188,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--ax-screen-reader": {
-      "reason": "It changes terminal TUI rendering, and the run is -p stream-json with no pty.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--bare": {
       "evidence": "observed",
@@ -2208,7 +2208,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--callback-port": {
-      "reason": "The OAuth callback listener is bound by the CLI's own http server, which the shim cannot open, and no browser sign-in flow runs in -p.",
+      "reason": "The OAuth callback listener is bound by the CLI's own http server, and in the page a local server never accepts a connection, so no browser sign-in can return to it in either shape of run.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -2244,9 +2244,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--dangerously-load-development-channels": {
-      "reason": "The description says Claude Code ignores this flag with -p, and the runner is always -p.",
+      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal says the flag is ignored and that channels are not available, and Claude Code ignores it in a print run",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--dangerously-skip-permissions": {
       "evidence": "observed",
@@ -2320,9 +2320,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--from-pr": {
-      "reason": "It opens the session picker and resumes a session, which is interactive and which the page does itself by session id.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--ide": {
       "reason": "IDE connection uses local IDE lockfiles and sockets, which net/http stubs cannot open and a sandbox machine has no IDE for.",
@@ -2457,14 +2457,14 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "--remote-control": {
-      "reason": "It starts an interactive Remote Control session tied to claude.ai and a terminal, and the run is always -p stream-json with no pty.",
+      "reason": "the runner cannot honour it, found on trying: Remote Control needs a claude.ai sign-in neither shape of run has; a print run reaches its turn as usual, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--remote-control-session-name-prefix": {
-      "reason": "It only names Remote Control sessions, which a -p run never starts.",
+      "reason": "the runner cannot honour it, found on trying: it names Remote Control sessions, which need a claude.ai sign-in neither shape of run has; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--replay-user-messages": {
       "reason": "It requires --input-format stream-json, which the page owns and refuses, and standard input ends at once, so there are no stdin user messages to replay.",
@@ -2528,14 +2528,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "--teleport": {
-      "reason": "Resumes a claude.ai cloud session in an interactive terminal, which needs a TTY and exits before a stream-json turn.",
+      "reason": "the runner cannot honour it, found on trying: an interactive run at the page's terminal opens the Teleport panel and says it couldn't load cloud sessions, which need a claude.ai sign-in, and a print run reaches no turn",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--tmux": {
-      "reason": "With --worktree it execs into an attached tmux session before any turn runs, which needs a pty and produces no stream-json turn, even though the machine provider has a real tmux.",
+      "reason": "the runner cannot honour it, found on trying: it needs --worktree, and an interactive run at the page's terminal ends with exit 1 before its prompt, as a print run does",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--tools": {
       "evidence": "observed",

@@ -10,6 +10,7 @@ import { BATCH_6_CASES } from "./batch-6.ts";
 import { BATCH_7_CASES } from "./batch-7.ts";
 import { BATCH_8_CASES } from "./batch-8.ts";
 import { CORE_CASES } from "./core.ts";
+import { TERMINAL_CASES } from "../terminal-cases/cases.ts";
 import type { EffectCase } from "./types.ts";
 
 /** Every case that shows a supported name taking effect, in the order they run: the core cases first, then each batch file's. */
@@ -32,4 +33,7 @@ export const SCRIPTED_COVERS: readonly string[] = [
   "--fork-session",
   ...Object.values(REMOTE_EFFECT_COVERS),
   ...Object.keys(TERMINAL_COVERS),
+  ...TERMINAL_CASES.flatMap((terminalCase) =>
+    terminalCase.kind === "effect" ? terminalCase.covers : [],
+  ),
 ];
