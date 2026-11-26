@@ -4,7 +4,7 @@ import type { TerminalInput, TerminalSize } from "claude-runtime/host/protocol.t
 export const TERMINAL_SIZE: TerminalSize = { cols: 100, rows: 30 };
 
 /** One side's listener, and what arrived before it listened. */
-interface Channel<T> {
+export interface Channel<T> {
   readonly send: (value: T) => void;
   /** Hands `listener` everything sent so far and everything sent from now on; returns a function that stops. */
   readonly listen: (listener: (value: T) => void) => () => void;
@@ -50,6 +50,11 @@ function queued<T>(): Channel<T> {
       };
     },
   };
+}
+
+/** A channel for what the page writes to a hosted run's standard input: held until the frame listens, each message delivered once. */
+export function createInputChannel(): Channel<TerminalInput> {
+  return queued<TerminalInput>();
 }
 
 /** What joins one interactive run's process to the terminal the page draws: the process's output one way, the person's keys the other. */

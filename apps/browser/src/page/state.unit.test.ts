@@ -403,3 +403,67 @@ describe("exact mode", () => {
     expect(state.status).toBe("--verbose is set by the page, so it cannot be an extra flag");
   });
 });
+
+describe("a run the page hosts as an SDK host", () => {
+  const permission = `${JSON.stringify({
+    type: "control_request",
+    request_id: "p1",
+    request: { subtype: "can_use_tool", tool_name: "Write", input: { file_path: "/work/x" } },
+  })}\n`;
+
+  /** A loaded page with the SDK host toggle on and a message sent. */
+  function hosted(): State {
+    return apply(
+      loaded(),
+      { type: "sdk-host", value: true },
+      { type: "draft", value: "first" },
+      send,
+    );
+  }
+
+  it("keeps the run's input open and writes the prompt there, not into the arguments", () => {
+    const { run } = hosted();
+
+    expect(run?.scenario.stdin).toBe("open");
+    expect(run?.scenario.args).not.toContain("first");
+    expect(run?.host?.outbox.at(-1)).toContain('"content":"first"');
+  });
+
+  it("sends a later message to the same process as a turn of its own, with the output that answered it", () => {
+    const answered = apply(hosted(), progress("one\n"), { type: "draft", value: "second" }, send);
+
+    expect(answered.run?.id).toBe(1);
+    expect(answered.turns.map((turn) => turn.prompt)).toEqual(["first", "second"]);
+    expect(answered.run?.host?.outbox.at(-1)).toContain('"content":"second"');
+    const later = apply(answered, progress("one\ntwo\n"));
+    expect(later.turns.map((turn) => turn.stdout)).toEqual(["one\n", "two\n"]);
+  });
+
+  it("holds a permission request until the person answers it, then writes the answer", () => {
+    const asked = apply(hosted(), { type: "host-written", count: 2 }, progress(permission));
+
+    expect(asked.run?.host?.pending.map((request) => request.requestId)).toEqual(["p1"]);
+    const allowed = apply(asked, { type: "permission", requestId: "p1", answer: "allow" });
+    expect(allowed.run?.host?.pending).toEqual([]);
+    expect(allowed.run?.host?.outbox).toHaveLength(1);
+  });
+
+  it("takes no further message once the input has ended", () => {
+    const ended = apply(hosted(), { type: "end-input" }, { type: "draft", value: "late" }, send);
+
+    expect(ended.run?.host?.ended).toBe(true);
+    expect(ended.turns.map((turn) => turn.prompt)).toEqual(["first"]);
+  });
+
+  it("hosts no run while the toggle is off, nor one with a terminal", () => {
+    expect(apply(loaded(), { type: "draft", value: "x" }, send).run?.host).toBeNull();
+    const terminal = apply(
+      loaded(),
+      { type: "sdk-host", value: true },
+      { type: "interactive", value: true },
+      send,
+    );
+    expect(terminal.run?.host).toBeNull();
+    expect(terminal.run?.scenario.stdin).toBeUndefined();
+  });
+});

@@ -39,6 +39,9 @@ describe("RunnerFrame", () => {
       id: 1,
       scenario,
       bundle: { bundle: "export {};", assets: { "/$bunfs/a": "a" } },
+      host: null,
+      cuts: [],
+      seen: 0,
     };
     const { rerender } = render(<RunnerFrame run={run} onMessage={vi.fn<() => void>()} />);
 

@@ -48,7 +48,7 @@ function slots({ status, running, turns, draft }: PageState): PageFrameProps {
           {stop}
         </Composer>
         <Options options={defaultOptions} onChange={fn<(key: string, value: string) => void>()} />
-        <RawOutput turn={turns.at(-1)} />
+        <RawOutput turns={turns.slice(-1)} />
       </>
     ),
   };

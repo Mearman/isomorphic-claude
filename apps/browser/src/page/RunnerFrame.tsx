@@ -1,28 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { frameMessageSchema, type FrameMessage } from "claude-runtime/host/protocol.ts";
 import type { Run } from "./state.ts";
-import type { TerminalLink } from "./terminal-link.ts";
+import type { TerminalInput } from "claude-runtime/host/protocol.ts";
+import type { Channel } from "./terminal-link.ts";
 
 /** The properties of a {@link RunnerFrame}. */
 export interface RunnerFrameProps {
   /** The run to host, or none. Each run is a new frame and so a new process. */
   readonly run: Run | null;
   readonly onMessage: (message: FrameMessage) => void;
-  /** The terminal of an interactive run, whose keys go to the frame. */
-  readonly terminal?: TerminalLink | undefined;
+  /** What goes to the process's standard input: the keys of an interactive run's terminal, or the lines the page writes to a run it hosts. */
+  readonly input?: Channel<TerminalInput> | undefined;
 }
 
 /** Hosts one CLI process in a hidden frame and passes on what it posts. Removing the frame, by ending the run, ends the process with it. A run gives the frame the loaded bundle as a blob URL of it, in place of the build-time bundle the frame otherwise loads. */
-export function RunnerFrame({ run, onMessage, terminal }: RunnerFrameProps): ReactElement | null {
+export function RunnerFrame({ run, onMessage, input }: RunnerFrameProps): ReactElement | null {
   const frame = useRef<HTMLIFrameElement>(null);
-  // The process listens only once it has started, which the first thing it posts shows: keys typed before then wait in the link.
+  // The process listens only once it has started, which the first thing it posts shows (it subscribes to its input before it posts anything): input sent before then waits in the channel.
   const [started, setStarted] = useState<number | null>(null);
   useEffect(() => {
     const listener = (event: MessageEvent<unknown>): void => {
       if (event.source !== frame.current?.contentWindow) return;
       const message = frameMessageSchema.safeParse(event.data);
       if (!message.success) return;
-      if (message.data.type === "tty" && run !== null) setStarted(run.id);
+      if (run !== null) setStarted(run.id);
       onMessage(message.data);
     };
     window.addEventListener("message", listener);
@@ -33,12 +34,12 @@ export function RunnerFrame({ run, onMessage, terminal }: RunnerFrameProps): Rea
   }, [onMessage, run]);
 
   useEffect(() => {
-    if (run === null || terminal === undefined || started !== run.id) return undefined;
+    if (run === null || input === undefined || started !== run.id) return undefined;
 
-    return terminal.input.listen((message) => {
+    return input.listen((message) => {
       frame.current?.contentWindow?.postMessage(message, window.location.origin);
     });
-  }, [run, terminal, started]);
+  }, [run, input, started]);
 
   useLayoutEffect(() => {
     if (run === null) return undefined;
