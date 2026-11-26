@@ -1,8 +1,14 @@
 import { z } from "zod";
-import { remoteMachineSchema, scenarioSchema } from "../host/protocol.ts";
+import { filesSchema, remoteMachineSchema, scenarioSchema } from "../host/protocol.ts";
 
-/** What the frame tells the thread that serves the session's files: which session, the host it reports, and the port on which the process's thread talks to it. */
-export const serveSessionSchema = z.object({
+/** What either kind of serve request carries of the sign-in files the page holds (see `host/held.ts`): the files by name, and the run's `CLAUDE_CONFIG_DIR` when it sets one, so the thread finds the directory they belong in. */
+const heldSchema = z.object({
+  held: filesSchema,
+  configDir: z.string().optional(),
+});
+
+/** What the frame tells the thread that serves the session's files: which session, the host it reports, the sign-in files it holds, and the port on which the process's thread talks to it. */
+export const serveSessionSchema = heldSchema.extend({
   type: z.literal("serve"),
   session: z.string(),
   env: z.record(z.string(), z.string()),
@@ -11,8 +17,8 @@ export const serveSessionSchema = z.object({
   port: z.instanceof(MessagePort),
 });
 
-/** What the frame tells the thread that holds the connection to a sandbox agent: the agent, and the port on which the process's thread talks to it. */
-export const serveMachineSchema = z.object({
+/** What the frame tells the thread that holds the connection to a sandbox agent: the agent, the sign-in files it holds, and the port on which the process's thread talks to it. */
+export const serveMachineSchema = heldSchema.extend({
   type: z.literal("serve-machine"),
   machine: remoteMachineSchema,
   port: z.instanceof(MessagePort),

@@ -57,6 +57,8 @@ export interface State {
   readonly options: Options;
   /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
   readonly credential: Credential;
+  /** The CLI's own sign-in files (see `held.ts` in the runtime), by name in its configuration directory, as the last run that ended left them: given to every run and held here only, like the credential, so they are never stored with the session or on a machine and a reload clears them. A run that is stopped before it ends hands back nothing, so what it changed of them is not kept. */
+  readonly held: Files;
   /** Which machine the next message's tools work on: the one in memory, or a sandbox agent with its port and token. Held here only, like the credential: it is never stored with the session and a reload clears it. */
   readonly machine: MachineChoice;
   /** The version control: which Claude Code version is loaded before the first message, from which registry and platform. */
@@ -120,6 +122,7 @@ export function initialState(code: CodeChoice = defaultCode): State {
     draft: DEFAULT_DRAFT,
     options: defaultOptions,
     credential: noCredential,
+    held: {},
     machine: memoryMachine,
     code,
     loading: null,
@@ -192,6 +195,7 @@ function send(state: State, origin: string, session: string | undefined): State 
           exact: state.exact,
           ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),
         }),
+        held: state.held,
         // A sandbox agent's files are its own, so the run does not use the session's.
         ...(machine === undefined ? (session === undefined ? {} : { session }) : { machine }),
       },
@@ -217,6 +221,11 @@ function withRecorded(state: State, files: Readonly<Files>): State {
 function receive(state: State, message: FrameMessage): State {
   // What a process writes to its terminal goes to the terminal, not into the page's state.
   if (state.run === null || message.type === "tty") return state;
+  if (message.type === "done" && message.held !== undefined) {
+    const { held, ...done } = message;
+
+    return receive({ ...state, held }, done);
+  }
   if (state.run.scenario.tty !== undefined) {
     const next =
       message.type === "progress"

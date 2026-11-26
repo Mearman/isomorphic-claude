@@ -6,7 +6,9 @@ import type { SyncProvider } from "providers-contract/provider.ts";
 import { createMemoryExec } from "provider-memory/exec/memory-exec.ts";
 import { createSyncRemote } from "provider-remote/bridge.ts";
 import { describeError, isKeptPath } from "./dump.ts";
+import { configDirOf } from "../host/held.ts";
 import { onMachine } from "../host/machine.ts";
+import { readHeldFiles } from "./held-files.ts";
 import { runProcess } from "./process-run.ts";
 import { terminalInputSchema, type TerminalInput } from "../host/protocol.ts";
 import { runSchema } from "./session-protocol.ts";
@@ -66,6 +68,8 @@ self.addEventListener(
         self.postMessage(message);
       },
       files: undefined,
+      held: () =>
+        readHeldFiles(sync.fs, configDirOf(scenario.env["CLAUDE_CONFIG_DIR"], host.homedir)),
       input: (deliver) => {
         deliverTyped = deliver;
         for (const message of typed.splice(0)) deliver(message);

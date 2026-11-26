@@ -6,6 +6,7 @@ import {
   type Scenario,
   type TerminalInput,
 } from "../host/protocol.ts";
+import { configDirOf, isHeldPath } from "../host/held.ts";
 import { describeError, keptFiles, keptText } from "./dump.ts";
 import { runProcess } from "./process-run.ts";
 import { startWorkerRun } from "./session-run.ts";
@@ -36,14 +37,33 @@ function input(deliver: (message: TerminalInput) => void): void {
   });
 }
 
-/** Runs the CLI of `scenario` on a file system in this frame's memory, seeded from the scenario's files. */
+/** Runs the CLI of `scenario` on a file system in this frame's memory, seeded from the scenario's files and the sign-in files the page holds. */
 async function runInMemory(scenario: Readonly<Scenario>): Promise<void> {
-  window.__VFS = scenario.files;
+  const configDir = configDirOf(scenario.env["CLAUDE_CONFIG_DIR"], scenario.env["HOME"] ?? "/");
+  window.__VFS = {
+    ...scenario.files,
+    ...Object.fromEntries(
+      Object.entries(scenario.held ?? {}).map(([name, text]) => [`${configDir}/${name}`, text]),
+    ),
+  };
+  const dump = (): Record<string, Uint8Array> =>
+    window.__VFS_DUMP === undefined ? {} : window.__VFS_DUMP();
   await runProcess({
     scenario,
     post,
     input,
-    files: () => keptFiles(window.__VFS_DUMP === undefined ? {} : window.__VFS_DUMP()),
+    files: () => keptFiles(dump()),
+    held: () => {
+      const decoder = new TextDecoder();
+
+      return Object.fromEntries(
+        Object.entries(dump()).flatMap(([path, bytes]) =>
+          isHeldPath(path, configDir)
+            ? [[path.slice(configDir.length + 1), decoder.decode(bytes)]]
+            : [],
+        ),
+      );
+    },
   });
 }
 

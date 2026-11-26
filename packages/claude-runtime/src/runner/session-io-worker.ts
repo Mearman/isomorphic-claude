@@ -6,13 +6,15 @@ import { runBridgeWorker } from "provider-remote/bridge-worker.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
 import { openSession } from "provider-idb/session.ts";
+import { configDirOf } from "../host/held.ts";
 import { describeError } from "./dump.ts";
+import { withHeldFiles } from "./held-files.ts";
 import { serveSchema, type Serve } from "./session-protocol.ts";
 
 const FAILURE_LIMIT = 600;
 
 /** The provider a serve request names: the session's files, or a client of the sandbox agent, connected once the agent has accepted the token. */
-async function providerFor(request: Readonly<Serve>): Promise<AsyncProvider> {
+async function machineFor(request: Readonly<Serve>): Promise<AsyncProvider> {
   if (request.type === "serve-machine") {
     return createRemoteProvider(
       await connect(request.machine.url, { token: request.machine.token }),
@@ -22,6 +24,14 @@ async function providerFor(request: Readonly<Serve>): Promise<AsyncProvider> {
   return openSession(request.session, {
     host: { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount },
   });
+}
+
+/** The provider the process runs on: the machine the request names, with the sign-in files held in memory beside its files. */
+async function providerFor(request: Readonly<Serve>): Promise<AsyncProvider> {
+  const machine = await machineFor(request);
+  const { homedir } = await machine.process.info({});
+
+  return withHeldFiles(machine, configDirOf(request.configDir, homedir), request.held);
 }
 
 self.addEventListener(
