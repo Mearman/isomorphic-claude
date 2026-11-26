@@ -1,7 +1,8 @@
 /**
  * Node's `util` for the browser: the npm polyfill plus the helpers Node has that it lacks.
  */
-import base from "util/";
+// The file is named, not the directory: Node, which the audit of calls loads the shims in, does not resolve a directory import.
+import base from "util/util.js";
 
 /** Node's `util.getSystemErrorName` table, for the errors a script of the CLI can meet. */
 const ERRNAMES: Readonly<Record<number, string>> = {
