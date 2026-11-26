@@ -319,9 +319,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_AUTO_BACKGROUND_TASKS": {
-      "reason": "the subagent moves to the background only after about two minutes and no variable shortens it; a held subagent reply of 8 seconds showed no backgrounding, and a case of over two minutes exceeds the run's bounded time",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/bundle-facts/facts.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_AX_PREPARK_MS": {
       "reason": "the runner cannot honour it, found on trying: it paces line writes in screen-reader rendering; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it, and a print run draws nothing",
@@ -829,8 +829,8 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_ENABLE_AWAY_SUMMARY": {
-      "reason": "the runner cannot honour it, found on trying: the recap shows after a session has been left idle, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
+      "evidence": "observed",
+      "status": "passthrough",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
@@ -987,9 +987,9 @@
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": {
-      "reason": "the runner cannot honour it, found on trying: with the value at 1 (its minimum), an active /goal and a background agent held for 100 s, no check-in message reached the model, and the page caps a run at 4 minutes",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_GZIP_REQUEST_BODIES": {
       "evidence": "observed",
@@ -1017,9 +1017,9 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
-      "reason": "the runner cannot honour it, found on trying: it sets the context size at which an idle conversation is compacted, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "it sets how full an idle session must be before it is compacted: the compaction that acts after a minute runs only in a session whose input stays open for further messages, which the page refuses (it owns --input-format, and a printed run closes its input after the one prompt), and an interactive session compacts only as its one-hour prompt cache is about to expire, longer than a run lasts",
       "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_LOOP_KEEPALIVE": {
       "reason": "the runner cannot honour it, found on trying: it changes how a self-paced /loop ends its iterations, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -1087,9 +1087,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
-      "reason": "the runner cannot honour it, found on trying: an MCP tool call held 20 seconds by the mock returned its text with the variable at 3000 and without it, so the variable did not end a call that was waiting on a reply",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
       "reason": "Claude Code sets it itself when it binds a local inbox socket, and the net shim cannot bind a real one (the CLI's net runs in the worker even in the remote shape).",
@@ -1177,9 +1177,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS": {
-      "reason": "the ceiling is at least 32000 ms and only bites on the eighth and later retries of 529s (about two minutes of real waiting, no shortening variable); a 529 with retry-after 45 waited about 46 s identically with the variable at 64000 and without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/bundle-facts/facts.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE": {
       "reason": "The updater only runs when the CLI's own binary path is a Homebrew or WinGet install, and the shimmed process is neither.",
@@ -1318,9 +1318,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS": {
-      "reason": "the runner cannot honour it, found on trying: the minimum value is 60000 ms (one real minute) and no smaller value is accepted",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/bundle-facts/facts.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_CODE_SAFE_MODE": {
       "evidence": "observed",
@@ -1639,9 +1639,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG": {
-      "reason": "the runner cannot honour it, found on trying: with CLAUDE_STREAM_IDLE_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS at 1500 and the mock stalling 6 to 8 seconds, runs with the variable at 0, 1 and unset all made one request and succeeded; the stall is not cut short in this worker",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_ENABLE_BYTE_WATCHDOG_BEDROCK": {
       "evidence": "observed",
@@ -1649,9 +1649,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_ENABLE_STREAM_WATCHDOG": {
-      "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_ENV_FILE": {
       "evidence": "observed",
@@ -1675,14 +1675,14 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: a 30 s stall with a 1500 ms deadline or idle timeout made no retry or abort: the CLI waited the whole stall with and without the variable, so the deadline does not run on this connection",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_STREAM_IDLE_TIMEOUT_MS": {
-      "reason": "the CLI raises a value below five minutes to five minutes where it times the stream, and ignores one of five minutes or less where it raises the gateway's body timeout, so showing it needs a stream held quiet for over five minutes, longer than the effects script lets a run last; with 1500 and an 8 s mid-stream stall the run completed identically",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/bundle-facts/facts.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_SUBAGENT_BG_SHELL_MAX_MS": {
       "reason": "the runner cannot honour it, found on trying: documented as removed and a no-op",
@@ -1885,9 +1885,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "MCP_CONNECT_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: with the mock's MCP server answering initialize after 20 seconds the server connected with the variable at 2000 and without it, so the variable does not bound the connection of an HTTP server in this client",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "MCP_DISCOVERY_CACHE": {
       "reason": "the runner cannot honour it, found on trying: with MCP_DISCOVERY_CACHE=1 and a connected remote MCP server no cache entry appeared under the page's file system; the bundle's cache is tied to a logged-in account identity (its logged-out and unwired states switch it off) and the page runs with an API key or token only",
