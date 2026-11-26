@@ -3,8 +3,8 @@
  */
 import path from "path-browserify";
 import * as fs from "../fs-port.ts";
-import { programs } from "../coreutils.ts";
-import type { Environment, ProgramContext } from "../types.ts";
+import { SHIM_MARKER, programs } from "../coreutils.ts";
+import type { Environment, Program, ProgramContext } from "../types.ts";
 import { evaluateArithmetic } from "./arith.ts";
 import type { ArithmeticScope } from "./arith.ts";
 import { Expander, ExpansionError, arrayKeys } from "./expansion.ts";
@@ -1018,24 +1018,29 @@ export class Shell {
       }
     }
     const program = programs.get(base);
-    if (program !== undefined) {
-      try {
-        return program(this.programContext(args, io));
-      } catch (error) {
-        io.err(`${command}: ${error instanceof Error ? error.message : String(error)}\n`);
-
-        return FAILURE_STATUS;
-      }
-    }
+    if (program !== undefined) return this.runBuiltIn(program, command, args, io);
     if (command.includes("/")) io.err(`bash: ${command}: No such file or directory\n`);
     else io.err(`bash: ${command}: command not found\n`);
 
     return NOT_FOUND_STATUS;
   }
 
-  /** Runs a file as a shell script in a new shell with the given arguments. */
+  /** Runs a built-in program, reporting what it throws as its failure under the name it was run by. */
+  private runBuiltIn(program: Program, shown: string, args: readonly string[], io: Io): number {
+    try {
+      return program(this.programContext(args, io));
+    } catch (error) {
+      io.err(`${shown}: ${error instanceof Error ? error.message : String(error)}\n`);
+
+      return FAILURE_STATUS;
+    }
+  }
+
+  /** Runs a file as a shell script in a new shell with the given arguments; a file holding the shim marker runs the built-in program of its name instead. */
   private runScriptFile(file: string, shown: string, args: readonly string[], io: Io): number {
     const text = fs.readFileSync(file);
+    const program = text === SHIM_MARKER ? programs.get(path.basename(file)) : undefined;
+    if (program !== undefined) return this.runBuiltIn(program, shown, args, io);
     const shebang = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(text);
     if (shebang !== null) {
       const interpreter =

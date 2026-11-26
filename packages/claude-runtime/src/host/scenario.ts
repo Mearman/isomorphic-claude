@@ -7,6 +7,7 @@ import {
 import type { PlatformOption } from "../latest/registry.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import type { Files, Scenario, TerminalSize } from "./protocol.ts";
+import { SHIM_MARKER } from "provider-memory/exec/coreutils.ts";
 import { bridgeBase } from "./loopback-bridge.ts";
 import { RELAY_PREFIX } from "./relay.ts";
 
@@ -208,7 +209,7 @@ export function codeFromSearch(search: string): CodeChoice {
 /** The files a conversation starts with. */
 export const STARTING_FILES: Files = { "/work/a.txt": "alpha line\nsecond line\n" };
 
-/** The programs the CLI expects to find; each is a marker the shim recognises, not an executable. */
+/** The programs the CLI expects to find; each file holds the shim marker, which runs the built-in program of its name, not an executable. */
 const SHIM_PROGRAMS = [
   "bash",
   "sh",
@@ -233,8 +234,6 @@ const SHIM_PROGRAMS = [
   "true",
   "false",
 ];
-
-const SHIM_MARKER = "#!shim\n";
 
 /** How a run authenticates, from the typed options and credential: a key or token needs a value and no port, Claude Code's own sign-in needs neither, the gateway needs a whole port from 1024 to 65535. */
 function authOf(options: Options, credential: Credential): Auth | string {
