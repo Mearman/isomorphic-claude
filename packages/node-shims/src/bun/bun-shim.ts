@@ -8,6 +8,7 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
+import { gunzipSync, gzipSync } from "fflate";
 import semver from "semver";
 import sliceAnsi from "slice-ansi";
 import stringWidth from "string-width";
@@ -61,6 +62,17 @@ export interface BunFile {
   exists: () => Promise<boolean>;
 }
 
+/** The data Bun's compression functions take: text, as UTF-8, or bytes. */
+type BunBytes = string | ArrayBuffer | NodeJS.ArrayBufferView;
+
+/** `data` as the bytes Bun's compression functions read. */
+function bytesOf(data: BunBytes): Uint8Array {
+  if (typeof data === "string") return new TextEncoder().encode(data);
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+
+  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+}
+
 /** The implemented members of the global. */
 export interface BunApi {
   readonly version: string;
@@ -76,6 +88,8 @@ export interface BunApi {
   which: (command: string, options?: WhichOptions) => string | null;
   deepEquals: (a: unknown, b: unknown) => boolean;
   sleepSync: (milliseconds: number) => void;
+  gzipSync: (data: BunBytes) => Uint8Array;
+  gunzipSync: (data: BunBytes) => Uint8Array;
   gc: () => void;
   spawn: (command: readonly string[] | SpawnOptions, options?: SpawnOptions) => Subprocess;
   file: (filePath: string) => BunFile;
@@ -240,6 +254,8 @@ function createImplementation(): BunApi {
     which,
     deepEquals: (a, b) => isDeepStrictEqual(a, b),
     sleepSync,
+    gzipSync: (data) => gzipSync(bytesOf(data)),
+    gunzipSync: (data) => gunzipSync(bytesOf(data)),
     gc: () => undefined,
     spawn,
     file,
