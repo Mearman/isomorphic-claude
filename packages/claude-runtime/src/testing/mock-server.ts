@@ -21,6 +21,7 @@ import {
   tokenReply,
 } from "./mock-oauth.ts";
 import { serviceAnswer } from "./service-answers.ts";
+import { cacheRead, OUTPUT_TOKENS, streamEvents, type Reply } from "./mock-stream.ts";
 import { summariseTools, type ToolSummary } from "./tool-summary.ts";
 import { zipOf } from "./zip.ts";
 
@@ -184,7 +185,6 @@ const PLAIN_REPLY = "x";
 const LOOPBACK = "127.0.0.1";
 const NO_CONTENT = 204;
 const INPUT_TOKENS = 10;
-const OUTPUT_TOKENS = 5;
 /** A Vertex request path: the model and whether the call streams are in the path, not the body. */
 const VERTEX_PATH =
   /^\/projects\/[^/]+\/locations\/[^/]+\/publishers\/anthropic\/models\/([^/:]+):(streamRawPredict|rawPredict)/u;
@@ -236,11 +236,6 @@ const requestSchema = z.looseObject({
 
 type MessagesRequest = z.output<typeof requestSchema>;
 type Block = z.output<typeof blockSchema>;
-
-/** A block of a scripted reply. */
-type ReplyBlock =
-  | { type: "text"; text: string }
-  | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> };
 
 /** The tool calls of the tools script, in order: they turn a.txt from "alpha" to "omega", search for it, and write b.txt. */
 function stepsIn(workDir: string): readonly Step[] {
@@ -436,110 +431,6 @@ function summarise(
   };
 }
 
-/** The usage field of a prompt-cache read, or none. */
-function cacheRead(tokens: number | undefined): { cache_read_input_tokens?: number } {
-  return tokens === undefined ? {} : { cache_read_input_tokens: tokens };
-}
-
-/** One server-sent event of a streamed reply. */
-type StreamEvent = readonly [name: string, data: object];
-
-/** The events of a streamed reply that holds `blocks`. */
-function streamEvents(id: string, model: string, reply: Reply): readonly StreamEvent[] {
-  const { blocks, stopReason, stopDetails, inputTokens, cacheReadTokens } = reply;
-  const events: StreamEvent[] = [
-    [
-      "message_start",
-      {
-        type: "message_start",
-        message: {
-          id,
-          type: "message",
-          role: "assistant",
-          model,
-          content: [],
-          stop_reason: null,
-          usage: { input_tokens: inputTokens, output_tokens: 1, ...cacheRead(cacheReadTokens) },
-        },
-      },
-    ],
-  ];
-  blocks.forEach((block, index) => {
-    if (block.type === "text") {
-      events.push(
-        [
-          "content_block_start",
-          {
-            type: "content_block_start",
-            index,
-            content_block: { type: "text", text: "" },
-          },
-        ],
-        [
-          "content_block_delta",
-          {
-            type: "content_block_delta",
-            index,
-            delta: { type: "text_delta", text: block.text },
-          },
-        ],
-      );
-    } else {
-      events.push(
-        [
-          "content_block_start",
-          {
-            type: "content_block_start",
-            index,
-            content_block: { type: "tool_use", id: block.id, name: block.name, input: {} },
-          },
-        ],
-        [
-          "content_block_delta",
-          {
-            type: "content_block_delta",
-            index,
-            delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) },
-          },
-        ],
-      );
-    }
-    events.push(["content_block_stop", { type: "content_block_stop", index }]);
-  });
-  events.push(
-    [
-      "message_delta",
-      {
-        type: "message_delta",
-        delta: {
-          stop_reason: stopReason,
-          stop_sequence: null,
-          ...(stopDetails === undefined ? {} : { stop_details: stopDetails }),
-        },
-        usage: { output_tokens: OUTPUT_TOKENS },
-      },
-    ],
-    ["message_stop", { type: "message_stop" }],
-  );
-
-  return events;
-}
-
-/** A scripted reply: the message id, its blocks and why it stopped. */
-interface Reply {
-  id: string;
-  blocks: readonly ReplyBlock[];
-  stopReason: string;
-  /** The `stop_details` the reply carries, as a refusal does. */
-  stopDetails?: object;
-  inputTokens: number;
-  /** The prompt-cache read the usage reports, when the mock was given one. */
-  cacheReadTokens?: number;
-  /** An error that ends a streamed reply after its first event, in place of the rest. */
-  streamError?: { readonly type: string; readonly message: string };
-}
-
-/** Answers a Messages request with `blocks`, as server-sent events when the request asked to stream and as one JSON message otherwise. */
 /** How a streamed reply is held back, when it is: for how long after its first event, and the timers the server clears on close. */
 interface Stall {
   readonly afterStartMs: number;
@@ -548,6 +439,7 @@ interface Stall {
   readonly eventStream?: "eventstream" | "untyped";
 }
 
+/** Answers a Messages request with `blocks`, as server-sent events when the request asked to stream and as one JSON message otherwise. */
 function sendMessage(
   response: ServerResponse,
   request: MessagesRequest,
