@@ -680,7 +680,7 @@ export async function runEffects(): Promise<Outcome[]> {
         ok,
         detail:
           shown ??
-          `status "${view.status}", last request: model ${String(view.request?.body.model)}, ${String(view.requests.length)} requests, stream tail ${JSON.stringify(view.raw.slice(-700))}`,
+          `status "${view.status}", last request: model ${String(view.request?.body.model)}, ${String(view.requests.length)} requests (${view.requests.map((one) => one.url).join(", ")}), stream tail ${JSON.stringify(view.raw.slice(-700))}`,
       });
     };
 

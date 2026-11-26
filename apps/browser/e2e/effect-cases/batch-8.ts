@@ -20,6 +20,10 @@ const MCP_ECHO_PLAN = ({
 const VERTEX_ENV =
   "CLAUDE_CODE_USE_VERTEX=1\nANTHROPIC_VERTEX_BASE_URL={mock}\nANTHROPIC_VERTEX_PROJECT_ID=probe-project\nCLOUD_ML_REGION=us-east5\nCLAUDE_CODE_SKIP_VERTEX_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0";
 
+/** The requests a Bedrock client sent to a model, leaving out its listing of inference profiles. */
+const modelRequests = ({ requests }: Readonly<RunView>): RunView["requests"] =>
+  requests.filter((request) => request.url.startsWith("/model/"));
+
 /** The first request's path on the Vertex route, whose model and region the run chose. */
 const vertexPath = ({ requests }: Readonly<RunView>): string => requests[0]?.url ?? "";
 
@@ -206,8 +210,8 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     covers: ["CLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD"],
     // With the guard off the Bedrock client does not stop at the stream reply's content type, so it goes on to a second, non-streaming request; with the guard it stops after the one.
     env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0\nCLAUDE_CODE_DISABLE_BEDROCK_CONTENT_TYPE_GUARD=1",
-    shows: ({ requests }: Readonly<RunView>): string | undefined =>
-      requests.length === 2 && requests[1]?.url.endsWith("/invoke") === true
+    shows: (view: Readonly<RunView>): string | undefined =>
+      modelRequests(view).length === 2 && modelRequests(view)[1]?.url.endsWith("/invoke") === true
         ? "the Bedrock client went on to the non-streaming request"
         : undefined,
   },
@@ -251,8 +255,8 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     // The Bedrock model id for a model alias carries the inference-profile prefix this names; without it the prefix comes from the region, "us" here.
     flags: "--model sonnet",
     env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0\nANTHROPIC_BEDROCK_REGION_PREFIX=eu",
-    shows: ({ requests }: Readonly<RunView>): string | undefined =>
-      requests[0]?.url.startsWith("/model/eu.anthropic.") === true
+    shows: (view: Readonly<RunView>): string | undefined =>
+      modelRequests(view)[0]?.url.startsWith("/model/eu.anthropic.") === true
         ? "the Bedrock request went to the eu-prefixed model id"
         : undefined,
   },
@@ -260,8 +264,8 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
     covers: ["ENABLE_PROMPT_CACHING_1H_BEDROCK"],
     // The Bedrock request's cache markers ask for the one-hour lifetime; without the variable they carry none.
     env: "CLAUDE_CODE_USE_BEDROCK=1\nANTHROPIC_BEDROCK_BASE_URL={mock}\nAWS_REGION=us-east-1\nCLAUDE_CODE_SKIP_BEDROCK_AUTH=1\nCLAUDE_CODE_MAX_RETRIES=0\nENABLE_PROMPT_CACHING_1H_BEDROCK=1",
-    shows: ({ requests }: Readonly<RunView>): string | undefined =>
-      requests[0]?.body.cacheControlTtls.includes("1h") === true
+    shows: (view: Readonly<RunView>): string | undefined =>
+      modelRequests(view)[0]?.body.cacheControlTtls.includes("1h") === true
         ? "the Bedrock request carried one-hour cache markers"
         : undefined,
   },
