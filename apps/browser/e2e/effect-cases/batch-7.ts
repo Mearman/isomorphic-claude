@@ -247,4 +247,34 @@ export const BATCH_7_CASES: readonly EffectCase[] = [
         ? "the resumed request showed the cut-off call and continued from it"
         : undefined,
   },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_POLICY_SKILLS"],
+    // A skill in the managed skills directory, which the build reads at the path of the platform it was made for, Linux or macOS, is offered as a slash command unless managed skills are turned off.
+    setup: {
+      plan: ({ results }: Readonly<StepContext>): Step | undefined =>
+        results.length === 0
+          ? {
+              tool: "Bash",
+              input: {
+                command: ["/etc/claude-code", "/Library/Application Support/ClaudeCode"]
+                  .map((root) => {
+                    const dir = `"${root}/.claude/skills/probe-policy"`;
+
+                    return `mkdir -p ${dir} && printf -- '---\\nname: probe-policy\\ndescription: probe\\n---\\nbody\\n' > ${dir}/SKILL.md`;
+                  })
+                  .join(" && "),
+                description: "probe",
+              },
+            }
+          : undefined,
+    },
+    env: "CLAUDE_CODE_DISABLE_POLICY_SKILLS=1",
+    shows: ({ raw }: Readonly<RunView>): string | undefined => {
+      const commands = initMessage(raw)?.["slash_commands"];
+
+      return Array.isArray(commands) && commands.length > 0 && !commands.includes("probe-policy")
+        ? "the managed skill was left out of the commands the run listed"
+        : undefined;
+    },
+  },
 ];

@@ -456,34 +456,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME: "1" },
   },
   {
-    // A skill written under each managed-skills directory a Linux machine could have loads in neither run.
-    title: "managed skills",
-    given: {
-      setup: {
-        plan: steps(
-          bash(
-            [
-              "/etc/claude-code/.claude/skills/probe-policy",
-              "/etc/claude-code/skills/probe-policy",
-              "/usr/share/claude-code/.claude/skills/probe-policy",
-              "/home/user/.config/claude-code/.claude/skills/probe-policy",
-            ]
-              .map(
-                (dir) =>
-                  `mkdir -p ${dir} && printf -- '---\\nname: probe-policy\\ndescription: probe\\n---\\nbody\\n' > ${dir}/SKILL.md`,
-              )
-              .join(" && "),
-          ),
-        ),
-      },
-    },
-    env: { CLAUDE_CODE_DISABLE_POLICY_SKILLS: "1" },
-    contradicts: (view: Readonly<RunView>): string | undefined =>
-      JSON.stringify(initMessage(view.raw)?.["skills"] ?? []).includes("probe-policy")
-        ? "a managed skill loaded"
-        : undefined,
-  },
-  {
     // A skill added under the project's skills directory during a run is not picked up by a later turn of the same run.
     title: "plugin and skill directory watching",
     given: {
