@@ -97,6 +97,14 @@ const BEDROCK_ROUTE =
 /** A tmux session as the CLI recognises one, with a terminal that reports 24-bit colour. */
 const IN_TMUX = "TMUX=/tmp/tmux-1000/default,1,0\nCOLORTERM=truecolor";
 
+/** What `claude auth login` asks once it has printed the address to sign in at. */
+const SIGN_IN_PROMPT = /Paste code here if prompted/u;
+
+/** A screen's text with the line breaks the terminal put where a long line wrapped taken out, so an address that wrapped reads whole. */
+function unwrapped(screen: string): string {
+  return screen.replaceAll("\n", "");
+}
+
 /** The cases of the terminal effects script, each run in an interactive run at the page's terminal. */
 export const TERMINAL_CASES: readonly TerminalCase[] = [
   {
@@ -420,7 +428,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK: "1",
       CLAUDE_CODE_ENABLE_TELEMETRY: "1",
       CLAUDE_CODE_EXIT_AFTER_STOP_DELAY: "100",
-      CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "probe-refresh-token",
       CLAUDE_CODE_PROCESS_WRAPPER: "/usr/bin/env",
       CLAUDE_CODE_SUBAGENT_HISTORY: "1",
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
@@ -579,4 +586,17 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     shows: ({ screens }) =>
       /Fast mode\s+OFF/u.test(screens["fast"] ?? "") ? "fast mode offered" : undefined,
   })),
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_FULL_SIGN_IN_LINK"],
+    // `claude auth login` in exact mode prints the address to sign in at and waits for the code pasted back; the shortened link it prints by default carries none of the sign-in's parameters.
+    exact: true,
+    flags: "auth login",
+    env: "CLAUDE_CODE_FULL_SIGN_IN_LINK=1",
+    stopAt: SIGN_IN_PROMPT,
+    shows: ({ screens }) =>
+      unwrapped(screens["first"] ?? "").includes("response_type=code")
+        ? "the sign-in link printed in full"
+        : undefined,
+  },
 ];

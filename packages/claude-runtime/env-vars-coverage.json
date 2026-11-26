@@ -1,14 +1,16 @@
 {
   "envVars": {
     "ANTHROPIC_API_KEY": {
-      "reason": "the page sets it itself, so it is refused as an extra variable",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in (the credential control's signIn kind, packages/claude-runtime/src/host/scenario.ts authEnv sets nothing) the person types it and it reaches the CLI unchanged; the page server's host relay carries the request to the Anthropic API; the model request carried it as x-api-key. With any other credential kind the control sets it (apiKey) or refuses it as an extra variable (RESERVED_ENV)",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_AUTH_TOKEN": {
-      "reason": "the page sets it itself, so it is refused as an extra variable",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in (the credential control's signIn kind, packages/claude-runtime/src/host/scenario.ts authEnv sets nothing) the person types it and it reaches the CLI unchanged; the page server's host relay carries the request to the Anthropic API; the model request carried it as a bearer header. The control's authToken kind sets it too",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_AWS_API_KEY": {
       "evidence": "observed",
@@ -29,9 +31,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "ANTHROPIC_BASE_URL": {
-      "reason": "the page sets it itself, so it is refused as an extra variable",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in the person types it and the CLI sends the model request to it; an address on another origin goes through the page server's host relay, which reaches loopback ports and the hosts in RELAY_HOSTS (every host with RELAY_ANY_HOST=1), so a page cannot widen where it goes",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_BEDROCK_BASE_URL": {
       "evidence": "observed",
@@ -171,9 +174,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-6.ts"
     },
     "ANTHROPIC_FEDERATION_RULE_ID": {
-      "reason": "The CLI picks the federation source whenever this and ANTHROPIC_ORGANIZATION_ID are set, but buildScenario always sets ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN and a caller cannot omit them; a run with both federation variables set beside the page's key authenticated with that key, made no token exchange request and exited 0, so the exchange never runs here and the variable cannot change a request.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in, with ANTHROPIC_ORGANIZATION_ID and an identity token, the CLI exchanges the identity token at the token endpoint (fetch through the host relay, to the mock's /v1/oauth/token) and calls the model with the exchanged token",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_FOUNDRY_API_KEY": {
       "evidence": "observed",
@@ -223,9 +227,10 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "ANTHROPIC_ORGANIZATION_ID": {
-      "reason": "The page always injects an API key or OAuth token, which the CLI's documented authentication precedence ranks above federation (confirmed in https://code.claude.com/docs/en/authentication, Authentication precedence: ANTHROPIC_API_KEY is 3, CLAUDE_CODE_OAUTH_TOKEN is 5, profile and federation credentials are 6), so the federation exchange never runs.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in, with ANTHROPIC_FEDERATION_RULE_ID and an identity token, the CLI exchanges the identity token at the token endpoint (fetch through the host relay, to the mock's /v1/oauth/token) and calls the model with the exchanged token",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "ANTHROPIC_PROFILE": {
       "reason": "The page always injects an API key or OAuth token that takes precedence over a profile, and no step in either shape creates a profile on the home directory.",
@@ -253,9 +258,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "ANTHROPIC_WORKSPACE_ID": {
-      "reason": "Federation applies only when no API key or OAuth token is set; with the organisation, federation rule and workspace variables and an identity token set, the run's one request still carried x-api-key and no federation exchange happened, because buildScenario always sets an API key or token (and ANTHROPIC_BASE_URL) and a caller cannot omit them",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in with a federation rule, organisation and identity token, the token exchange request names the workspace",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "API_FORCE_IDLE_TIMEOUT": {
       "reason": "Sets the body idle timeout the CLI hands its HTTP agent, and the runner has no HTTP agent: every request is the browser's fetch, which takes no such option. A reply held quiet mid-stream for 400 s was cut off and asked for again the same way with the variable set and unset (the stream idle watchdog the CLI runs on its own), so nothing the variable adds can be told apart.",
@@ -374,9 +380,10 @@
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
     },
     "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": {
-      "reason": "the runner cannot honour it, found on trying: paces an apiKeyHelper from a settings file; the scenario authenticates with the page's key so the helper never runs and no refresh shows",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in an apiKeyHelper in --settings runs in the page's shell; with the TTL at 1 ms the helper ran again before later model requests, which carried a different key each time",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": {
       "reason": "It stops the CLI opening a published artifact in a local browser, and artifact publishing needs a claude.ai connection and a desktop browser the runner does not have.",
@@ -485,7 +492,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_CONFIG_LOCK_WAIT_MS": {
-      "reason": "Affects only the claude mcp add/remove subcommands, which exit without a turn; a printed run starts the CLI with -p and the prompt, and a terminal run with the prompt and then the page's own options, which a subcommand refuses ('error: unknown option --model'), so no subcommand runs.",
+      "reason": "It bounds how long `claude mcp add` or `remove` waits for the configuration lock while another process holds it. Exact mode starts those subcommands, but the lock is held only while one process writes the configuration, and a tab runs one process at a time (a message sent during a run starts nothing), so no other process holds the lock while a run waits and the wait never begins.",
       "status": "unsupported",
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
@@ -949,9 +956,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_FULL_SIGN_IN_LINK": {
-      "reason": "it changes the claude.ai login URL the CLI prints, and the runner signs in only with a key or token, never through a login flow",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "note": "claude auth login, started in exact mode at the page's terminal, prints the sign-in address in full with it (every parameter of the authorisation request) and a shortened link without it",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_GATEWAY_HINT_HEADERS": {
       "evidence": "observed",
@@ -1127,19 +1135,20 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_OAUTH_REFRESH_TOKEN": {
-      "reason": "the runner cannot honour it, found on trying: it is read only by the `claude auth login` subcommand, which neither shape of run starts (a terminal run's first word is the prompt, followed by options the subcommand refuses); an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
+      "reason": "Read by `claude auth login`, which exact mode starts; the sign-in's token request goes through the CLI's own HTTP client (axios over Node's http and https), which the shims do not provide, so the run fails with 'http.request is not available in the browser shim' before any request is made. Waits on the shims' Node http client.",
       "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_OAUTH_SCOPES": {
-      "reason": "Documented as read only together with CLAUDE_CODE_OAUTH_REFRESH_TOKEN, which is read only by the claude auth login subcommand; the page passes its own fixed arguments so that subcommand cannot run, and it needs a real OAuth token exchange.",
+      "reason": "Read only with CLAUDE_CODE_OAUTH_REFRESH_TOKEN by `claude auth login`, whose token request goes through the CLI's own HTTP client (axios over Node's http and https), which the shims do not provide. Waits on the shims' Node http client.",
       "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_OAUTH_TOKEN": {
-      "reason": "the page sets it itself, so it is refused as an extra variable",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "note": "under Claude Code's own sign-in (the credential control's signIn kind, packages/claude-runtime/src/host/scenario.ts authEnv sets nothing) the person types it and it reaches the CLI unchanged; the page server's host relay carries the request to the Anthropic API; the model request carried it as a bearer header. The control's oauthToken kind sets it too",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "CLAUDE_CODE_OPUS_4_6_FAST_MODE_OVERRIDE": {
       "reason": "the runner cannot honour it, found on trying: removed upstream and documented as a no-op",
@@ -1875,9 +1884,10 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "MCP_CLIENT_SECRET": {
-      "reason": "the runner cannot honour it, read in the 2.1.331 bundle: the only place the CLI reads this variable is the prompt that asks for an OAuth client secret when a server is added with `claude mcp add --client-secret` and no value (the bundle throws 'No TTY available to prompt for client secret. Set MCP_CLIENT_SECRET env var instead.' when it is unset and there is no terminal), and the docs describe it the same way: it avoids the interactive prompt when adding a server. That is a separate subcommand, which neither shape of the runner's run starts (a terminal run's first word is the prompt, followed by options the subcommand refuses), so no run of the runner reaches the read. The browser redirect and callback server an OAuth sign-in needs are also unavailable in the page, whose listening sockets never accept connections.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/bundle-facts/facts.ts"
+      "evidence": "observed",
+      "note": "claude mcp add --client-secret, started in exact mode with no terminal, takes the secret from it and adds the server; without it the CLI refuses with 'No TTY available to prompt for client secret'",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "MCP_CONNECTION_NONBLOCKING": {
       "evidence": "observed",
@@ -2232,9 +2242,10 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "--client-secret": {
-      "reason": "It is an option of `claude mcp add` for an OAuth MCP server: a printed run starts the CLI with -p and the prompt, and a terminal run with the prompt and then the page's own options, which a subcommand refuses, so the subcommand cannot run; the sign-in also needs a local callback listener.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "claude mcp add in exact mode with --client-secret takes a client secret for the OAuth server (from MCP_CLIENT_SECRET with no terminal) and says it could not keep it, as a Linux host without a keyring program says; without the flag no secret is taken",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "--cloud": {
       "reason": "It creates or messages a claude.ai cloud session and exits with a session reference, not a stream-json turn, and needs claude.ai scopes the setup-token and gateway credentials do not carry.",

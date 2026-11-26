@@ -3,11 +3,12 @@ import path from "node:path";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { buildScenario, defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
+import { defaultOptions, validateOptions } from "claude-runtime/host/scenario.ts";
 import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
 import { http, https, net, tls } from "node-shims/shims/netstubs.ts";
 import { earlyProcess } from "node-shims/shims/process-early.ts";
 import { openSession } from "provider-idb/session.ts";
+import { initialState, reduce } from "../page/state.ts";
 
 /** This file's path in the repository, which a manifest entry names as its test. */
 const THIS_FILE = "apps/browser/src/testing/runner-limits.unit.test.ts";
@@ -29,24 +30,6 @@ interface DesignLimit {
   readonly names: readonly string[];
   /** Asserts the fact. */
   readonly check: () => void | Promise<void>;
-}
-
-/** The scenario the page builds for a message with these extra flags, printed or, with `terminal`, interactive in the page's terminal. */
-function scenarioWith(
-  flags: string,
-  { prompt = "hi", terminal = false }: Readonly<{ prompt?: string; terminal?: boolean }> = {},
-): ReturnType<typeof buildScenario> {
-  const checked = validateOptions({ ...defaultOptions, flags });
-  if (!checked.ok) throw new Error(checked.message);
-
-  return buildScenario({
-    prompt,
-    options: checked.value,
-    files: {},
-    sessionId: null,
-    origin: "http://127.0.0.1:5173",
-    ...(terminal ? { terminal: { cols: 80, rows: 24 } } : {}),
-  });
 }
 
 /** The error a connection attempt reports, or undefined when it connects. */
@@ -75,17 +58,20 @@ function shimSources(directory: string): readonly string[] {
 /** The recorded limits that rest on how the runner is built. */
 const DESIGN_LIMITS: readonly DesignLimit[] = [
   {
-    // A subcommand such as `claude mcp` refuses the options the page passes ("error: unknown option '--model'"), so even a terminal prompt that names one starts no subcommand.
-    fact: "a printed run starts with -p and the prompt, and a terminal run with the prompt and then the page's own options",
-    names: ["CLAUDE_CODE_CONFIG_LOCK_WAIT_MS", "--client-secret"],
+    // Exact mode starts `claude mcp add` and `remove`, which take the configuration lock only while they write; a second process would have to hold it at that instant.
+    fact: "a tab runs one process at a time: a message sent while a run is in flight starts nothing",
+    names: ["CLAUDE_CODE_CONFIG_LOCK_WAIT_MS"],
     check: () => {
-      expect(scenarioWith("").args.slice(0, 2)).toEqual(["-p", "hi"]);
-      expect(scenarioWith("", { prompt: "mcp", terminal: true }).args.slice(0, 2)).toEqual([
-        "mcp",
-        "--model",
-      ]);
-      expect(validateOptions({ ...defaultOptions, flags: "-p" }).ok).toBe(false);
-      expect(validateOptions({ ...defaultOptions, flags: "--print" }).ok).toBe(false);
+      const ready = { ...initialState(), chosen: { bundle: "blob:probe", assets: {} } };
+      const started = reduce(ready, { type: "send", origin: "http://127.0.0.1:5173" });
+      expect(started.run).not.toBeNull();
+      const again = reduce(
+        { ...started, draft: "a second message" },
+        { type: "send", origin: "http://127.0.0.1:5173" },
+      );
+
+      expect(again.run?.id).toBe(started.run?.id);
+      expect(again.runs).toBe(started.runs);
     },
   },
   {
@@ -114,9 +100,11 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
   },
   {
     fact: "the shims make no request through Node's http or https, so no HTTP agent carries a request",
-    // Claude Code's own HTTP client sends through Node's https alone: WebFetch's domain check fails before any download a deadline could time, and no error report is posted.
+    // Claude Code's own HTTP client sends through Node's https alone: WebFetch's domain check fails before any download a deadline could time, no error report is posted, and `claude auth login` fails before its token request.
     names: [
       "API_FORCE_IDLE_TIMEOUT",
+      "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+      "CLAUDE_CODE_OAUTH_SCOPES",
       "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
       "CLAUDE_CODE_WEBFETCH_DEADLINE_MS",
       "DISABLE_ERROR_REPORTING",

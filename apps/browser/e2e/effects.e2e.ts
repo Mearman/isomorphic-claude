@@ -137,20 +137,26 @@ interface RunMode {
   readonly exact?: boolean | undefined;
   readonly model?: string | undefined;
   readonly firstParty?: boolean | undefined;
+  readonly signIn?: boolean | undefined;
+}
+
+/** The credential kind a run mode asks for. */
+function kindOf({ firstParty = false, signIn = false }: Readonly<RunMode>): string {
+  if (signIn) return "signIn";
+
+  return firstParty ? "apiKey" : "gateway";
 }
 
 /** Sets the exact-mode toggle and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
-async function setMode(
-  page: Page,
-  { exact = false, firstParty = false }: Readonly<RunMode>,
-): Promise<void> {
-  if ((await page.getAttribute("#exact", "aria-pressed")) !== String(exact)) {
+async function setMode(page: Page, mode: Readonly<RunMode>): Promise<void> {
+  if ((await page.getAttribute("#exact", "aria-pressed")) !== String(mode.exact ?? false)) {
     await page.click("#exact");
   }
-  const keyed = (await page.$("#credential")) !== null;
-  if (firstParty && !keyed) await chooseKind(page, "apiKey");
-  if (!firstParty && keyed) await chooseKind(page, "gateway");
-  if (firstParty) await page.fill("#credential", FIRST_PARTY_KEY);
+  const kind = kindOf(mode);
+  if (!((await page.textContent("#credential-kind")) ?? "").includes(kind)) {
+    await chooseKind(page, kind);
+  }
+  if (kind === "apiKey") await page.fill("#credential", FIRST_PARTY_KEY);
 }
 
 /** What the page showed when a run ended. */
@@ -262,7 +268,12 @@ async function runCase(
   loaded: boolean,
 ): Promise<RunView> {
   await startNewConversation(page);
-  const mode = { exact: effect.exact, model: effect.model, firstParty: effect.firstParty };
+  const mode = {
+    exact: effect.exact,
+    model: effect.model,
+    firstParty: effect.firstParty,
+    signIn: effect.signIn,
+  };
   if (effect.setup !== undefined) {
     const { plan, flags, env, mcp } = effect.setup;
     const prepare = await startMockMessages({
@@ -288,7 +299,8 @@ async function runCase(
     effect.inputTokens === undefined &&
     effect.bedrockStream === undefined &&
     effect.mcp === undefined &&
-    effect.pluginZip === undefined
+    effect.pluginZip === undefined &&
+    effect.oauthToken === undefined
       ? undefined
       : await startMockMessages({
           script: effect.plan === undefined ? "text" : "tools",
@@ -298,6 +310,7 @@ async function runCase(
           ...(effect.bedrockStream === undefined ? {} : { bedrockStream: effect.bedrockStream }),
           ...(effect.mcp === undefined ? {} : { mcp: effect.mcp }),
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
+          ...(effect.oauthToken === undefined ? {} : { oauthToken: effect.oauthToken }),
         });
   try {
     const mock = own ?? text;
