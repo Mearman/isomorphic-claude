@@ -304,9 +304,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_AGENT_SDK_MCP_NO_PREFIX": {
-      "reason": "the runner cannot honour it, found on trying: it affects only in-process MCP servers an SDK client registers over the stream-json control channel, which neither shape of run has; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS": {
       "evidence": "observed",
@@ -712,9 +712,9 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS": {
-      "reason": "It silences Notification hooks for can_use_tool requests sent to an SDK host, and the page owns the input format so no SDK host or control channel exists.",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "CLAUDE_CODE_DISABLE_POLICY_SKILLS": {
       "evidence": "observed",
@@ -894,9 +894,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY": {
-      "reason": "the runner cannot honour it, found on trying: it applies to SDK streaming-input sessions, which neither shape of run is; an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": {
       "evidence": "observed",
@@ -1017,9 +1017,9 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
-      "reason": "it sets how full an idle session must be before it is compacted: the compaction that acts after a minute runs only in a session whose input stays open for further messages, which the page refuses (it owns --input-format, and a printed run closes its input after the one prompt), and an interactive session compacts only as its one-hour prompt cache is about to expire, longer than a run lasts",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "CLAUDE_CODE_LOOP_KEEPALIVE": {
       "reason": "the runner cannot honour it, found on trying: it changes how a self-paced /loop ends its iterations, and an interactive run at the page's terminal that sends a message and exits drew the same screens, wrote the same kinds of control sequence and made the same requests with it as without it",
@@ -1432,7 +1432,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": {
-      "reason": "the runner cannot honour it, found on trying: three startup refusals tried (invalid permission mode, invalid session id, missing MCP config file) wrote the same stderr-only text and no result message with or without the variable",
+      "reason": "the runner cannot honour it, found on trying: in a run the page hosts with stream-json input a missing MCP configuration file wrote the same stderr-only text and no result message with or without it, and the native 2.1.332 CLI with stream-json input did the same for each of thirteen startup refusals and failures tried (among them an invalid permission mode, session id, settings file, agents or JSON schema, a missing MCP configuration, a negative budget and a session to resume that does not exist, which writes a result message either way)",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -1443,7 +1443,7 @@
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT": {
-      "reason": "the runner cannot honour it, found on trying: a Bash step running rm inside sh -c asked for no approval in an interactive run at the page's terminal with it or without it (the page's permission mode accepts it), drawing the same screens, and a print run gave the same tool results",
+      "reason": "the runner cannot honour it, found on trying: in a run the page hosts, which shows each permission request, inline shells that remove files (rm in sh -c, in bash -c with eval, and through a variable) were asked about the same with it as without it under acceptEdits, and the native 2.1.332 CLI as an SDK host asked the same with it as without it under the default mode, acceptEdits and allow rules for Bash, sh and bash, and rm; an interactive run at the page's terminal drew the same screens with it or without it",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -1539,7 +1539,7 @@
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS": {
-      "reason": "It bounds dialogs forwarded to a Remote Control or SDK host, and the run has no such client in either shape.",
+      "reason": "the runner cannot honour it, found on trying: it bounds the dialog requests (request_user_dialog) the CLI forwards to an SDK host, and none arises in a run the page hosts: a permission request and an AskUserQuestion call both come as can_use_tool requests, which it does not bound (the native 2.1.332 CLI left one unanswered past 40 seconds with it at 5000), and no MCP server the runner's mock serves asks the CLI for input",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -1593,7 +1593,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS": {
-      "reason": "the runner cannot honour it, found on trying: WebFetch is refused here ('requested permissions to use WebFetch') under the page's permission mode, so no fetch runs to be cached",
+      "reason": "the runner cannot honour it, found on trying: with the page hosting the run and allowing each WebFetch, the fetch goes through Node's https, which the shims do not provide, so nothing is downloaded for the cache to keep",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -2294,7 +2294,7 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "--enable-auto-mode": {
-      "reason": "the runner cannot honour it, found on trying: documented as removed in v2.1.111",
+      "reason": "the runner cannot honour it, found on trying: the release still takes it as a hidden option that turns auto mode on, and auto mode reports its safety check unavailable and asks no classifier, so the run is the same with it and without it",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -2360,9 +2360,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--input-format": {
-      "reason": "the page sets it itself, so it is refused as an extra flag",
-      "status": "unsupported",
-      "test": "packages/claude-runtime/src/docs-coverage/reach.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "--json-schema": {
       "evidence": "observed",
@@ -2431,9 +2431,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "--permission-prompts": {
-      "reason": "the runner cannot honour it, found on trying: no permission prompt arises in the page run: Write outside the working directory succeeded with and without the flag",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "--plugin-dir": {
       "evidence": "observed",
@@ -2477,9 +2477,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--replay-user-messages": {
-      "reason": "It requires --input-format stream-json, which the page owns and refuses, and standard input ends at once, so there are no stdin user messages to replay.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/sdk-host.ts"
     },
     "--restricted": {
       "evidence": "observed",

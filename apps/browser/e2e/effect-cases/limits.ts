@@ -99,7 +99,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_FORCE_STRIKETHROUGH: "1",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
       CLAUDE_CODE_FULL_SIGN_IN_LINK: "1",
-      CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: "1000",
       CLAUDE_CODE_LOOP_KEEPALIVE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_SCROLL_SPEED: "3",
@@ -156,17 +155,13 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // Each of these tunes a background-session supervisor, an SDK host or an interactive session that outlives one prompt, none of which a one-prompt print run has.
-    title: "background-session and SDK-host settings",
+    // Each of these tunes a background-session supervisor or an interactive session that outlives one prompt, neither of which a one-prompt print run has.
+    title: "background-session settings",
     env: {
-      CLAUDE_AGENT_SDK_MCP_NO_PREFIX: "1",
       CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF: "1",
       CLAUDE_CODE_DISABLE_BG_STABLE_PATH: "1",
       CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND: "1",
-      CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS: "1",
-      CLAUDE_CODE_EXIT_AFTER_STOP_DELAY: "100",
       CLAUDE_CODE_PROCESS_WRAPPER: "/usr/bin/env",
-      CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS: "100",
       CLAUDE_CODE_SYNC_SKILLS_INSTALL_TIMEOUT_MS: "100",
       CLAUDE_CODE_TRANSCRIPT_LOCAL_GC: "1",
     },
@@ -359,24 +354,18 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY: "1" },
   },
   {
-    // Inline shell forms that remove files run without an approval prompt in a print run, so the stricter prompt has nowhere to show.
-    title: "inline shell removal prompt",
-    given: {
-      plan: steps(
-        bash("sh -c 'rm -f /work/none-1'"),
-        bash('bash -c "eval rm -f /work/none-2"'),
-        bash('F=rm; sh -c "$F -f /work/none-3"'),
-      ),
-    },
-    env: { CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT: "1" },
-  },
-  {
-    // WebFetch is refused under the page's permission mode, so no download runs for this to cache.
+    // The page hosts the run and allows each WebFetch it asks for, but the fetch goes through Node's https, which the shims do not provide, so neither of two fetches of one address downloads anything for the cache to keep.
     title: "WebFetch cache",
     given: {
-      plan: steps({ tool: "WebFetch", input: { url: "https://example.com/", prompt: "probe" } }),
+      host: {},
+      plan: steps(
+        { tool: "WebFetch", input: { url: "https://example.com/cached", prompt: "probe" } },
+        { tool: "WebFetch", input: { url: "https://example.com/cached", prompt: "probe" } },
+      ),
     },
     env: { CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS: "100" },
+    contradicts: ({ toolResults }: Readonly<RunView>): string | undefined =>
+      toolResults.some((result) => !result.isError) ? "a WebFetch call returned a page" : undefined,
   },
   {
     // Auto mode reports its safety check unavailable and asks no classifier, so the model it would use and the server switch change nothing.
@@ -396,15 +385,52 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
+    // The page hosts the run, so each permission request shows there, and allows each: an inline shell that removes a file is asked about the same with the stricter check as without it.
+    title: "inline shell removal prompt",
+    given: {
+      exact: true,
+      host: {},
+      flags:
+        "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --permission-mode acceptEdits",
+      plan: steps(
+        bash("sh -c 'rm -f /work/none-1'"),
+        bash('bash -c "eval rm -f /work/none-2"'),
+        bash('F=rm; sh -c "$F -f /work/none-3"'),
+      ),
+    },
+    env: { CLAUDE_CODE_STRICT_INLINE_SHELL_RM_PROMPT: "1" },
+  },
+  {
+    // The page hosts the run and leaves its permission request unanswered: the request is a can_use_tool request, which the variable does not bound, and no dialog request the variable bounds arrives.
+    title: "user dialog timeout",
+    given: {
+      exact: true,
+      host: { permissions: "none" },
+      flags:
+        "-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio",
+      plan: steps({ tool: "Write", input: { file_path: "/work/hosted.txt", content: "x" } }),
+    },
+    env: { CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS: "5000" },
+    contradicts: ({ raw }: Readonly<RunView>): string | undefined =>
+      raw.includes('"subtype":"request_user_dialog"')
+        ? "the CLI sent the page a dialog request"
+        : undefined,
+  },
+  {
     // A Bash step's result and stream are the same with this: the head starts it turns off run only on Windows, or for a PowerShell tool the page's machine does not have.
     title: "shell head start",
     given: { plan: steps(bash("echo more >> /work/a.txt")) },
     env: { CLAUDE_CODE_DISABLE_SHELL_HEAD_START: "1" },
   },
   {
-    // A startup refusal writes the same text and no result message with or without the variable.
+    // The page hosts the run with stream-json input, where a startup failure could come as a result message, and a missing MCP configuration file still ends the run with the same text on standard error and no result message with the variable or without it.
     title: "startup failure results",
-    given: { flags: "--permission-mode probe-not-a-mode" },
+    given: {
+      exact: true,
+      host: {},
+      flags:
+        "-p --input-format stream-json --output-format stream-json --verbose --mcp-config /work/no-such-config.json",
+    },
     status: "exit 1",
     env: { CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1" },
   },
@@ -491,14 +517,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS: "1",
       CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS: "100",
     },
-  },
-  {
-    // A Write outside the working directory needs no permission prompt in the page run, so there is no prompt to route.
-    title: "permission prompt routing",
-    given: {
-      plan: steps({ tool: "Write", input: { file_path: "/tmp/probe-outside.txt", content: "x" } }),
-    },
-    flags: { "--permission-prompts": "none" },
   },
   {
     // Claude Code ignores development channels in a print run.

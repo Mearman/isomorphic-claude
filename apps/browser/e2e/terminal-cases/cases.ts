@@ -427,11 +427,10 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     },
   },
   {
-    // Each of these acts on a cloud session, an SDK host, a background supervisor or a sign-in the interactive run on the page does not have either.
+    // Each of these acts on a cloud session, a background supervisor or a sign-in the interactive run on the page does not have either.
     title: "session, host and account settings",
     kind: "limit",
     env: {
-      CLAUDE_AGENT_SDK_MCP_NO_PREFIX: "1",
       CLAUDE_CODE_ARTIFACT_COMMENTS: "1",
       CLAUDE_CODE_BRIDGE_SESSION_ID: "probe-bridge",
       CLAUDE_CODE_DISABLE_ARTIFACT: "1",
@@ -441,7 +440,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND: "1",
       CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK: "1",
       CLAUDE_CODE_ENABLE_TELEMETRY: "1",
-      CLAUDE_CODE_EXIT_AFTER_STOP_DELAY: "100",
       CLAUDE_CODE_OAUTH_REFRESH_TOKEN: "probe-refresh-token",
       CLAUDE_CODE_PROCESS_WRAPPER: "/usr/bin/env",
       CLAUDE_CODE_SUBAGENT_HISTORY: "1",
