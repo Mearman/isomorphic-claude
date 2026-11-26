@@ -94,8 +94,11 @@ const modules: NodeModules = {
   "path/win32": win32,
   events,
   util,
-  // Node's stream module is the Stream constructor itself with the other streams as members: a CommonJS module that inherits from what it requires (the JSON web signature library does) needs a constructor with a prototype.
-  stream: Object.defineProperties(stream.Stream, Object.getOwnPropertyDescriptors(stream)),
+  // Node's stream module is the Stream constructor itself with the other streams as members: a CommonJS module that inherits from what it requires (the JSON web signature library does) needs a constructor with a prototype, and its classes are the callable ones, as old-style subclasses call them on themselves (`Writable.call(this)`).
+  stream: Object.defineProperties(stream.nodeStreams.Stream, {
+    ...Object.getOwnPropertyDescriptors(stream),
+    ...Object.getOwnPropertyDescriptors(stream.nodeStreams),
+  }),
   buffer,
   assert,
   os: { ...os, ...os.default },

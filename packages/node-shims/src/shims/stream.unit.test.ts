@@ -457,3 +457,41 @@ describe("the methods a subclass defines in Node's way", () => {
     });
   });
 });
+
+describe("a stream initialised in Node's older way", () => {
+  it("works when a constructor that inherits from Writable calls it on itself, as Node's does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      /** A writable in follow-redirects' style: a plain constructor, `Writable.call(this)` and the prototype set by hand. */
+      const Writable = stream === shim ? shim.nodeStreams.Writable : stream.Writable;
+      function Legacy(this: object): void {
+        Reflect.apply(Writable, this, []);
+      }
+      Object.setPrototypeOf(Legacy.prototype, stream.Writable.prototype);
+      Reflect.set(
+        Legacy.prototype,
+        "_write",
+        function write(chunk: unknown, _encoding: string, callback: () => void) {
+          log.push(["write", String(chunk)]);
+          callback();
+        },
+      );
+      const sink: unknown = Reflect.construct(Legacy, []);
+      if (!(sink instanceof stream.Writable)) throw new Error("not a writable");
+      sink.on("finish", () => log.push("finish"));
+      sink.end("x");
+      await settle();
+    });
+  });
+
+  it("returns a new stream when called on no stream, as Node's does", async () => {
+    await expectSameAsNode(async (stream, log) => {
+      const made: unknown = Reflect.apply(
+        stream === shim ? shim.nodeStreams.Writable : stream.Writable,
+        undefined,
+        [],
+      );
+      log.push(made instanceof stream.Writable);
+      await settle();
+    });
+  });
+});

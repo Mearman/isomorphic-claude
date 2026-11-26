@@ -89,8 +89,9 @@ describe("the registry of built-in modules", () => {
     const modules = globalThis.__NODE_MODULES;
     expect(modules?.stream).toBeTypeOf("function");
     expect(modules?.stream.prototype).toBeTypeOf("object");
-    expect(Reflect.get(modules?.stream ?? {}, "Readable")).toBe(stream.Readable);
+    expect(Reflect.get(modules?.stream ?? {}, "Readable")).toBe(stream.nodeStreams.Readable);
     expect(Reflect.get(modules?.stream ?? {}, "Stream")).toBe(modules?.stream);
+    expect(new stream.nodeStreams.Readable()).toBeInstanceOf(stream.Readable);
 
     // A CommonJS module that inherits from the module it requires, as the JSON web signature library does.
     class Inheriting {

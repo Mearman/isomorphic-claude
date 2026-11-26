@@ -154,7 +154,7 @@ class WritableState {
 
   writable = true;
 
-  private readonly owner: Sink;
+  private owner: Sink;
 
   private readonly queue: [unknown, WriteCallback | undefined][] = [];
 
@@ -169,6 +169,11 @@ class WritableState {
     this.writer = options.write;
     this.batchWriter = options.writev;
     this.finalizer = options.final;
+  }
+
+  /** Makes `owner` the stream this state emits on and calls the hooks of, for a stream initialised in Node's older way (`Writable.call(this)`), whose state is built on another object first. */
+  rebind(owner: Sink): void {
+    this.owner = owner;
   }
 
   /** Queues a chunk (a string becomes bytes) and starts consuming the queue; always reports that more can be written. */
@@ -642,20 +647,23 @@ export class Transform extends Duplex {
     super(options);
     if (options.transform) this._transform = options.transform;
     if (options.flush) this._flush = options.flush;
-    this.writableState.writer = (chunk, encoding, next) => {
-      this._transform(chunk, encoding, (error, data) => {
-        if (data !== undefined && data !== null) this.push(data);
+    // The state calls these with the stream that owns it, so they act on that stream even when it was initialised in Node's older way.
+    this.writableState.writer = function write(this: Sink, chunk, encoding, next) {
+      const owner = transformOf(this);
+      owner._transform(chunk, encoding, (error, data) => {
+        if (data !== undefined && data !== null) owner.push(data);
         next(error);
       });
     };
-    this.writableState.finalizer = (finish) => {
+    this.writableState.finalizer = function final(this: Sink, finish) {
+      const owner = transformOf(this);
       const done = (): void => {
-        this.push(null);
+        owner.push(null);
         finish();
       };
-      if (this._flush) {
-        this._flush.call(this, (_error, data) => {
-          if (data !== undefined && data !== null) this.push(data);
+      if (owner._flush) {
+        owner._flush.call(owner, (_error, data) => {
+          if (data !== undefined && data !== null) owner.push(data);
           done();
         });
       } else done();
@@ -767,6 +775,37 @@ export const _uint8ArrayToBuffer = (bytes: Uint8Array): Buffer =>
 /** Accepts an abort signal and returns the stream unchanged: the shim never aborts a stream. */
 export const addAbortSignal = <T extends Stream>(signal: AbortSignal, stream: T): T => stream;
 
+/** The transform a writable state's hook was called with, which is always one, since only a transform installs these hooks. */
+function transformOf(owner: Sink): Transform {
+  if (!(owner instanceof Transform))
+    throw new TypeError("a transform's hook ran on another stream");
+
+  return owner;
+}
+
+/**
+ * The stream class `Class`, callable as Node's are without `new`: on an object that inherits from it (`Writable.call(this, options)` after `util.inherits`, as follow-redirects does) the call builds an instance, moves its own state onto that object and points its writable state at it; on anything else it returns a new instance, as Node's do. With `new`, or `extends`, it is the class itself.
+ */
+function callable<C extends new (...args: never[]) => Stream>(Class: C): C {
+  return new Proxy(Class, {
+    apply(target, self: unknown, args: readonly unknown[]): object | undefined {
+      const made: unknown = Reflect.construct(target, args);
+      if (!(made instanceof Stream)) throw new TypeError(`${target.name} built no stream`);
+      if (!(self instanceof target)) return made;
+      for (const key of Reflect.ownKeys(made)) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(made, key);
+        if (descriptor !== undefined) Reflect.defineProperty(self, key, descriptor);
+      }
+      const state: unknown = Reflect.get(self, "writableState");
+      if (state instanceof WritableState && (self instanceof Writable || self instanceof Duplex)) {
+        state.rebind(self);
+      }
+
+      return undefined;
+    },
+  });
+}
+
 Stream.Readable = Readable;
 Stream.Writable = Writable;
 Stream.Duplex = Duplex;
@@ -779,5 +818,15 @@ Stream.promises = promises;
 Stream.isDisturbed = isDisturbed;
 Stream._isArrayBufferView = _isArrayBufferView;
 Stream._uint8ArrayToBuffer = _uint8ArrayToBuffer;
+
+/** The stream classes as the bundle's `require("stream")` gives them: each callable without `new`, as Node's are (see `callable`). The shims themselves construct the classes with `new` and use them directly. */
+export const nodeStreams = {
+  Stream: callable(Stream),
+  Readable: callable(Readable),
+  Writable: callable(Writable),
+  Duplex: callable(Duplex),
+  Transform: callable(Transform),
+  PassThrough: callable(PassThrough),
+};
 
 export default Stream;
