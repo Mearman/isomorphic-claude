@@ -418,7 +418,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "failure",
-    // /share and the session surveys are off while non-essential traffic is, and with it allowed an interactive run draws nothing, so neither setting has anywhere to act.
+    // /share and the session surveys are off while non-essential traffic is; with it and telemetry allowed, the process thread throws an uncaught TypeError after the setup screens, in the handler that reapplies the configuration's environment variables, so the run draws nothing and neither setting has anywhere to act.
     title: "an interactive run with non-essential traffic allowed draws nothing",
     env: { CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1", CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1" },
     given: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\nDISABLE_TELEMETRY=",

@@ -631,7 +631,7 @@
       "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
-      "reason": "an interactive run with non-essential traffic allowed draws nothing in the page, and with that traffic off, as the page leaves it, no session survey is shown",
+      "reason": "an interactive run with non-essential traffic and telemetry both allowed draws nothing in the page: after the setup screens the process thread throws an uncaught TypeError (Object.values of undefined) in the handler that reapplies the configuration's environment variables, and with that traffic off, as the page leaves it, no session survey is shown",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
@@ -869,7 +869,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
-      "reason": "an interactive run with non-essential traffic allowed draws nothing in the page, and with that traffic off, as the page leaves it, /share is disabled",
+      "reason": "an interactive run with non-essential traffic and telemetry both allowed draws nothing in the page: after the setup screens the process thread throws an uncaught TypeError (Object.values of undefined) in the handler that reapplies the configuration's environment variables, and with that traffic off, as the page leaves it, /share is disabled",
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
