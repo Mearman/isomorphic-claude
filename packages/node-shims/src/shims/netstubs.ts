@@ -438,10 +438,39 @@ function brotliUnavailable(
   done(new Error("brotli is not available in the browser shim"));
 }
 
+/** The reversed polynomial of the CRC-32 that gzip, ZIP and AWS event streams use. */
+const CRC32_POLYNOMIAL = 0xedb88320;
+const BYTE_VALUES = 256;
+const BITS_PER_BYTE = 8;
+const BYTE_MASK = 0xff;
+const CRC32_TABLE = Uint32Array.from({ length: BYTE_VALUES }, (_, byte) => {
+  let remainder = byte;
+  for (let bit = 0; bit < BITS_PER_BYTE; bit += 1) {
+    remainder = (remainder & 1) === 1 ? (remainder >>> 1) ^ CRC32_POLYNOMIAL : remainder >>> 1;
+  }
+
+  return remainder;
+});
+
+/** Node's `zlib.crc32`: the CRC-32 of the data (a string is read as UTF-8), continuing from `value`, the checksum of the bytes before it. */
+function crc32(data: string | NodeJS.ArrayBufferView, value = 0): number {
+  const bytes =
+    typeof data === "string"
+      ? new TextEncoder().encode(data)
+      : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  let remainder = ~value;
+  for (const byte of bytes) {
+    remainder = (remainder >>> BITS_PER_BYTE) ^ (CRC32_TABLE[(remainder ^ byte) & BYTE_MASK] ?? 0);
+  }
+
+  return ~remainder >>> 0;
+}
+
 /**
- * Asynchronous compression runs on the browser's CompressionStream; the synchronous forms cannot, and throw.
+ * Asynchronous compression runs on the browser's CompressionStream; the synchronous forms cannot, and throw. The checksum is computed here.
  */
 export const zlib = {
+  crc32,
   gzip: callbackCompression("gzip", false),
   gunzip: callbackCompression("gzip", true),
   unzip: callbackCompression("gzip", true),

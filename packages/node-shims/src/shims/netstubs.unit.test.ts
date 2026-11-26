@@ -1,5 +1,6 @@
 import net_ from "node:net";
 import { describe, expect, it } from "vitest";
+import { crc32 as nodeCrc32 } from "node:zlib";
 import { dns, http, http2, https, net, registry, tls, v8, zlib } from "./netstubs.ts";
 
 /** What a failed connect attempt reports on its first "error" event. */
@@ -181,6 +182,16 @@ describe("http, https, tls, http2, dns, v8 and zlib", () => {
     expect(() => tls.connect()).toThrow("tls.connect is not available");
     expect(() => http2.connect()).toThrow("http2.connect is not available");
     expect(() => zlib.gzipSync()).toThrow("zlib.gzipSync is not available");
+  });
+
+  it("computes the CRC-32 Node computes, continued from an earlier one and over a view into a larger buffer", () => {
+    const bytes = Buffer.from("--an event stream frame\u00e9--");
+    const view = bytes.subarray(2, bytes.length - 2);
+    expect(zlib.crc32(view)).toBe(nodeCrc32(view));
+    expect(zlib.crc32("an event stream frame\u00e9")).toBe(
+      nodeCrc32("an event stream frame\u00e9"),
+    );
+    expect(zlib.crc32(view, zlib.crc32("prelude"))).toBe(nodeCrc32(view, nodeCrc32("prelude")));
   });
 
   it("offers one placeholder trust root and the protocol version bounds", () => {
