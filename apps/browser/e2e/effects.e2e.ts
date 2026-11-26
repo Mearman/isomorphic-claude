@@ -24,6 +24,9 @@ import {
   assertSetupRan,
   RELAYED_HOSTS,
   SETUP_PERMISSIONS,
+  SIGN_IN_REFRESH_TOKEN,
+  SIGN_IN_SCOPES,
+  SIGNED_IN_TOKEN,
   type EffectCase,
   type RunView,
 } from "./effect-cases/types.ts";
@@ -297,6 +300,24 @@ async function runCase(
     credential: effect.credential,
     signIn: effect.signIn,
   };
+  if (effect.signedIn === true) {
+    const login = await startMockMessages({ script: "text", oauthToken: SIGNED_IN_TOKEN });
+    try {
+      upstream.current = login.port;
+      const run = await runWith(page, login.port, "", {
+        exact: true,
+        signIn: true,
+        loaded,
+        flags: "auth login",
+        env: `CLAUDE_CODE_OAUTH_REFRESH_TOKEN=${SIGN_IN_REFRESH_TOKEN}\nCLAUDE_CODE_OAUTH_SCOPES=${SIGN_IN_SCOPES}`,
+      });
+      if (!run.raw.includes("Login successful")) {
+        throw new Error(`the sign-in before the case did not complete: ${run.status}`);
+      }
+    } finally {
+      await login.close();
+    }
+  }
   const { setup } = effect;
   const own =
     effect.plan === undefined &&
@@ -364,7 +385,7 @@ async function runCase(
         flags: withMock(effect.flags, mock.port),
         env: withMock(effect.env, mock.port),
         ...(effect.minutes === undefined ? {} : { minutes: effect.minutes }),
-        loaded: loaded || setup !== undefined,
+        loaded: loaded || setup !== undefined || effect.signedIn === true,
       },
     );
     const requests = mock.requests.slice(before);

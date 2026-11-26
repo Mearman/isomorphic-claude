@@ -1,5 +1,14 @@
 import type { RequestSummary, StepContext, Step } from "claude-runtime/testing/mock-server.ts";
-import type { EffectCase, RunView } from "./types.ts";
+import { MOCK_ACCOUNT_UUID } from "claude-runtime/testing/service-answers.ts";
+import { otlpRecords } from "./otlp.ts";
+import { EXPORTING } from "./telemetry.ts";
+import {
+  SIGN_IN_REFRESH_TOKEN,
+  SIGN_IN_SCOPES,
+  SIGNED_IN_TOKEN,
+  type EffectCase,
+  type RunView,
+} from "./types.ts";
 
 /** A made-up key of an Anthropic API key's shape, typed by the person under Claude Code's own sign-in. */
 const TYPED_KEY = "sk-ant-api03-typed-probe-key";
@@ -169,5 +178,64 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
       status.startsWith("exit 1") && raw.includes("No TTY available to prompt for client secret")
         ? "the CLI asked for the server's client secret"
         : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_OAUTH_REFRESH_TOKEN"],
+    signIn: true,
+    exact: true,
+    prompt: "",
+    flags: "auth login",
+    oauthToken: SIGNED_IN_TOKEN,
+    env: `CLAUDE_CODE_OAUTH_REFRESH_TOKEN=${SIGN_IN_REFRESH_TOKEN}\nCLAUDE_CODE_OAUTH_SCOPES=${SIGN_IN_SCOPES}`,
+    // With a refresh token, and the scopes it was issued with, which it needs, `claude auth login` trades it for a token and reads the account, with no browser; without one it prints the address to sign in at and waits.
+    shows: (view) =>
+      view.status === "exit 0" &&
+      view.raw.includes("Login successful") &&
+      exchanges(view).some(
+        (request) => request.form?.["refresh_token"] === SIGN_IN_REFRESH_TOKEN,
+      ) &&
+      view.requests.some(
+        (request) =>
+          request.url.startsWith("/api/oauth/profile") &&
+          request.auth.authorization === `Bearer ${SIGNED_IN_TOKEN}`,
+      )
+        ? "signed in with the refresh token, and read the account with the token it got"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_OAUTH_SCOPES"],
+    signIn: true,
+    exact: true,
+    prompt: "",
+    flags: "auth login",
+    oauthToken: SIGNED_IN_TOKEN,
+    env: `CLAUDE_CODE_OAUTH_REFRESH_TOKEN=${SIGN_IN_REFRESH_TOKEN}\nCLAUDE_CODE_OAUTH_SCOPES=user:inference user:profile`,
+    // A refresh token needs the scopes it was issued with: without the variable the login refuses and asks for it, and with it the token request asks for those scopes.
+    shows: (view) =>
+      exchanges(view).some((request) => request.form?.["scope"] === "user:inference user:profile")
+        ? "the token request asked for the named scopes"
+        : undefined,
+  },
+  {
+    covers: ["OTEL_METRICS_INCLUDE_ACCOUNT_UUID"],
+    signedIn: true,
+    signIn: true,
+    exact: true,
+    flags: "-p --output-format stream-json --verbose",
+    env: [
+      "CLAUDE_CODE_ENABLE_TELEMETRY=1",
+      ...EXPORTING,
+      "OTEL_METRICS_INCLUDE_ACCOUNT_UUID=0",
+    ].join("\n"),
+    // Signed in to an account, every record names it unless the variable turns that off.
+    shows: (view: Readonly<RunView>): string | undefined => {
+      const records = otlpRecords(view).filter((record) => record.kind !== "resource");
+
+      return bearing(view, SIGNED_IN_TOKEN).length > 0 &&
+        records.length > 0 &&
+        records.every((record) => record.attributes["user.account_uuid"] !== MOCK_ACCOUNT_UUID)
+        ? "signed in, and no record names the account"
+        : undefined;
+    },
   },
 ];

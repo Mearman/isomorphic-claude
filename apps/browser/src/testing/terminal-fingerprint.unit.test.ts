@@ -10,7 +10,7 @@ import type { TerminalView } from "../../e2e/terminal-run.ts";
 
 /** A terminal run's view with the given screen and terminal output. */
 function view(screen: string, tty: string): TerminalView {
-  return { screens: { prompt: screen }, tty, requests: [], status: "exit 0" };
+  return { screens: { prompt: screen }, tty, requests: [], status: "exit 0", files: "" };
 }
 
 describe("steadyScreen", () => {

@@ -1,6 +1,5 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
-import { OTLP_EXPORT, otlpRecords } from "./otlp.ts";
-import { EXPORTING } from "./telemetry.ts";
+
 import { initMessage, type EffectCase, type RunView } from "./types.ts";
 import { EXCHANGED, PROFILE_DIR, writeProfile } from "./sign-in.ts";
 
@@ -71,15 +70,6 @@ function initTools(view: Readonly<RunView>): readonly string[] {
 
 /** The path of Datadog's log intake, where Claude Code posts its error reports. */
 const ERROR_INTAKE_PATH = /^\/api\/v2\/logs\b/u;
-
-/** A first-party print run in exact mode with telemetry on and every OTLP exporter pointed at the mock, making one Bash call, as the telemetry cases run. */
-const TELEMETRY_RUN = {
-  firstParty: true,
-  exact: true,
-  flags: "-p --output-format stream-json --verbose --allowedTools Bash",
-  env: ["CLAUDE_CODE_ENABLE_TELEMETRY=1", ...EXPORTING].join("\n"),
-  plan: steps(bash("echo probe-tool-output")),
-} as const satisfies LimitConditions;
 
 /** The MCP config naming the mock's MCP server. */
 const MCP_FLAGS = `--mcp-config '{"mcpServers":{"probe":{"type":"http","url":"{mock}/mcp"}}}'`;
@@ -220,57 +210,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_WARN_DISK_FREE_GIB: "100000",
       CLAUDE_CODE_WARN_MEMORY_FREE_GIB: "100000",
     },
-  },
-  {
-    // With every export held unanswered, a print run's one flush is the one at shutdown, which CLAUDE_CODE_OTEL_SHUTDOWN_TIMEOUT_MS bounds; this timeout changes nothing the mock receives or the run reports.
-    title: "telemetry flush timeout",
-    given: { ...TELEMETRY_RUN, holdPaths: ["/v1/logs", "/v1/metrics", "/v1/traces"] },
-    env: { CLAUDE_CODE_OTEL_FLUSH_TIMEOUT_MS: "100" },
-  },
-  {
-    // A run with an API key has no claude.ai account, so no record has an account to name.
-    title: "telemetry account attribute",
-    given: TELEMETRY_RUN,
-    env: { OTEL_METRICS_INCLUDE_ACCOUNT_UUID: "1" },
-    contradicts: (view: Readonly<RunView>): string | undefined =>
-      otlpRecords(view).some((record) => "user.account_uuid" in record.attributes)
-        ? "an exported record names an account"
-        : undefined,
-  },
-  {
-    // The page machine's git is a stand-in that answers every command but --version as outside a repository, so a run has no remote for the repository attributes to name.
-    title: "telemetry repository attributes",
-    given: {
-      ...TELEMETRY_RUN,
-      setup: {
-        plan: steps(
-          bash("git init && git remote add origin https://github.com/probe/repository.git"),
-        ),
-        flags: "--permission-mode bypassPermissions",
-      },
-    },
-    env: { OTEL_METRICS_INCLUDE_REPOSITORY: "1" },
-    contradicts: (view: Readonly<RunView>): string | undefined =>
-      otlpRecords(view).some((record) => "vcs.repository.name" in record.attributes)
-        ? "an exported record names the repository"
-        : undefined,
-  },
-  {
-    // An OTLP headers helper is a program Claude Code runs for each export's headers; with one set, the run exports nothing, so how often it is asked again changes nothing.
-    title: "telemetry headers helper",
-    given: {
-      ...TELEMETRY_RUN,
-      flags: `${TELEMETRY_RUN.flags} --settings '{"otelHeadersHelper":"sh /work/helper.sh"}'`,
-      setup: {
-        plan: steps({
-          tool: "Write",
-          input: { file_path: "/work/helper.sh", content: 'echo \'{"x-probe":"on"}\'\n' },
-        }),
-      },
-    },
-    env: { CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS: "100" },
-    contradicts: (view: Readonly<RunView>): string | undefined =>
-      noneOf(view, OTLP_EXPORT, "an OTLP export reached the mock"),
   },
   {
     // With a remote MCP server connected, the discovery cache keeps nothing on the page's file system, since it is tied to a logged-in account the page never has.

@@ -2,8 +2,9 @@ import type { Page } from "playwright-core";
 import { startMockMessages, type MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
 import { chooseKind, setGateway, waitForPage, type Outcome } from "./driver.ts";
+import { SIGNED_IN_TOKEN } from "./effect-cases/types.ts";
 import { runWith } from "./effects.e2e.ts";
-import { TERMINAL_CASES } from "./terminal-cases/cases.ts";
+import { SIGN_IN_PROMPT, TERMINAL_CASES } from "./terminal-cases/cases.ts";
 import { terminalFingerprint } from "./terminal-cases/fingerprint.ts";
 import { terminalSlice } from "./terminal-cases/slices.ts";
 import type { TerminalCase, TerminalConditions } from "./terminal-cases/types.ts";
@@ -40,11 +41,62 @@ function assertionOf(terminalCase: Readonly<TerminalCase>): string {
     : `[limit] ${terminalCase.title}: an interactive run shows the failure`;
 }
 
+/** Whether this run makes the claude.ai sign-in check: a whole run does, of a run in parts the part that starts at the first case, and any run with a case under Claude Code's own sign-in, which the check leaves signed in. */
+const SIGNS_IN =
+  (process.env["TERMINAL_SLICE"] ?? "0:").startsWith("0:") ||
+  CHOSEN.some((terminalCase) => terminalCase.kind === "effect" && terminalCase.signIn === true);
+
+/** The assertion of the sign-in check. */
+const SIGN_IN_ASSERTION =
+  "[sign-in] `claude auth login` for a claude.ai account at the page's terminal completes against the mock: the code the person pastes back is traded for a token through the page server's relay, and the CLI reads the account with it";
+
 /** The assertions of the terminal effects flow, in the order they run. */
 export const ASSERTIONS: readonly string[] = [
   "the first interactive run of the page reaches its prompt",
+  ...(SIGNS_IN ? [SIGN_IN_ASSERTION] : []),
   ...CHOSEN.map(assertionOf),
 ];
+
+/** The code the case hands the CLI's callback, as the sign-in service would. */
+const SIGN_IN_CODE = "mock-authorisation-code";
+
+/**
+ * Signs in to a claude.ai account with `claude auth login` at the page's terminal, doing the person's part (see `completeSignIn`: the address it prints sends the code to the sign-in service's own page, so the code is pasted back), and checks that it completed: the CLI said so, traded the code for the mock's token and read the account's profile with it.
+ */
+async function signInAtTerminal(page: Page, mock: MockMessages): Promise<Outcome> {
+  await setCredential(page, false, true);
+  if ((await page.getAttribute("#exact", "aria-pressed")) !== "true") await page.click("#exact");
+  const view = await runAtTerminal(
+    page,
+    mock,
+    {
+      flags: "auth login --claudeai",
+      env: "CLAUDE_CODE_FULL_SIGN_IN_LINK=1",
+      steps: [],
+      stopAt: SIGN_IN_PROMPT,
+      signIn: { code: SIGN_IN_CODE },
+    },
+    false,
+  );
+  await page.click("#exact");
+  const traded = view.requests.some(
+    (request) =>
+      request.form?.["grant_type"] === "authorization_code" &&
+      request.form["code"] === SIGN_IN_CODE,
+  );
+  const read = view.requests.some(
+    (request) =>
+      request.url.startsWith("/api/oauth/profile") &&
+      request.auth.authorization === `Bearer ${SIGNED_IN_TOKEN}`,
+  );
+  const said = (view.screens["exit"] ?? "").includes("Login successful");
+
+  return {
+    name: SIGN_IN_ASSERTION,
+    ok: traded && read && said && view.status === "exit 0",
+    detail: `status "${view.status}", callback ${view.screens["callback"] ?? "(none)"}, code traded ${String(traded)}, profile read ${String(read)}; screens ${JSON.stringify(view.screens).slice(0, 1200)}`,
+  };
+}
 
 /** The words of flags under test, as typed. */
 function flagText(flags: Readonly<Record<string, string>> | undefined): string {
@@ -83,12 +135,13 @@ function joined(first: string | undefined, second: string, separator: string): s
 /** A made-up key of the shape an Anthropic API key has, for the runs that address the Anthropic API, whose relay the harness points at the shared mock. */
 const FIRST_PARTY_KEY = "sk-ant-api03-terminal-probe-key";
 
-/** Sets the credential to an API key when `firstParty`, else to the gateway, changing it only when it differs. */
-async function setCredential(page: Page, firstParty: boolean): Promise<void> {
-  const keyed = (await page.$("#credential")) !== null;
-  if (firstParty && !keyed) await chooseKind(page, "apiKey");
-  if (!firstParty && keyed) await chooseKind(page, "gateway");
-  if (firstParty) await page.fill("#credential", FIRST_PARTY_KEY);
+/** Sets the credential kind: Claude Code's own sign-in when `signIn`, an API key when `firstParty`, else the gateway, changing it only when it differs. */
+async function setCredential(page: Page, firstParty: boolean, signIn: boolean): Promise<void> {
+  const kind = signIn ? "signIn" : firstParty ? "apiKey" : "gateway";
+  if (!((await page.textContent("#credential-kind")) ?? "").includes(kind)) {
+    await chooseKind(page, kind);
+  }
+  if (kind === "apiKey") await page.fill("#credential", FIRST_PARTY_KEY);
 }
 
 /** Resets the page and sends one printed message under which the mock makes the tool calls `plan` scripts, then turns the terminal back on. */
@@ -98,7 +151,7 @@ async function prepare(page: Page, plan: NonNullable<TerminalConditions["setup"]
     await page.click("#reset");
     await page.click("#interactive");
     await setGateway(page, mock.port);
-    await setCredential(page, false);
+    await setCredential(page, false, false);
     await page.fill("#flags", SETUP_PERMISSIONS);
     await page.fill("#env", "");
     await page.fill("#prompt", "prepare");
@@ -137,7 +190,7 @@ async function runUnder(
   const mockUrl = `http://127.0.0.1:${String(mock.port)}`;
   if (conditions.setup !== undefined) await prepare(page, conditions.setup);
   await setGateway(page, mock.port);
-  await setCredential(page, conditions.firstParty === true);
+  await setCredential(page, conditions.firstParty === true, conditions.signIn === true);
   if (conditions.commands !== undefined) {
     await page.click("#interactive");
     await conditions.commands.reduce(async (earlier, words) => {
@@ -166,6 +219,7 @@ async function runUnder(
         exits: conditions.exits,
         keep: conditions.setup !== undefined,
         stops: conditions.stops,
+        signIn: conditions.completeSignIn,
       },
       false,
     );
@@ -196,6 +250,7 @@ async function runCase(
               ? {}
               : { firstParty: terminalCase.firstParty }),
             ...(terminalCase.stops === undefined ? {} : { stops: terminalCase.stops }),
+            ...(terminalCase.signIn === undefined ? {} : { signIn: terminalCase.signIn }),
             flags: terminalCase.givenFlags ?? "",
             ...((terminalCase.commandsWithout ?? terminalCase.commands) === undefined
               ? {}
@@ -207,6 +262,9 @@ async function runCase(
                   ...(terminalCase.flags === undefined ? {} : { flags: terminalCase.flags }),
                   ...(terminalCase.stopAt === undefined ? {} : { stopAt: terminalCase.stopAt }),
                   ...(terminalCase.exits === undefined ? {} : { exits: terminalCase.exits }),
+                  ...(terminalCase.completeSignIn === undefined
+                    ? {}
+                    : { completeSignIn: terminalCase.completeSignIn }),
                 }),
             env: terminalCase.given ?? "",
           }
@@ -267,7 +325,11 @@ async function runCase(
  */
 export async function runTerminalEffects(): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
-  const harness = await startHarness({ mock: ["text"], anthropicUpstreamMock: 0 });
+  // The shared mock stands for Anthropic's services, the sign-in service's token endpoint among them, so a sign-in a case completes gets a token.
+  const harness = await startHarness({
+    mock: [{ script: "text", oauthToken: SIGNED_IN_TOKEN }],
+    anthropicUpstreamMock: 0,
+  });
   try {
     const [mock] = harness.mocks;
     if (mock === undefined) throw new Error("the harness started no mock");
@@ -283,6 +345,17 @@ export async function runTerminalEffects(): Promise<Outcome[]> {
       ok: warm.status === "exit 0",
       detail: `status "${warm.status}"`,
     });
+    if (SIGNS_IN) {
+      outcomes.push(
+        await signInAtTerminal(page, mock).catch((error: unknown): Outcome => ({
+          name: SIGN_IN_ASSERTION,
+          ok: false,
+          detail: String(error).slice(0, 1500),
+        })),
+      );
+      if ((await page.locator("#stop").count()) > 0) await page.click("#stop");
+      await setCredential(page, false, false);
+    }
     await CHOSEN.reduce(async (earlier, terminalCase) => {
       await earlier;
       const outcome = await runCase(page, mock, terminalCase).catch((error: unknown): Outcome => ({
