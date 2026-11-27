@@ -81,6 +81,14 @@ The CLI's tools run wherever the provider they are given runs. To put them in a 
 
 Programs run in the background: a started program returns at once, its output is read by cursor, its input is written while it runs, a signal reaches it and everything it started, and the agent ends what a client started when that client disconnects. At most `--max-processes` programs are held at once, and output a client leaves unread past a bound is dropped and reported as dropped. The in-memory provider, which runs a program to completion inside the call that starts it, says so through its host information, and the CLI's background Bash then yields a finished program; a page run on a sandbox agent has background programs as the agent does.
 
+### Sessions
+
+A session is a stored conversation: its turns, its files and the id Claude Code resumes. Its name is the `session` in the address (`?session=name`, `default` without it), and every tab that opens the same name reads and writes the same session, so one session can be open in several tabs at once. A tab shows what another tab wrote without a reload, and either tab can send the next message.
+
+New session starts another session in the same tab, stored under its own name. The one that was shown is parked, not stopped: its run keeps going in its own frame, and its status shows in the switcher beside each session's name. Pressing a session's name shows it again. Each session has its own transcript, files and conversation id, and a message runs on the session that is shown.
+
+A run lives in a frame of the tab that started it, so a session keeps running while another session is shown, and it ends when its run ends, when Stop is pressed while it is shown, when the tab is reloaded or closed, or when the page server stops. A reload or a closed tab ends the runs of that tab; what a run had stored stays in the session, and the next message on it resumes the conversation. The sign-in Claude Code made is held in the tab's memory and is shared by the sessions of that tab.
+
 ## Limits
 
 - A message runs Claude Code in print mode (`-p`), one prompt per run, unless the Exact arguments toggle hands you the whole command (see What the page passes) or the Terminal toggle is on: then it starts interactive in a terminal the page draws (`@xterm/xterm`), with the renderer's native segmenter (`Bun.ant.CellSegmenter`) written in JavaScript in `packages/node-shims/src/bun/cell-segmenter.ts`. The transcript takes an interactive run's turns from the session records Claude Code writes: turn the Terminal toggle off to read them, and the next printed message continues that conversation. An interactive run ends at `/exit`, Stop or its time limit, and starts a conversation of its own rather than resuming the printed messages' one.

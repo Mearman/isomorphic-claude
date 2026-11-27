@@ -251,6 +251,7 @@ jobs:
               version: "2.1.332",
             }
           - { script: "e2e:storage", browser: true }
+          - { script: "e2e:sessions", browser: true }
           - { script: "e2e:versions", browser: true }
           - { script: "e2e:calls", bundle: true }
           - { script: "e2e:remote", bundle: true }

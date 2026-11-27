@@ -20,6 +20,7 @@ createRoot(root).render(
       listReleases={createPageLister()}
       initialCode={codeFromSearch(window.location.search)}
       session={session}
+      openSession={async (name) => createPageSession(await openSession(name))}
     />
   </StrictMode>,
 );
