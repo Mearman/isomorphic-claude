@@ -412,9 +412,16 @@ describe("sessions running at once in one page", () => {
 
   it("parks a running session when a new one starts, and the new one can run beside it", () => {
     const first = running();
-    const second = apply(first, { type: "new-session" }, { type: "draft", value: "second" }, send);
+    const second = apply(
+      first,
+      { type: "new-session", name: "two" },
+      { type: "draft", value: "second" },
+      send,
+    );
 
     expect(second.background).toHaveLength(1);
+    expect(second.name).toBe("two");
+    expect(second.background[0]?.name).toBe("default");
     expect(second.background[0]?.run?.id).toBe(first.run?.id);
     expect(second.run?.id).not.toBe(first.run?.id);
     expect(second.turns.map((turn) => turn.prompt)).toEqual(["second"]);
@@ -424,7 +431,12 @@ describe("sessions running at once in one page", () => {
   it("gives a frame that names a parked run to that session, and ends only that run", () => {
     const first = running();
     const parked = first.run?.id ?? 0;
-    const second = apply(first, { type: "new-session" }, { type: "draft", value: "second" }, send);
+    const second = apply(
+      first,
+      { type: "new-session", name: "two" },
+      { type: "draft", value: "second" },
+      send,
+    );
     const message: FrameMessage = {
       type: "done",
       out: { stdout: lines(init, assistant("one")), stderr: "" },
@@ -444,7 +456,7 @@ describe("sessions running at once in one page", () => {
   it("switches to a parked session and parks the one shown, running or not", () => {
     const second = apply(
       running(),
-      { type: "new-session" },
+      { type: "new-session", name: "two" },
       { type: "draft", value: "second" },
       send,
     );
@@ -459,7 +471,7 @@ describe("sessions running at once in one page", () => {
   it("stops the session shown without ending a parked one", () => {
     const second = apply(
       running(),
-      { type: "new-session" },
+      { type: "new-session", name: "two" },
       { type: "draft", value: "second" },
       send,
       { type: "stop" },

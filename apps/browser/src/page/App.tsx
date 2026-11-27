@@ -84,7 +84,14 @@ function filesOrStarting(files: Readonly<Files>): Files {
 
 /** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. The first message waits for the chosen Claude Code version to load, and falls back to the build-time bundle if anything fails. */
 export function App({ loadCode, listReleases, initialCode, session }: AppProps): ReactElement {
-  const [state, dispatch] = useReducer(reduce, initialCode, initialState);
+  const [state, dispatch] = useReducer(
+    reduce,
+    {
+      ...(initialCode === undefined ? {} : { code: initialCode }),
+      ...(session === undefined ? {} : { name: session.id }),
+    },
+    initialState,
+  );
   // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
   const loadNumber = useRef(0);
   const running = state.run !== null || state.loading !== null;

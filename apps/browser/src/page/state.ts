@@ -47,6 +47,8 @@ export interface Run {
 
 /** One session's own part of the page: what a run on it reads and writes. The session the page shows has these in `State` itself; every other is parked in `State.background`, its run still going. */
 export interface Conversation {
+  /** The name of the stored session this conversation reads and writes. */
+  readonly name: string;
   readonly turns: readonly Turn[];
   readonly files: Files;
   readonly sessionId: string | null;
@@ -58,6 +60,8 @@ export interface Conversation {
 
 /** Everything the page shows. */
 export interface State {
+  /** The name of the stored session the shown conversation reads and writes. */
+  readonly name: string;
   readonly turns: readonly Turn[];
   /** The working files and the CLI's session records, kept between messages. */
   readonly files: Files;
@@ -111,7 +115,7 @@ export type Action =
   | { readonly type: "code-failed"; readonly failed: LoadFailed }
   | { readonly type: "send"; readonly origin: string; readonly session?: string | undefined }
   | { readonly type: "frame"; readonly message: FrameMessage; readonly run?: number }
-  | { readonly type: "new-session" }
+  | { readonly type: "new-session"; readonly name: string }
   | { readonly type: "switch"; readonly index: number }
   | { readonly type: "files"; readonly files: Files }
   | { readonly type: "stop" }
@@ -126,8 +130,12 @@ export const DEFAULT_DRAFT = "Read /work/a.txt and tell me its second line.";
 const ERROR_LIMIT = 160;
 
 /** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). */
-export function initialState(code: CodeChoice = defaultCode): State {
+export function initialState({
+  code = defaultCode,
+  name = "default",
+}: Readonly<{ code?: CodeChoice; name?: string }> = {}): State {
   return {
+    name,
     turns: [],
     files: STARTING_FILES,
     sessionId: null,
@@ -153,13 +161,14 @@ export function initialState(code: CodeChoice = defaultCode): State {
 
 /** The session the page shows, as a parked one. */
 function conversationOf(state: State): Conversation {
-  const { turns, files, sessionId, status, run, terminalRun, recording } = state;
+  const { name, turns, files, sessionId, status, run, terminalRun, recording } = state;
 
-  return { turns, files, sessionId, status, run, terminalRun, recording };
+  return { name, turns, files, sessionId, status, run, terminalRun, recording };
 }
 
-/** A fresh session: the starting files and no conversation to resume. */
-const FRESH: Conversation = {
+/** A fresh session called `name`: the starting files and no conversation to resume. */
+const fresh = (name: string): Conversation => ({
+  name,
   turns: [],
   files: STARTING_FILES,
   sessionId: null,
@@ -167,13 +176,14 @@ const FRESH: Conversation = {
   run: null,
   terminalRun: null,
   recording: null,
-};
+});
 
-/** Parks the session shown, running or not, and shows a fresh one. */
-function newSession(state: State): State {
+/** Parks the session shown, running or not, and shows a fresh one stored under `name`, which no session of the page already has. */
+function newSession(state: State, name: string): State {
   if (state.loading !== null) return state;
+  if (state.name === name || state.background.some((parked) => parked.name === name)) return state;
 
-  return { ...state, ...FRESH, background: [...state.background, conversationOf(state)] };
+  return { ...state, ...fresh(name), background: [...state.background, conversationOf(state)] };
 }
 
 /** Shows the parked session at `index` and parks the one shown in its place. */
@@ -426,7 +436,7 @@ export function reduce(state: State, action: Action): State {
         ? receive(state, action.message)
         : receiveParked(state, action.run, action.message);
     case "new-session":
-      return newSession(state);
+      return newSession(state, action.name);
     case "switch":
       return switchTo(state, action.index);
     case "files":
