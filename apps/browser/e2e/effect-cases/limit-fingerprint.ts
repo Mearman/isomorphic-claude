@@ -21,6 +21,17 @@ const VARIABLE_LENGTH = /<duration_ms>\d+<\/duration_ms>/u;
 /** Request headers whose numbers are how long something took, which differ between identical runs: the earlier tools' durations. */
 const TIMED_HEADERS: ReadonlySet<string> = new Set(["x-claude-code-prev-tool-durations"]);
 
+/** The prefixes of the plugin listings and marketplace downloads the CLI fetches in the background, which a short run may end before it has: whether one shows in a run's calls says how long the run lasted, not what a setting did. */
+const BACKGROUND_FETCHES: readonly string[] = [
+  "/api/directory/plugins",
+  "/claude-code-releases/plugins/",
+];
+
+/** Whether a request is one of the CLI's background plugin fetches, which two identical runs do not both make. */
+export function isBackgroundFetch(url: string): boolean {
+  return BACKGROUND_FETCHES.some((prefix) => url.startsWith(prefix));
+}
+
 /** The init line's fields that name one run rather than what the CLI started with. */
 const RUN_FIELDS: ReadonlySet<string> = new Set(["session_id", "uuid"]);
 
@@ -61,7 +72,13 @@ export function fingerprint(
   const turns = view.requests.filter(
     (request) => request.toolCount > 0 && request.url.startsWith("/v1/messages"),
   );
-  const endpoints = [...new Set(view.requests.map(({ method, url }) => `${method} ${url}`))].sort();
+  const endpoints = [
+    ...new Set(
+      view.requests
+        .filter(({ url }) => !isBackgroundFetch(url))
+        .map(({ method, url }) => `${method} ${url}`),
+    ),
+  ].sort();
   const init = Object.entries(initMessage(view.raw) ?? {}).filter(([key]) => !RUN_FIELDS.has(key));
   const perTurn = turns.flatMap((request, turn) => {
     // The size of the body catches a change no other part holds, but says nothing of a request that carries a part of varying length, or of a compressed body, whose size follows the identifiers in it.

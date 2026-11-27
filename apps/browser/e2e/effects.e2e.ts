@@ -414,7 +414,9 @@ async function runCase(
         env: `CLAUDE_CODE_OAUTH_REFRESH_TOKEN=${SIGN_IN_REFRESH_TOKEN}\nCLAUDE_CODE_OAUTH_SCOPES=${SIGN_IN_SCOPES}`,
       });
       if (!run.raw.includes("Login successful")) {
-        throw new Error(`the sign-in before the case did not complete: ${run.status}`);
+        throw new Error(
+          `the sign-in before the case did not complete: ${run.status}; output tail ${JSON.stringify(run.raw.slice(-400))}`,
+        );
       }
     } finally {
       await login.close();
@@ -684,11 +686,12 @@ export async function runEffects(): Promise<Outcome[]> {
       });
     };
 
-    // The cases run in groups, each on a browser of its own, so that no single browser is asked to keep going indefinitely; a group is long enough that the load of the Claude Code bundle, which a new browser repeats, stays a small part of the run.
+    // The cases run in groups, each on a browser of its own, so that no single browser is asked to keep going indefinitely, and a case that signs in first starts a group, because a second `auth login` in one browser never ends; a group is long enough that the load of the Claude Code bundle, which a new browser repeats, stays a small part of the run.
     const groups = chosen().reduce<EffectCase[][]>((all, effect) => {
       const last = all.at(-1);
-      if (last === undefined || last.length >= CASES_PER_BROWSER) all.push([effect]);
-      else last.push(effect);
+      if (last === undefined || last.length >= CASES_PER_BROWSER || effect.signedIn === true) {
+        all.push([effect]);
+      } else last.push(effect);
 
       return all;
     }, []);

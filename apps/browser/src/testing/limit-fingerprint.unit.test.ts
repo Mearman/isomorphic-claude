@@ -145,4 +145,20 @@ describe("fingerprint", () => {
       ),
     ).toEqual(["files", "tool results", "turn 0 toolDescriptions"]);
   });
+
+  it("leaves out the plugin fetches a run makes in the background, which an identical run may not", () => {
+    const base = view("system", FIRST, "beta");
+    const [turn] = base.requests;
+    if (turn === undefined) throw new Error("the view has no request");
+    const background = [
+      "/api/directory/plugins?limit=500",
+      "/claude-code-releases/plugins/x/latest",
+    ];
+    const fetched: RunView = {
+      ...base,
+      requests: [...background.map((url) => ({ ...turn, method: "GET", url })), turn],
+    };
+
+    expect(differences(fingerprint(base), fingerprint(fetched))).toEqual([]);
+  });
 });

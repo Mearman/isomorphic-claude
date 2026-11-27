@@ -1,3 +1,4 @@
+import { isBackgroundFetch } from "../effect-cases/limit-fingerprint.ts";
 import type { TerminalView } from "../terminal-run.ts";
 
 /** Parts of a screen that differ between two identical runs: the time a turn took and ended, session identifiers, the bullet that blinks beside a running tool, trailing blanks and blank rows. */
@@ -50,7 +51,13 @@ export function terminalFingerprint(
       ([name, screen]) => [`screen ${name}`, steadyScreen(screen)] as const,
     ),
     ["control sequences", sequenceKinds(view.tty).join(" ")],
-    ["requests", view.requests.map(({ method, url }) => `${method} ${url}`).join(", ")],
+    [
+      "requests",
+      view.requests
+        .filter(({ url }) => !isBackgroundFetch(url))
+        .map(({ method, url }) => `${method} ${url}`)
+        .join(", "),
+    ],
   ];
 
   return Object.fromEntries(parts);

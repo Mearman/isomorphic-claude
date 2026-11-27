@@ -389,7 +389,10 @@ async function follow(
   step: Readonly<Extract<TerminalStep, { kind: "follow" }>>,
 ): Promise<Readonly<Record<string, string>>> {
   await sleep(KEY_PAUSE_MS);
-  await press(page, step.keys);
+  // The last key selects Authenticate in the server's view, which only takes it once the view is drawn: a slow machine draws it later than the keys before it are pressed.
+  await press(page, step.keys.slice(0, -1));
+  await waitForScreen(page, /Authenticate/u);
+  await press(page, step.keys.slice(-1));
   const screen = await waitForScreen(page, step.shows);
   const address = step.link.exec(screen.replaceAll("\n", ""))?.[1];
   let callback = "failed: no sign-in address on the screen";
