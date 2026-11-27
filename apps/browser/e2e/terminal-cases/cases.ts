@@ -278,12 +278,13 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   {
     kind: "effect",
     covers: ["DISABLE_LOGOUT_COMMAND"],
+    // Signed in, Claude Code offers /logout and not /login; the variable takes /logout away and, with nobody to sign out, leaves neither.
+    signIn: true,
     env: "DISABLE_LOGOUT_COMMAND=1",
     steps: [commandList("/log", "commands")],
     shows: ({ screens }) =>
-      /\/login\s/u.test(screens["commands"] ?? "") &&
-      screens["commands"]?.includes("/logout") !== true
-        ? "/logout was not offered"
+      screens["commands"] !== undefined && !screens["commands"].includes("/logout")
+        ? "/logout was not offered to a signed-in run"
         : undefined,
   },
   {
@@ -418,14 +419,37 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     shows: /^exit 1/u,
   },
   {
-    kind: "failure",
-    // /share and the session surveys are off while non-essential traffic is, and with it allowed an interactive run draws nothing, so neither setting has anywhere to act.
-    title: "an interactive run with non-essential traffic allowed draws nothing",
-    env: { CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1", CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1" },
+    kind: "effect",
+    covers: ["CLAUDE_CODE_ENABLE_SHARE_BUNDLE"],
+    // Non-essential traffic is what turns /share off.
     given: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\nDISABLE_TELEMETRY=",
-    heldMs: HELD_WATCH_MS,
-    // The status after the run is stopped, then a screen with nothing on it.
-    shows: /^stopped\s*$/u,
+    env: "CLAUDE_CODE_ENABLE_SHARE_BUNDLE=1",
+    // With the variable /share opens the feedback dialog and offers to share the whole conversation; without it the command is disabled while non-essential traffic is off, and nothing opens.
+    steps: [
+      {
+        kind: "command",
+        text: "/share",
+        waitFor: /Describe the issue|disabled/iu,
+        capture: "commands",
+      },
+    ],
+    shows: ({ screens }) =>
+      (screens["commands"] ?? "").includes('Describe the issue')
+        ? "/share opened the feedback dialog"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"],
+    // The survey is forced to show after a reply; with the variable no survey question is drawn, without it the question is.
+    given:
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\nDISABLE_TELEMETRY=\nCLAUDE_FORCE_DISPLAY_SURVEY=1",
+    env: "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1",
+    steps: [{ kind: "glance", text: "hello", ms: 6000, capture: "after" }],
+    shows: ({ screens }) =>
+      screens["after"] !== undefined && !screens["after"].includes('How is Claude doing')
+        ? "no survey question was drawn after the reply"
+        : undefined,
   },
   {
     kind: "effect",

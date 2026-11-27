@@ -143,6 +143,18 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
         : undefined,
   },
   {
+    covers: ["ANTHROPIC_PROFILE"],
+    signIn: true,
+    oauthToken: EXCHANGED,
+    setup: { plan: writeProfile },
+    // With no profile named, no active_config file and no profile called `default`, the CLI has nothing to sign in with.
+    env: `ANTHROPIC_CONFIG_DIR=${PROFILE_DIR}\nANTHROPIC_PROFILE=probe-profile`,
+    shows: (view) =>
+      exchanges(view).length > 0 && bearing(view, EXCHANGED).length > 0
+        ? "the named profile's identity token was exchanged and the model called with the exchanged token"
+        : undefined,
+  },
+  {
     covers: ["CLAUDE_CODE_API_KEY_HELPER_TTL_MS"],
     signIn: true,
     flags: `--settings '${JSON.stringify({ apiKeyHelper: COUNTING_HELPER })}'`,

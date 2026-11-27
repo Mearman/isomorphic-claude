@@ -557,6 +557,32 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         : undefined,
   },
   {
+    covers: ["NO_PROXY"],
+    // With the proxies at a port nothing listens on the run sends nothing; a no-proxy list of every host sends the request past them, so it reaches the mock.
+    env: "HTTPS_PROXY=http://127.0.0.1:9\nHTTP_PROXY=http://127.0.0.1:9\nNO_PROXY=*",
+    shows: ({ requests, status }: Readonly<RunView>): string | undefined =>
+      status === "exit 0" && requests.length > 0
+        ? "the request went past the unreachable proxies to the mock"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS"],
+    // Two fetches of one address, a model turn apart: a page the CLI keeps for a quarter of an hour is fetched once, and with the lifetime cut to a millisecond it is fetched again. An Anthropic host is one the page server relays, to the mock here.
+    flags: "--permission-mode dontAsk --allowedTools WebFetch",
+    env: "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS=1",
+    plan: ({ results }: Readonly<StepContext>): Step | undefined =>
+      results.length < 2
+        ? {
+            tool: "WebFetch",
+            input: { url: "https://api.anthropic.com/cached-page", prompt: "probe" },
+          }
+        : undefined,
+    shows: ({ requests }: Readonly<RunView>): string | undefined =>
+      requests.filter((request) => request.url.startsWith("/cached-page")).length === 2
+        ? "the page was fetched again once its cache lifetime had passed"
+        : undefined,
+  },
+  {
     covers: ["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"],
     env: "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
     shows: ({ requests }: Readonly<RunView>): string | undefined =>

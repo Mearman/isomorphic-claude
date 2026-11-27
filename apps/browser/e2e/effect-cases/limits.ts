@@ -1,7 +1,6 @@
 import type { Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 
 import { initMessage, type EffectCase, type RunView } from "./types.ts";
-import { EXCHANGED, PROFILE_DIR, writeProfile } from "./sign-in.ts";
 
 /** The conditions a recorded reason states, given to both runs of a limit case: what the page, the mock model and the scripted tool calls do whether or not the settings under test are given. */
 export type LimitConditions = Omit<EffectCase, "covers" | "shows">;
@@ -112,7 +111,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
       CLAUDE_CODE_BRIDGE_SESSION_ID: "probe-bridge",
       CLAUDE_CODE_DISABLE_SHIP: "1",
       CLAUDE_CODE_DISABLE_ULTRAREVIEW_TRUST_CHECK: "1",
-      CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX: "probe",
     },
     flags: { "--remote-control-session-name-prefix": "probe" },
@@ -158,18 +156,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // A federation profile written as the Workload Identity Federation reference lays it out, named by ANTHROPIC_PROFILE under Claude Code's own sign-in, is read (the run's init changes) but signs nothing in: the run ends not logged in having made no request, no token exchange among them.
-    title: "a named Anthropic profile",
-    given: {
-      signIn: true,
-      oauthToken: EXCHANGED,
-      setup: { plan: writeProfile },
-      env: `ANTHROPIC_CONFIG_DIR=${PROFILE_DIR}`,
-    },
-    env: { ANTHROPIC_PROFILE: "probe-profile" },
-    refused: true,
-  },
-  {
     // Each of these acts on an account service or a package manager update the page's runs never reach: the run authenticates with the page's own key and reaches only the mock.
     title: "sign-in and account settings",
     env: {
@@ -181,7 +167,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     // Each of these switches a report, a survey or a check that leaves no trace in what reaches the mock.
     title: "reporting and feedback settings",
     env: {
-      CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
       CLAUDE_CODE_SEND_FEEDBACK: "1",
     },
   },
@@ -259,20 +244,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY: "1" },
   },
   {
-    // The page hosts the run and allows each WebFetch it asks for, but the fetch goes through Node's https, which the shims do not provide, so neither of two fetches of one address downloads anything for the cache to keep.
-    title: "WebFetch cache",
-    given: {
-      host: {},
-      plan: steps(
-        { tool: "WebFetch", input: { url: "https://example.com/cached", prompt: "probe" } },
-        { tool: "WebFetch", input: { url: "https://example.com/cached", prompt: "probe" } },
-      ),
-    },
-    env: { CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS: "100" },
-    contradicts: ({ toolResults }: Readonly<RunView>): string | undefined =>
-      toolResults.some((result) => !result.isError) ? "a WebFetch call returned a page" : undefined,
-  },
-  {
     // Auto mode reports its safety check unavailable and asks no classifier, so the model it would use and the server switch change nothing.
     title: "auto mode",
     given: { flags: "--permission-mode auto", plan: steps(bash("echo hi")) },
@@ -348,13 +319,6 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
     status: "exit 1",
     env: { CLAUDE_CODE_STARTUP_FAILURE_RESULTS: "1" },
-  },
-  {
-    // With the proxies at a port nothing listens on the run sends nothing, and a no-proxy list of every host does not let it past.
-    title: "proxy bypass list",
-    given: { env: "HTTPS_PROXY=http://127.0.0.1:9\nHTTP_PROXY=http://127.0.0.1:9" },
-    status: "exit 1",
-    env: { NO_PROXY: "*" },
   },
   {
     // A background subagent whose reply is held reports the same session states with the variable at 0 as without it.

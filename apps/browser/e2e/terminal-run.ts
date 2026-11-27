@@ -380,6 +380,9 @@ async function visitLoopback(address: string): Promise<string> {
   });
 }
 
+/** How long the prompt has to come back after the first Escape that leaves the dialog a sign-in followed. */
+const FOLLOW_ESCAPE_MS = 3_000;
+
 /** Does a `follow` step after its text is typed; see `TerminalStep`. */
 async function follow(
   page: Page,
@@ -402,8 +405,13 @@ async function follow(
   await waitForScreen(page, step.waitFor).catch(() => undefined);
   await sleep(SETTLE_MS);
   const read = { [step.capture]: await screenOf(page), [`${step.capture}-callback`]: callback };
-  await press(page, ["Escape", "Escape"]);
-  await waitForScreen(page, PROMPT_FOOTER);
+  // A dialog that closed itself once the sign-in came back leaves the prompt, where a second Escape would open the rewind picker: one Escape leaves a dialog still open, and a second only if the prompt has not come back.
+  await press(page, ["Escape"]);
+  const closed = await waitForScreen(page, PROMPT_FOOTER, FOLLOW_ESCAPE_MS).catch(() => undefined);
+  if (closed === undefined) {
+    await press(page, ["Escape"]);
+    await waitForScreen(page, PROMPT_FOOTER);
+  }
 
   return read;
 }
