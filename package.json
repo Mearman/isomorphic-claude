@@ -60,6 +60,7 @@
     "e2e:machine": "pnpm --filter claude-browser run e2e:machine",
     "e2e:remote": "pnpm --filter claude-browser run e2e:remote",
     "e2e:remote-effects": "pnpm --filter claude-browser run e2e:remote-effects",
+    "e2e:sessions": "pnpm --filter claude-browser run e2e:sessions",
     "e2e:storage": "pnpm --filter claude-browser run e2e:storage",
     "e2e:terminal": "pnpm --filter claude-browser run e2e:terminal",
     "e2e:terminal-effects": "pnpm --filter claude-browser run e2e:terminal-effects",

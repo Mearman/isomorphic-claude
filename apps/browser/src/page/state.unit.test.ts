@@ -465,6 +465,8 @@ describe("a run the page hosts as an SDK host", () => {
     );
     expect(terminal.run?.host).toBeNull();
     expect(terminal.run?.scenario.stdin).toBeUndefined();
+  });
+});
 
 describe("sessions running at once in one page", () => {
   /** A page with a run in flight on its first session. */

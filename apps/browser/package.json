@@ -50,6 +50,7 @@
     "e2e:machine": "node e2e/machine.ts",
     "e2e:remote": "node e2e/remote.ts",
     "e2e:remote-effects": "node e2e/remote-effects.ts",
+    "e2e:sessions": "node e2e/sessions.ts",
     "e2e:storage": "node e2e/storage.ts",
     "e2e:terminal": "node e2e/terminal.ts",
     "e2e:terminal-effects": "node e2e/terminal-effects.ts",

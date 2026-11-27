@@ -10,11 +10,14 @@ import {
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
 import type { CodeLoader, ReleaseLister } from "./latest/loader.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
+import type { TerminalInput } from "claude-runtime/host/protocol.ts";
 import type { PageSession } from "./persistence.ts";
+import type { Run } from "./state.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
+import { Sessions } from "./shell/Sessions.tsx";
 import { Toggle } from "./controls/Toggle.tsx";
 import { TerminalView } from "./shell/TerminalView.tsx";
-import { createInputChannel, createTerminalLink } from "./terminal-link.ts";
+import { createInputChannel, createTerminalLink, type Channel } from "./terminal-link.ts";
 import { HostPanel } from "./shell/HostPanel.tsx";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
@@ -39,7 +42,32 @@ export interface AppProps {
   readonly initialCode?: CodeChoice;
   /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
   readonly session?: PageSession;
+  /** Opens the stored session called `name`, for a session this tab starts beside the first; without it the tab holds one session. */
+  readonly openSession?: (name: string) => Promise<PageSession>;
 }
+
+/** One run's frame, whose messages carry the number of the run they came from, so the page tells a session shown from one that runs parked. */
+function LiveRun({
+  run,
+  onFrame,
+  input,
+}: Readonly<{
+  run: Run;
+  onFrame: (message: FrameMessage, run: number) => void;
+  input: Channel<TerminalInput> | undefined;
+}>): ReactElement {
+  const onMessage = useCallback(
+    (message: FrameMessage) => {
+      onFrame(message, run.id);
+    },
+    [onFrame, run.id],
+  );
+
+  return <RunnerFrame run={run} onMessage={onMessage} input={input} />;
+}
+
+/** The radix that writes a time as the short text a session name ends in. */
+const BASE_36 = 36;
 
 /** How long the registry and platform must stand still before the releases are listed again, so typing a registry does not ask for each prefix. */
 const LIST_DEBOUNCE_MS = 500;
@@ -84,15 +112,26 @@ function filesOrStarting(files: Readonly<Files>): Files {
 }
 
 /** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. The first message waits for the chosen Claude Code version to load, and falls back to the build-time bundle if anything fails. */
-export function App({ loadCode, listReleases, initialCode, session }: AppProps): ReactElement {
+export function App({
+  loadCode,
+  listReleases,
+  initialCode,
+  session: firstSession,
+  openSession,
+}: AppProps): ReactElement {
   const [state, dispatch] = useReducer(
     reduce,
     {
       ...(initialCode === undefined ? {} : { code: initialCode }),
-      ...(session === undefined ? {} : { name: session.id }),
+      ...(firstSession === undefined ? {} : { name: firstSession.id }),
     },
     initialState,
   );
+  // The stored sessions this tab has opened, by name; the one shown is the session every read and write below goes to.
+  const [stores, setStores] = useState<ReadonlyMap<string, PageSession>>(
+    () => new Map(firstSession === undefined ? [] : [[firstSession.id, firstSession]]),
+  );
+  const session = stores.get(state.name);
   // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
   const loadNumber = useRef(0);
   const running = state.run !== null || state.loading !== null;
@@ -115,7 +154,7 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
   const clock = useRef(0);
   const signature = JSON.stringify([state.turns, state.sessionId]);
   // Until the stored session has been read once, a message or a new conversation would be lost: nothing is saved over a conversation this tab has not seen, and the read would bring it back.
-  const [restored, setRestored] = useState(session === undefined);
+  const [restored, setRestored] = useState(firstSession === undefined);
   const reload = useCallback(() => {
     if (session === undefined) return;
     const started = clock.current;
@@ -176,19 +215,58 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
       hostInput.send({ type: "end" });
     }
   }, [host, hostInput, hostRun]);
-  const onMessage = useCallback(
-    (message: FrameMessage) => {
-      if (session !== undefined && message.type === "done") {
+  // The run the page shows, for a frame to tell it from a run parked behind it.
+  const shownRun = useRef<number | null>(null);
+  useEffect(() => {
+    shownRun.current = state.run?.id ?? null;
+  }, [state.run]);
+  const shownTerminal = useRef<typeof terminal>(undefined);
+  useEffect(() => {
+    shownTerminal.current = terminal;
+  }, [terminal]);
+  const onFrame = useCallback(
+    (message: FrameMessage, run: number) => {
+      const shown = run === shownRun.current;
+      if (shown && session !== undefined && message.type === "done") {
         // The run's last writes may follow the last change this tab heard of: read the files once more.
         filesRefresh.current = session.load().then((snapshot) => {
           dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
         });
       }
-      if (message.type === "tty") terminal?.output.send(message.data);
-      else dispatch({ type: "frame", message });
+      if (message.type === "tty") {
+        if (shown) shownTerminal.current?.output.send(message.data);
+      } else dispatch({ type: "frame", message, run });
     },
-    [session, terminal],
+    [session],
   );
+  // What each parked session's store holds as far as this tab knows: a parked session whose run has ended writes its turns once.
+  const parkedSaved = useRef(new Map<string, string>());
+  useEffect(() => {
+    state.background.forEach((parked) => {
+      const store = stores.get(parked.name);
+      if (store === undefined || parked.run !== null) return;
+      const parkedSignature = JSON.stringify([parked.turns, parked.sessionId]);
+      if (parkedSaved.current.get(parked.name) === parkedSignature) return;
+      parkedSaved.current.set(parked.name, parkedSignature);
+      void store.save({ turns: parked.turns, sessionId: parked.sessionId });
+    });
+  }, [state.background, stores]);
+  const startSession = (): void => {
+    if (openSession === undefined || state.loading !== null) return;
+    const name = `${state.name.replace(/-s[0-9a-z]+$/u, "")}-s${Date.now().toString(BASE_36)}`;
+    void openSession(name).then((store) => {
+      setStores((earlier) => new Map(earlier).set(name, store));
+      stored.current = "";
+      clock.current += 1;
+      setRestored(true);
+      dispatch({ type: "new-session", name });
+    });
+  };
+  const switchSession = (index: number): void => {
+    stored.current = "";
+    clock.current += 1;
+    dispatch({ type: "switch", index });
+  };
   const onStop = useCallback(() => {
     loadNumber.current += 1;
     dispatch({ type: "stop" });
@@ -261,6 +339,22 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
       files={<FileTree files={state.files} />}
       composer={
         <>
+          {openSession === undefined ? null : (
+            <Sessions
+              sessions={[
+                { name: state.name, status: state.status, shown: true },
+                ...state.background.map((parked) => ({
+                  name: parked.name,
+                  status: parked.status,
+                  shown: false,
+                })),
+              ]}
+              onNew={startSession}
+              onSwitch={(index) => {
+                switchSession(index - 1);
+              }}
+            />
+          )}
           <Composer
             draft={state.draft}
             running={running}
@@ -354,11 +448,24 @@ export function App({ loadCode, listReleases, initialCode, session }: AppProps):
         </>
       }
     >
-      <RunnerFrame
-        run={state.run}
-        onMessage={onMessage}
-        input={terminal === undefined ? hostInput : terminal.input}
-      />
+      {[state.run, ...state.background.map((parked) => parked.run)].flatMap((run) =>
+        run === null
+          ? []
+          : [
+              <LiveRun
+                key={run.id}
+                run={run}
+                onFrame={onFrame}
+                input={
+                  run.id === state.run?.id
+                    ? terminal === undefined
+                      ? hostInput
+                      : terminal.input
+                    : undefined
+                }
+              />,
+            ],
+      )}
     </PageFrame>
   );
 }
