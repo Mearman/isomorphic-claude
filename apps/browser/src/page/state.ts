@@ -45,6 +45,17 @@ export interface Run {
   readonly bundle: ChosenBundle;
 }
 
+/** One session's own part of the page: what a run on it reads and writes. The session the page shows has these in `State` itself; every other is parked in `State.background`, its run still going. */
+export interface Conversation {
+  readonly turns: readonly Turn[];
+  readonly files: Files;
+  readonly sessionId: string | null;
+  readonly status: string;
+  readonly run: Run | null;
+  readonly terminalRun: number | null;
+  readonly recording: State["recording"];
+}
+
 /** Everything the page shows. */
 export interface State {
   readonly turns: readonly Turn[];
@@ -83,6 +94,8 @@ export interface State {
   } | null;
   /** How many runs have started; each run's frame is a new process. */
   readonly runs: number;
+  /** The sessions parked behind the one shown, each with its own run, which keeps going while another is shown. */
+  readonly background: readonly Conversation[];
 }
 
 /** What can happen to the page. */
@@ -97,7 +110,9 @@ export type Action =
   | { readonly type: "code-done"; readonly result: LoadResult }
   | { readonly type: "code-failed"; readonly failed: LoadFailed }
   | { readonly type: "send"; readonly origin: string; readonly session?: string | undefined }
-  | { readonly type: "frame"; readonly message: FrameMessage }
+  | { readonly type: "frame"; readonly message: FrameMessage; readonly run?: number }
+  | { readonly type: "new-session" }
+  | { readonly type: "switch"; readonly index: number }
   | { readonly type: "files"; readonly files: Files }
   | { readonly type: "stop" }
   | { readonly type: "interactive"; readonly value: boolean }
@@ -132,6 +147,59 @@ export function initialState(code: CodeChoice = defaultCode): State {
     terminalRun: null,
     recording: null,
     runs: 0,
+    background: [],
+  };
+}
+
+/** The session the page shows, as a parked one. */
+function conversationOf(state: State): Conversation {
+  const { turns, files, sessionId, status, run, terminalRun, recording } = state;
+
+  return { turns, files, sessionId, status, run, terminalRun, recording };
+}
+
+/** A fresh session: the starting files and no conversation to resume. */
+const FRESH: Conversation = {
+  turns: [],
+  files: STARTING_FILES,
+  sessionId: null,
+  status: "idle",
+  run: null,
+  terminalRun: null,
+  recording: null,
+};
+
+/** Parks the session shown, running or not, and shows a fresh one. */
+function newSession(state: State): State {
+  if (state.loading !== null) return state;
+
+  return { ...state, ...FRESH, background: [...state.background, conversationOf(state)] };
+}
+
+/** Shows the parked session at `index` and parks the one shown in its place. */
+function switchTo(state: State, index: number): State {
+  const target = state.background[index];
+  if (target === undefined) return state;
+
+  return {
+    ...state,
+    ...target,
+    background: state.background.map((parked, at) =>
+      at === index ? conversationOf(state) : parked,
+    ),
+  };
+}
+
+/** Applies what a frame posted to the parked session whose run it came from; a message from a run that is not parked is ignored. */
+function receiveParked(state: State, run: number, message: FrameMessage): State {
+  const index = state.background.findIndex((parked) => parked.run?.id === run);
+  const parked = state.background[index];
+  if (parked === undefined) return state;
+  const after = receive({ ...state, ...parked, background: [] }, message);
+
+  return {
+    ...state,
+    background: state.background.map((one, at) => (at === index ? conversationOf(after) : one)),
   };
 }
 
@@ -354,7 +422,13 @@ export function reduce(state: State, action: Action): State {
     case "send":
       return send(state, action.origin, action.session);
     case "frame":
-      return receive(state, action.message);
+      return action.run === undefined || action.run === state.run?.id
+        ? receive(state, action.message)
+        : receiveParked(state, action.run, action.message);
+    case "new-session":
+      return newSession(state);
+    case "switch":
+      return switchTo(state, action.index);
     case "files":
       return withRecorded(state, action.files);
     case "stop":

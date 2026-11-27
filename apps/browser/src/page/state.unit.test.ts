@@ -403,3 +403,69 @@ describe("exact mode", () => {
     expect(state.status).toBe("--verbose is set by the page, so it cannot be an extra flag");
   });
 });
+
+describe("sessions running at once in one page", () => {
+  /** A page with a run in flight on its first session. */
+  function running(): State {
+    return apply(loaded(), send);
+  }
+
+  it("parks a running session when a new one starts, and the new one can run beside it", () => {
+    const first = running();
+    const second = apply(first, { type: "new-session" }, { type: "draft", value: "second" }, send);
+
+    expect(second.background).toHaveLength(1);
+    expect(second.background[0]?.run?.id).toBe(first.run?.id);
+    expect(second.run?.id).not.toBe(first.run?.id);
+    expect(second.turns.map((turn) => turn.prompt)).toEqual(["second"]);
+    expect(second.background[0]?.turns.map((turn) => turn.prompt)).toEqual([DEFAULT_DRAFT]);
+  });
+
+  it("gives a frame that names a parked run to that session, and ends only that run", () => {
+    const first = running();
+    const parked = first.run?.id ?? 0;
+    const second = apply(first, { type: "new-session" }, { type: "draft", value: "second" }, send);
+    const message: FrameMessage = {
+      type: "done",
+      out: { stdout: lines(init, assistant("one")), stderr: "" },
+      exit: 0,
+      files: { "/work/a.txt": "a" },
+      errors: [],
+    };
+    const after = reduce(second, { type: "frame", message, run: parked });
+
+    expect(after.background[0]?.run).toBeNull();
+    expect(after.background[0]?.status).toBe("exit 0");
+    expect(after.background[0]?.sessionId).toBe("sess-1");
+    expect(after.run).not.toBeNull();
+    expect(after.turns[0]?.stdout).toBe("");
+  });
+
+  it("switches to a parked session and parks the one shown, running or not", () => {
+    const second = apply(
+      running(),
+      { type: "new-session" },
+      { type: "draft", value: "second" },
+      send,
+    );
+    const back = reduce(second, { type: "switch", index: 0 });
+
+    expect(back.turns.map((turn) => turn.prompt)).toEqual([DEFAULT_DRAFT]);
+    expect(back.run?.id).toBe(second.background[0]?.run?.id);
+    expect(back.background[0]?.turns.map((turn) => turn.prompt)).toEqual(["second"]);
+    expect(back.background[0]?.run?.id).toBe(second.run?.id);
+  });
+
+  it("stops the session shown without ending a parked one", () => {
+    const second = apply(
+      running(),
+      { type: "new-session" },
+      { type: "draft", value: "second" },
+      send,
+      { type: "stop" },
+    );
+
+    expect(second.run).toBeNull();
+    expect(second.background[0]?.run).not.toBeNull();
+  });
+});
