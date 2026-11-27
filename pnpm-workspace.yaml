@@ -1,4 +1,4 @@
-# Apps under apps/ and the packages they share under packages/. The settings below are the ones the fleet applies to every install: pnpm resolves each dependency to the newest release at least seven days old, except the organisation's own packages, and runs no dependency's lifecycle script unless it is listed here.
+# Apps under apps/ and the packages they share under packages/. The settings below are the ones the fleet applies to every install: pnpm resolves each dependency to the newest release at least seven days old, except the organisation's own packages and Claude Code, which the tests run against the day it publishes, and runs no dependency's lifecycle script unless it is listed here.
 packages:
   - apps/*
   - packages/*
@@ -6,6 +6,8 @@ packages:
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - "@exadev/*"
+  - "@anthropic-ai/claude-code"
+  - "@anthropic-ai/claude-code-*"
 
 allowBuilds:
   esbuild: true
