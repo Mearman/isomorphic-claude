@@ -186,7 +186,14 @@ jobs:
               script: "e2e:effects",
               browser: true,
               bundle: true,
-              slice: "280:",
+              slice: "280:300",
+              version: "2.1.332",
+            }
+          - {
+              script: "e2e:effects",
+              browser: true,
+              bundle: true,
+              slice: "300:",
               version: "2.1.332",
             }
           - {
