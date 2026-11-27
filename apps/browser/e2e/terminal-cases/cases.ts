@@ -434,7 +434,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       },
     ],
     shows: ({ screens }) =>
-      (screens["commands"] ?? "").includes('Describe the issue')
+      (screens["commands"] ?? "").includes("Describe the issue")
         ? "/share opened the feedback dialog"
         : undefined,
   },
@@ -447,7 +447,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     env: "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1",
     steps: [{ kind: "glance", text: "hello", ms: 6000, capture: "after" }],
     shows: ({ screens }) =>
-      screens["after"] !== undefined && !screens["after"].includes('How is Claude doing')
+      screens["after"] !== undefined && !screens["after"].includes("How is Claude doing")
         ? "no survey question was drawn after the reply"
         : undefined,
   },
