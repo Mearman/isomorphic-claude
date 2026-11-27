@@ -15,6 +15,7 @@ export const ASSERTIONS: readonly string[] = [
   `${TAGS.beside} the second session finishes its run with exit 0 while the first is still running`,
   `${TAGS.parked} the first session finishes its run with exit 0 while another session is shown`,
   `${TAGS.apart} each session's transcript holds its own message and not the other's`,
+  `${TAGS.beside} a third session starts beside the other two and finishes its run with exit 0, and all three are listed`,
   "the pages raised no errors",
 ];
 
@@ -51,11 +52,13 @@ export async function runSessions(): Promise<Outcome[]> {
     outcomes.push({ name, ok, detail });
   };
   const harness = await startHarness({
-    mock: [{ script: "text", delayFirstReplyMs: FIRST_REPLY_DELAY_MS }, "text"],
+    mock: [{ script: "text", delayFirstReplyMs: FIRST_REPLY_DELAY_MS }, "text", "text"],
   });
   try {
-    const [slow, quick] = harness.mocks;
-    if (slow === undefined || quick === undefined) throw new Error("the harness started no mocks");
+    const [slow, quick, third] = harness.mocks;
+    if (slow === undefined || quick === undefined || third === undefined) {
+      throw new Error("the harness started no mocks");
+    }
     const tab = await harness.launchBrowser("?session=one");
     const { page } = tab;
     await send(page, slow.port, "message of the first session");
@@ -113,6 +116,21 @@ export async function runSessions(): Promise<Outcome[]> {
         firstTranscript.includes("message of the first session") &&
         !firstTranscript.includes("message of the second session"),
       `second: ${JSON.stringify(secondTranscript.slice(0, 160))}; first: ${JSON.stringify(firstTranscript.slice(0, 160))}`,
+    );
+    await page.click("#new-session");
+    await page.waitForFunction(
+      () => document.querySelectorAll("#sessions button").length >= 4,
+      null,
+      { timeout: STATE_TIMEOUT_MS },
+    );
+    await send(page, third.port, "message of the third session");
+    const thirdStatus = (await finished(page)).status;
+    const all = await listed(page);
+    const entries = await page.locator("#sessions button[data-session]").count();
+    check(
+      `${TAGS.beside} a third session starts beside the other two and finishes its run with exit 0, and all three are listed`,
+      thirdStatus === "exit 0" && entries === 3,
+      `third "${thirdStatus}", ${String(entries)} sessions listed: ${JSON.stringify(all)}`,
     );
     check("the pages raised no errors", tab.errors.length === 0, tab.errors.join("; "));
   } finally {
