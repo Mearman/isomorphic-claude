@@ -69,6 +69,8 @@ export interface Harness {
   mockPorts: readonly number[];
   /** Launches a headless Chromium (found by `resolveChromium`), opens the page and captures its errors. `search` is appended to the page's address. */
   launchBrowser: (search?: string) => Promise<BrowserSession>;
+  /** Seeds the prebuilt bundle (see `HarnessOptions.prebuilt`) into the cache of a browser this harness did not launch, such as a Chrome a test starts itself; nothing without a prebuilt bundle. */
+  seedBundleCache: (context: BrowserContext) => Promise<void>;
   /** Stops every browser, the page server and the mocks, so no port the harness took is left bound. */
   close: () => Promise<void>;
 }
@@ -377,6 +379,13 @@ export async function startHarness(options: Readonly<HarnessOptions> = {}): Prom
       claudeCode,
       mocks,
       mockPorts: mocks.map((mock) => mock.port),
+      seedBundleCache: async (context) => {
+        if (prebuilt === undefined) return;
+        await seedBundleCache(context, pageUrl, {
+          version: prebuilt.version,
+          shimKey: pageShimKey(options.pageDir ?? path.join(REPOSITORY, "dist", "page")),
+        });
+      },
       launchBrowser: async (search = "") => {
         const executablePath = resolveChromium({
           env: process.env,

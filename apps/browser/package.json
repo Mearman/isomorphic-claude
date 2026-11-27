@@ -45,6 +45,7 @@
     "e2e:calls": "node e2e/calls.ts",
     "e2e:credentials": "node e2e/credentials.ts",
     "e2e:effects": "node e2e/effects.ts",
+    "e2e:hidden-tab": "node e2e/hidden-tab.ts",
     "e2e:machine": "node e2e/machine.ts",
     "e2e:remote": "node e2e/remote.ts",
     "e2e:remote-effects": "node e2e/remote-effects.ts",
