@@ -287,7 +287,8 @@ async function runCase(
       name,
       ok: shown !== undefined,
       detail:
-        shown ?? `status "${view.status}"; screens: ${JSON.stringify(view.screens).slice(0, 1500)}`,
+        shown ??
+        `status "${view.status}"; tool results ${JSON.stringify(view.requests.map((request) => request.result ?? "")).slice(0, 600)}; screens: ${JSON.stringify(view.screens).slice(0, 1500)}`,
     };
   }
   if (terminalCase.kind === "failure") {
