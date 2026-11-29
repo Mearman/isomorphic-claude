@@ -64,6 +64,8 @@ export interface MachineConditions extends MachineSettings {
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
   /** Runs in the page's exact mode: the flags and variables are the whole argument list and environment besides the credential, with none of the page's own options or switches. */
   readonly exact?: true;
+  /** Runs under Claude Code's own sign-in, which sets no credential, so the run may name the variables the credential control otherwise owns, such as the address its requests go to. */
+  readonly signIn?: true;
   /** Starts the agent with `--allow-net`, so the CLI's requests leave from the machine. */
   readonly network?: true;
   /** Variables of the agent's own environment, beside its path and locale: what the machine itself is set up with, such as the trust store its TLS reads. */
@@ -202,10 +204,13 @@ function blocks(view: Readonly<MachineView>): number {
     .filter((line) => line === "block").length;
 }
 
+/** The words of a print run in exact mode, where the page adds none of its own: a run given no `-p` would start interactive and end on the agent without a terminal. */
+const PRINT_RUN = "-p --output-format stream-json --verbose";
+
 /** A print run in exact mode on the machine with telemetry on and every OTLP exporter pointed at the mock: the page then passes only its credential (the gateway's base URL) besides these, none of its switches of telemetry or nonessential traffic. */
 const TELEMETRY_RUN: MachineConditions = {
   exact: true,
-  flags: "-p --output-format stream-json --verbose",
+  flags: PRINT_RUN,
   env: [
     "CLAUDE_CODE_ENABLE_TELEMETRY=1",
     "OTEL_EXPORTER_OTLP_PROTOCOL=http/json",
@@ -271,7 +276,11 @@ const refusingProxy: NonNullable<MachineConditions["servers"]> = async () => {
 };
 
 /** The variables of a run whose model requests go to the https front, trusting the run's CA, with no retry of a request that fails, so a refused handshake ends the run at once. */
+/** A key of an Anthropic API key's shape, which a run under Claude Code's own sign-in needs to make a request at all; the mock takes any. */
+const PROBE_KEY = "ANTHROPIC_API_KEY=sk-ant-api03-machine-probe-key";
+
 const THROUGH_FRONT = [
+  PROBE_KEY,
   "ANTHROPIC_BASE_URL={front}",
   "NODE_EXTRA_CA_CERTS={pki}/ca.pem",
   "CLAUDE_CODE_MAX_RETRIES=0",
@@ -290,7 +299,14 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     kind: "effect",
     covers: ["CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY"],
     // The front requires a client certificate in the handshake: the machine's TLS shows the one the CLI names, which a browser's fetch cannot.
-    given: { network: true, servers: tlsFront(true), env: THROUGH_FRONT },
+    given: {
+      exact: true,
+      signIn: true,
+      flags: PRINT_RUN,
+      network: true,
+      servers: tlsFront(true),
+      env: THROUGH_FRONT,
+    },
     setting: {
       env: "CLAUDE_CODE_CLIENT_CERT={pki}/client.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/client.key",
     },
@@ -304,6 +320,9 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     covers: ["CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"],
     // Both runs name the certificate and the encrypted key; only the passphrase opens the key.
     given: {
+      exact: true,
+      signIn: true,
+      flags: PRINT_RUN,
       network: true,
       servers: tlsFront(true),
       env: `${THROUGH_FRONT}\nCLAUDE_CODE_CLIENT_CERT={pki}/client.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/client-encrypted.key`,
@@ -319,6 +338,9 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     covers: ["CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION"],
     // The front resets the first model request's connection after the client certificate files have been replaced with a second certificate; the CLI reads them again for its retry unless the setting stops it.
     given: {
+      exact: true,
+      signIn: true,
+      flags: PRINT_RUN,
       network: true,
       servers: async ({
         dirs,
@@ -345,7 +367,7 @@ export const MACHINE_CASES: readonly MachineCase[] = [
           close: front.close,
         };
       },
-      env: "ANTHROPIC_BASE_URL={front}\nNODE_EXTRA_CA_CERTS={pki}/ca.pem\nCLAUDE_CODE_CLIENT_CERT={pki}/live.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/live.key",
+      env: `${PROBE_KEY}\nANTHROPIC_BASE_URL={front}\nNODE_EXTRA_CA_CERTS={pki}/ca.pem\nCLAUDE_CODE_CLIENT_CERT={pki}/live.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/live.key`,
     },
     setting: { env: "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION=1" },
     shows: (view: Readonly<MachineView>): string | undefined =>
@@ -360,12 +382,15 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     covers: ["CLAUDE_CODE_CERT_STORE"],
     // The machine's system store holds the run's CA (its OpenSSL reads SSL_CERT_FILE) and the runtime's bundled set does not; the CLI trusts both by default, and only the bundled set with the setting.
     given: {
+      exact: true,
+      signIn: true,
+      flags: PRINT_RUN,
       network: true,
       servers: tlsFront(false),
       agentEnv: (dirs: Readonly<MachineDirs>) => ({
         SSL_CERT_FILE: path.join(dirs.root, "pki", "ca.pem"),
       }),
-      env: "ANTHROPIC_BASE_URL={front}\nCLAUDE_CODE_MAX_RETRIES=0",
+      env: `${PROBE_KEY}\nANTHROPIC_BASE_URL={front}\nCLAUDE_CODE_MAX_RETRIES=0`,
     },
     setting: { env: "CLAUDE_CODE_CERT_STORE=bundled" },
     shows: (view: Readonly<MachineView>): string | undefined =>
@@ -378,9 +403,12 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     covers: ["NO_PROXY"],
     // Every request goes to a proxy that refuses it, unless NO_PROXY names the mock's host; the machine's fetch honours the proxy the CLI names, which a browser's fetch ignores.
     given: {
+      exact: true,
+      signIn: true,
+      flags: PRINT_RUN,
       network: true,
       servers: refusingProxy,
-      env: "HTTPS_PROXY={proxy}\nHTTP_PROXY={proxy}\nANTHROPIC_BASE_URL={mock}\nCLAUDE_CODE_MAX_RETRIES=0",
+      env: `${PROBE_KEY}\nHTTPS_PROXY={proxy}\nHTTP_PROXY={proxy}\nANTHROPIC_BASE_URL={mock}\nCLAUDE_CODE_MAX_RETRIES=0`,
     },
     setting: { env: "NO_PROXY=127.0.0.1" },
     shows: (view: Readonly<MachineView>): string | undefined =>

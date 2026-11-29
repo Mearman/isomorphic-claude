@@ -209,6 +209,7 @@ async function runOnMachine<T>(
       env: words("env", "\n"),
       loaded: loaded || setup !== undefined,
       ...(conditions.exact === undefined ? {} : { exact: true }),
+      ...(conditions.signIn === undefined ? {} : { signIn: true }),
     });
 
     // The view is judged while the machine still holds the files the run left.
