@@ -2,6 +2,7 @@
  * The in-memory provider: a file system tree in memory and the facts of a fixed, plausible Linux host. It is natively sync, so it offers both forms the contract names.
  */
 import { toAsync } from "providers-contract/adapt.ts";
+import { refusedNet } from "providers-contract/refused-net.ts";
 import type { HostInfo } from "providers-contract/operations.ts";
 import type { AsyncProvider, SyncProvider } from "providers-contract/provider.ts";
 import { createMemoryExec } from "./exec/memory-exec.ts";
@@ -55,6 +56,7 @@ export function createMemoryProvider(
     gid: FIXED_ID,
     shell: "/bin/bash",
     background: false,
+    network: false,
     cpuCount: options.cpuCount ?? DEFAULT_CORES,
     totalMemory: TOTAL_MEMORY,
     freeMemory: FREE_MEMORY,
@@ -65,6 +67,7 @@ export function createMemoryProvider(
     fs,
     exec: createMemoryExec(fs),
     process: { info: () => ({ ...info, env: { ...info.env } }) },
+    net: refusedNet(),
   };
 
   return {
@@ -73,6 +76,7 @@ export function createMemoryProvider(
       fs: toAsync<"fs">(sync.fs),
       exec: toAsync<"exec">(sync.exec),
       process: toAsync<"process">(sync.process),
+      net: toAsync<"net">(sync.net),
     },
     fs,
   };

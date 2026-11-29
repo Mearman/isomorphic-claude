@@ -14,6 +14,8 @@ import {
   type Scenario,
   type TerminalInput,
 } from "../host/protocol.ts";
+import type { AsyncNet } from "providers-contract/provider.ts";
+import { machineFetch } from "node-shims/shims/machine-fetch.ts";
 
 declare global {
   /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require`. */
@@ -46,6 +48,26 @@ export interface ProcessRun {
   readonly held: (() => Record<string, string>) | undefined;
   /** Subscribes to what the page sends the process's standard input; read only when the scenario has a terminal or open input. */
   readonly input: (deliver: (message: TerminalInput) => void) => void;
+  /** The connections of the process's machine, when it makes connections of its own (a sandbox agent started with `--allow-net`): the CLI's requests to any origin but the page's then leave from that machine, and the page server's host relay carries none of them. */
+  readonly machineNet?: AsyncNet;
+}
+
+/**
+ * A `fetch` that sends a request for `origin` (the page's own: its gateway relay and the services it serves) with `local`, and every other request with `remote`.
+ * @param local - The realm's own `fetch`.
+ * @param remote - The `fetch` the machine carries out.
+ * @param origin - The page's origin.
+ */
+export function splitFetch(
+  local: typeof fetch,
+  remote: typeof fetch,
+  origin: string,
+): typeof fetch {
+  return async (input, init) => {
+    const asked = input instanceof Request ? input.url : String(input);
+
+    return new URL(asked, origin).origin === origin ? local(input, init) : remote(input, init);
+  };
 }
 
 /**
@@ -185,6 +207,7 @@ export async function runProcess({
   files,
   held,
   input,
+  machineNet,
 }: ProcessRun): Promise<void> {
   globalThis.__PROCESS_INIT = {
     argv: ["node", "/$bunfs/root/cli", ...scenario.args],
@@ -203,7 +226,15 @@ export async function runProcess({
     scenario.tty === undefined && scenario.stdin !== "open"
       ? undefined
       : connectInput(input, scenario.tty !== undefined);
-  if (scenario.relay !== undefined) {
+  if (machineNet !== undefined) {
+    // The machine's own exchanges never follow a redirect unasked, so Node's client gets one unfollowed without the relay's help.
+    globalThis.fetch = splitFetch(
+      globalThis.fetch.bind(globalThis),
+      machineFetch(machineNet),
+      globalThis.location.origin,
+    );
+    globalThis.__NODE_HTTP_FETCH = globalThis.fetch;
+  } else if (scenario.relay !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
     globalThis.__NODE_HTTP_FETCH = nodeHttpFetch(globalThis.fetch);
   }

@@ -467,9 +467,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_CERT_STORE": {
-      "reason": "Requests are fetch in the CLI's own realm in both shapes: the shims' https sends each request as a fetch, given none of its certificate options, and tls is a stub, so there is no TLS stack or trust store to configure. A network capability in the provider contract (limit group R2) is what would give a request a TLS context of the run's own.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_CHILD_SESSION": {
       "evidence": "observed",
@@ -477,19 +477,19 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_CLIENT_CERT": {
-      "reason": "An mTLS client certificate needs a TLS context on the connection, and the shims stub tls and send every https request as a fetch, given none of its certificate options, in both shapes. A network capability in the provider contract (limit group R2) is what would give a request a TLS context of the run's own.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_CLIENT_KEY": {
-      "reason": "mTLS needs a TLS client certificate in the connection, but fetch is the only network path (no tls control in a browser or Node fetch) and tls.connect/createServer throw in both shapes.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE": {
-      "reason": "The client key is presented on the CLI's own TLS socket, tls.connect throws in the shim and browser or worker fetch cannot present a client certificate.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_CONFIG_LOCK_WAIT_MS": {
       "reason": "It bounds how long `claude mcp add` or `remove` waits for the configuration lock while another process holds it. Exact mode starts those subcommands, but the lock is held only while one process writes the configuration, and a tab runs one process at a time (a message sent during a run starts nothing), so no other process holds the lock while a run waits and the wait never begins.",
@@ -694,9 +694,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION": {
-      "reason": "It only affects mTLS client certificates on the CLI's own TLS connections, which cannot exist when tls.connect is unavailable and API traffic is fetch.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": {
       "evidence": "observed",

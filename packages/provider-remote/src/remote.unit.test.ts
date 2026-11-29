@@ -66,7 +66,7 @@ function temporaryRoot(): string {
 /** A node provider over a directory of its own, with programs allowed, whose processes end with it. */
 function nodeProvider(): { provider: ReturnType<typeof createNodeProvider>; root: string } {
   const root = temporaryRoot();
-  const provider = createNodeProvider({ root, allowExec: true });
+  const provider = createNodeProvider({ root, allowExec: true, allowNetwork: true });
   cleanups.push(() => {
     provider.endConnection();
   });
@@ -142,6 +142,7 @@ runConformance("the remote provider through the blocking bridge", async () => {
       fs: toAsync<"fs">(remote.provider.fs),
       exec: toAsync<"exec">(remote.provider.exec),
       process: toAsync<"process">(remote.provider.process),
+      net: toAsync<"net">(remote.provider.net),
     },
     root: "/conformance",
   };
@@ -155,6 +156,7 @@ runConformance("the remote provider through the blocking bridge to a node provid
       fs: toAsync<"fs">(remote.provider.fs),
       exec: toAsync<"exec">(remote.provider.exec),
       process: toAsync<"process">(remote.provider.process),
+      net: toAsync<"net">(remote.provider.net),
     },
     root: thread.root,
   };

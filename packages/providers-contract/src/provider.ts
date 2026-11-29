@@ -54,11 +54,18 @@ export type AsyncProcess = AsyncCapability<"process">;
 /** The facts of the host, sync. */
 export type SyncProcess = SyncCapability<"process">;
 
-/** What backs the shims, async: a file system, a way to run programs and the facts of the host. */
+/** Connections from the host, async. */
+export type AsyncNet = AsyncCapability<"net">;
+
+/** Connections from the host, sync. */
+export type SyncNet = SyncCapability<"net">;
+
+/** What backs the shims, async: a file system, a way to run programs, the facts of the host and its connections. */
 export interface AsyncProvider {
   readonly fs: AsyncFileSystem;
   readonly exec: AsyncExec;
   readonly process: AsyncProcess;
+  readonly net: AsyncNet;
 }
 
 /** What backs the shims, sync. */
@@ -66,4 +73,5 @@ export interface SyncProvider {
   readonly fs: SyncFileSystem;
   readonly exec: SyncExec;
   readonly process: SyncProcess;
+  readonly net: SyncNet;
 }

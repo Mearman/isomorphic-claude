@@ -27,3 +27,20 @@ export async function pollUntil<T>(
 
   return pollUntil(read, done, { attempts: attempts - 1, delayMs });
 }
+
+/**
+ * Like `pollUntil`, for reads that carry state from one call to the next (a cursor, what has arrived so far): `read` receives the state its previous call returned and returns the value with the next state, and `done` judges both. Returns the last value and state, with the attempts counted as in `pollUntil`.
+ */
+export async function pollWith<T, S>(
+  read: (state: S) => Promise<Readonly<{ value: T; state: S }>>,
+  done: (value: T, state: S) => boolean,
+  initial: S,
+  options: Readonly<{ attempts?: number; delayMs?: number }> = {},
+): Promise<{ value: T; state: S }> {
+  const { attempts = DEFAULT_ATTEMPTS, delayMs = DEFAULT_DELAY_MS } = options;
+  const { value, state } = await read(initial);
+  if (done(value, state) || attempts <= 1) return { value, state };
+  await pause(delayMs);
+
+  return pollWith(read, done, state, { attempts: attempts - 1, delayMs });
+}

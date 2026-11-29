@@ -248,6 +248,8 @@ export const hostInfoSchema = z.object({
   freeMemory: z.number().nonnegative(),
   /** Whether a started program keeps running after `start` returns. A provider that cannot (the in-memory one runs a program to completion inside `start`) says false: its processes have always ended by the first `read` and their input is closed. */
   background: z.boolean(),
+  /** Whether the `net` operations make connections from the provider's own machine. A provider that does not (one that holds no network of its own, or one whose network was not allowed) says false, and every `net` operation fails with `EACCES`. */
+  network: z.boolean(),
   /** Where a new process starts, and the environment it starts with. */
   cwd: absolutePath,
   env: z.record(z.string(), z.string()),
@@ -261,11 +263,149 @@ export const processOperations = {
   info: operation(z.object({}), hostInfoSchema),
 };
 
+/** What names a connection or an exchange a provider opened: opaque, unique among the provider's open ones. */
+const netId = z.string().min(1);
+
+/** The TLS a connection or an exchange is made with, as Node's `tls.connect` takes it: PEM text for the certificates and the key. Without it a connection is plain TCP; an `https` exchange always uses TLS, with these options or the machine's defaults. */
+export const tlsOptionsSchema = z.object({
+  /** The certificate authorities to trust in place of the machine's default set. */
+  ca: z.array(z.string()).optional(),
+  /** The client certificate chain shown to a server that asks for one. */
+  cert: z.string().optional(),
+  /** The private key of the client certificate. */
+  key: z.string().optional(),
+  /** The passphrase the key is encrypted with. */
+  passphrase: z.string().optional(),
+  /** The name the server is asked for and its certificate is checked against. Default the host. */
+  servername: z.string().optional(),
+  /** Whether a server whose certificate the trusted authorities do not vouch for is refused. Default true. */
+  rejectUnauthorized: z.boolean().optional(),
+});
+
+/** The highest TCP port number. */
+const MAX_PORT = 65_535;
+/** The lowest and highest status code HTTP carries (three digits, the first non-zero). */
+const MIN_HTTP_STATUS = 100;
+const MAX_HTTP_STATUS = 999;
+
+/** The TLS of a connection or an exchange. */
+export type TlsOptions = z.infer<typeof tlsOptionsSchema>;
+
+/** Where a connection goes: a host and port, or a socket path on the provider's machine. */
+export const netTargetSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("tcp"),
+    host: z.string().min(1),
+    port: z.number().int().min(1).max(MAX_PORT),
+  }),
+  z.object({ kind: z.literal("unix"), path: absolutePath }),
+]);
+
+/** Where a connection goes. */
+export type NetTarget = z.infer<typeof netTargetSchema>;
+
+/** How a connection or an exchange stands: still connecting, open, or over (closed by either side, or failed, when `error` is set). */
+export const netStateSchema = z.enum(["connecting", "open", "closed"]);
+
+/** What `read` returns for one connection. */
+export const netReadSchema = z.object({
+  /** The bytes received from the request's cursor on (or from the oldest byte kept, when the cursor is older). */
+  data: bytes,
+  /** Where the received bytes are now: pass it to the next `read`. */
+  cursor: z.number().int().nonnegative(),
+  /** How many bytes lay between the request's cursor and the first byte returned, lost because the unread data outgrew `RETAINED_OUTPUT_BYTES`. */
+  dropped: z.number().int().nonnegative(),
+  state: netStateSchema,
+  /** Why the connection failed, as Node's error code and message (`ECONNREFUSED`, a TLS code such as `UNABLE_TO_VERIFY_LEAF_SIGNATURE`), or null. */
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  /** Whether the peer has ended its side and nothing remains after `cursor`. */
+  end: z.boolean(),
+});
+
+/** What `read` returns for one connection. */
+export type NetReadResult = z.infer<typeof netReadSchema>;
+
+/** The head of an exchange's response. */
+export const responseHeadSchema = z.object({
+  status: z.number().int().min(MIN_HTTP_STATUS).max(MAX_HTTP_STATUS),
+  statusText: z.string(),
+  /** Every header as received, in order, a name repeated for each of its values. */
+  headers: z.array(z.tuple([z.string(), z.string()])),
+});
+
+/** What `response` returns for one exchange. */
+export const exchangeReadSchema = z.object({
+  /** The response's head, once it has arrived; null before then. */
+  head: responseHeadSchema.nullable(),
+  /** The body bytes from the request's cursor on. */
+  body: bytes,
+  cursor: z.number().int().nonnegative(),
+  dropped: z.number().int().nonnegative(),
+  /** Why the exchange failed, before or after its head, as Node's error code and message; null while it goes well. */
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  /** Whether the whole body has arrived and nothing remains after `cursor`. */
+  end: z.boolean(),
+});
+
+/** What `response` returns. */
+export type ExchangeReadResult = z.infer<typeof exchangeReadSchema>;
+
+/** Connections and HTTP exchanges made from the provider's machine, with its resolver, its routes and the TLS options given. Like `exec`, nothing waits: an operation starts or advances and returns, and the caller polls `read` or `response`. Every connection and exchange is closed when the client's connection ends. A provider whose host information says `network: false` fails every operation with `EACCES`. */
+export const netOperations = {
+  /** Opens a connection to `target`, over TLS when `tls` is given, and returns at once. A refused or failed connection shows in `read` as `closed` with its error. */
+  connect: operation(
+    z.object({ target: netTargetSchema, tls: tlsOptionsSchema.optional() }),
+    z.object({ id: netId }),
+  ),
+  /** Reads what a connection has received since `cursor` (at most `maxBytes`), never waiting. An unknown id fails with `ESRCH`. */
+  read: operation(
+    z.object({
+      id: netId,
+      cursor: z.number().int().nonnegative(),
+      maxBytes: z.number().int().positive().optional(),
+    }),
+    netReadSchema,
+  ),
+  /** Sends bytes on a connection, and ends its sending side after them when `end` is true; bytes written while it connects are sent once it is open. A connection that is closed or whose sending side has ended fails with `EPIPE`. */
+  write: operation(z.object({ id: netId, data: bytes, end: z.boolean() }), none),
+  /** Closes a connection or an exchange at once and forgets it. An unknown id fails with `ESRCH`. */
+  close: operation(z.object({ id: netId }), none),
+  /** Starts one HTTP exchange from the provider's machine and returns at once: the request as given, through `proxy` when one is named (an `http` proxy, tunnelled with `CONNECT` for an `https` address), with `tls` for an `https` address, and to `socketPath` on the machine instead of the address's host when one is given. Nothing is added to the request's headers beyond what HTTP/1.1 needs to carry it (`host`, the body's length and `connection`), and a redirect is the response it is, never followed. With `decompress` the body is decoded by its `content-encoding` (gzip, deflate, br) and arrives decoded, its headers unchanged. A refused or failed exchange shows in `response` with its error. */
+  fetch: operation(
+    z.object({
+      url: z.url(),
+      method: z.string().min(1),
+      headers: z.array(z.tuple([z.string(), z.string()])),
+      body: bytes.optional(),
+      tls: tlsOptionsSchema.optional(),
+      proxy: z.url().optional(),
+      socketPath: absolutePath.optional(),
+      decompress: z.boolean(),
+    }),
+    z.object({ id: netId }),
+  ),
+  /** Reads an exchange's response since `cursor` (at most `maxBytes` of the body), never waiting. An unknown id fails with `ESRCH`. */
+  response: operation(
+    z.object({
+      id: netId,
+      cursor: z.number().int().nonnegative(),
+      maxBytes: z.number().int().positive().optional(),
+    }),
+    exchangeReadSchema,
+  ),
+  /** The certificate authorities the machine's TLS trusts, as PEM texts, as Node's `tls.getCACertificates` names the sets: `bundled` (the set the runtime ships), `system` (the operating system's store), `extra` (the file `NODE_EXTRA_CA_CERTS` names when the provider started) and `default` (what a connection trusts when given none). */
+  certificates: operation(
+    z.object({ store: z.enum(["default", "system", "bundled", "extra"]) }),
+    z.array(z.string()),
+  ),
+};
+
 /** Every capability and its operations. */
 export const capabilities = {
   fs: fileSystemOperations,
   exec: execOperations,
   process: processOperations,
+  net: netOperations,
 } as const;
 
 /** The name of a capability. */

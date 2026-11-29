@@ -16,6 +16,7 @@ import {
   LoopbackSocket,
 } from "./loopback.ts";
 import { ClientRequest, STATUS_CODES, getFor, requestFor } from "./http-client.ts";
+import { currentProvider, hostInfo } from "./provider.ts";
 
 const DEFAULT_ADDRESS = "127.0.0.1";
 const IPV4_BITS = 32;
@@ -257,13 +258,27 @@ export const net = {
   setDefaultAutoSelectFamilyAttemptTimeout: (): void => undefined,
 };
 
+/** The trust list of a machine that makes no connections of its own. The CLI refuses to start a client with an empty one; TLS is then the browser's, so one placeholder entry stands in. */
+const PLACEHOLDER_ROOTS: readonly string[] = [
+  "-----BEGIN CERTIFICATE-----\nc2hpbS1icm93c2VyLXRydXN0LXBsYWNlaG9sZGVy\n-----END CERTIFICATE-----\n",
+];
+
+/** The certificate authorities of one of Node's sets (`tls.getCACertificates`): the machine's, when it makes connections of its own and its TLS is the one a request uses; else the placeholder for the sets a connection trusts by default, and none for the others. */
+function caCertificates(store: "default" | "system" | "bundled" | "extra"): string[] {
+  if (hostInfo().network) return currentProvider().sync.net.certificates({ store });
+
+  return store === "default" || store === "bundled" ? [...PLACEHOLDER_ROOTS] : [];
+}
+
 export const tls = {
   connect: unavailable("tls.connect"),
   createServer: unavailable("tls.createServer"),
-  // The CLI refuses to start a client with an empty trust list; in the browser TLS is the browser's, so one placeholder entry stands in.
-  rootCertificates: [
-    "-----BEGIN CERTIFICATE-----\nc2hpbS1icm93c2VyLXRydXN0LXBsYWNlaG9sZGVy\n-----END CERTIFICATE-----\n",
-  ],
+  /** The set the runtime ships, read when asked, since the machine is chosen after the shims load. */
+  get rootCertificates(): readonly string[] {
+    return caCertificates("bundled");
+  },
+  getCACertificates: (store: "default" | "system" | "bundled" | "extra" = "default"): string[] =>
+    caCertificates(store),
   DEFAULT_MIN_VERSION: "TLSv1.2",
   DEFAULT_MAX_VERSION: "TLSv1.3",
   TLSSocket: Socket,

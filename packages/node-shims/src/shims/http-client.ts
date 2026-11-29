@@ -1,5 +1,5 @@
 /**
- * Node's `http.request` and `https.request` on `fetch`: a `ClientRequest` that gathers its body and sends one fetch call when it ends, and an `IncomingMessage` that streams the reply. Claude Code's own HTTP client and its OpenTelemetry exporters send through these. A request to a server the process itself listens with, at a loopback port or a socket path, goes over the process's loopback (`http-loopback.ts`); any other goes by fetch. An agent passed in is accepted and unused, the TLS options of a request do nothing (TLS is the fetch's), and a redirect is reported as the reply it is, never followed, as Node does.
+ * Node's `http.request` and `https.request` on `fetch`: a `ClientRequest` that gathers its body and sends one fetch call when it ends, and an `IncomingMessage` that streams the reply. Claude Code's own HTTP client and its OpenTelemetry exporters send through these. A request to a server the process itself listens with, at a loopback port or a socket path, goes over the process's loopback (`http-loopback.ts`); any other goes by fetch. An agent passed in is accepted and unused except for its TLS options, a request's TLS options go to the fetch as Bun's `tls` option (which a fetch the machine carries out honours, and a browser's ignores), and a redirect is reported as the reply it is, never followed, as Node does.
  */
 import { Buffer } from "buffer";
 import { toBuffer } from "./bytes.ts";
@@ -280,7 +280,32 @@ interface RequestPlan {
   readonly timeout: number | undefined;
   readonly signal: AbortSignal | undefined;
   readonly socketPath: string | undefined;
+  /** The TLS options of an https request (`ca`, `cert`, `key`, `passphrase`, `servername`, `rejectUnauthorized`), from its options or else its agent's, as Bun's `fetch` takes them in `tls`. */
+  readonly tls: Readonly<Record<string, unknown>> | undefined;
   readonly callback: ResponseCallback | undefined;
+}
+
+/** The TLS options Node's https client reads from a request's options, and from its agent's when the request's name none. */
+const TLS_FIELDS = ["ca", "cert", "key", "passphrase", "servername", "rejectUnauthorized"] as const;
+
+/** The TLS options of a request, or undefined when it and its agent give none. */
+function tlsOf(options: object | undefined): Readonly<Record<string, unknown>> | undefined {
+  const agent = field(options, "agent");
+  const agentOptions =
+    typeof agent === "object" && agent !== null ? field(agent, "options") : undefined;
+  const chosen = Object.fromEntries(
+    TLS_FIELDS.flatMap((name) => {
+      const value =
+        field(options, name) ??
+        (typeof agentOptions === "object" && agentOptions !== null
+          ? field(agentOptions, name)
+          : undefined);
+
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
+
+  return Object.keys(chosen).length === 0 ? undefined : chosen;
 }
 
 /** The URL of a request: the URL given, if any, with the options' protocol, host, port and path over it. An IPv6 host is put in brackets. */
@@ -349,6 +374,7 @@ function planOf(args: readonly unknown[], protocol: string): RequestPlan {
     timeout: typeof timeout === "number" ? timeout : undefined,
     signal: signal instanceof AbortSignal ? signal : undefined,
     socketPath: typeof socketPath === "string" ? socketPath : undefined,
+    tls: tlsOf(options),
     callback,
   };
 }
@@ -408,7 +434,7 @@ export class ClientRequest extends Writable {
     };
     this.writableState.finalizer = (finish) => {
       finish();
-      this.dispatch(plan.socketPath);
+      this.dispatch(plan.socketPath, plan.tls);
     };
     queueMicrotask(() => {
       if (this.destroyed) return;
@@ -498,7 +524,10 @@ export class ClientRequest extends Writable {
   };
 
   /** Sends the request with the body written so far: over the loopback to a server the process listens with at its socket path or loopback port, else in one fetch. A socket path nothing listens at fails as `net.connect` does. */
-  private dispatch(socketPath: string | undefined): void {
+  private dispatch(
+    socketPath: string | undefined,
+    tls: Readonly<Record<string, unknown>> | undefined,
+  ): void {
     if (this.destroyed) return;
     this.headersSent = true;
     const body = this.chunks.length === 0 ? undefined : Uint8Array.from(Buffer.concat(this.chunks));
@@ -521,6 +550,8 @@ export class ClientRequest extends Writable {
             redirect: "manual",
             signal: this.controller.signal,
             ...(body === undefined ? {} : { body }),
+            // Bun's option, which a fetch the machine carries out honours and a browser's ignores.
+            ...(tls === undefined || this.target.protocol !== "https:" ? {} : { tls }),
           })
         : loopbackExchange(local, {
             method: this.method,

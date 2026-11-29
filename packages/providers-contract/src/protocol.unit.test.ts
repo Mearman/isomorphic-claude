@@ -30,6 +30,7 @@ function stub(
     fs: capability(capabilities.fs, overrides),
     exec: capability(capabilities.exec, overrides),
     process: capability(capabilities.process, overrides),
+    net: capability(capabilities.net, overrides),
   } as unknown as AsyncProvider;
 }
 

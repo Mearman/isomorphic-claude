@@ -18,8 +18,8 @@ const DEFAULT_PATH = "/usr/bin:/bin";
 /** The status a process that could not be started reports, as a shell does for a program it cannot run. */
 const NOT_RUNNABLE_STATUS = 127;
 
-/** One output channel of a process: the bytes from `base` on that its reader has not yet acknowledged, up to the retention limit. */
-class Channel {
+/** One output channel of a process, or the received bytes of a connection: the bytes from `base` on that its reader has not yet acknowledged, up to the retention limit. */
+export class Channel {
   /** The offset, counted from the start of the process's output, of the first byte kept. */
   private base = 0;
 

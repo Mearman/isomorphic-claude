@@ -1,5 +1,17 @@
-import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
+import { TLSSocket } from "node:tls";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runConformance } from "providers-contract/conformance.ts";
@@ -25,7 +37,7 @@ afterEach(() => {
 
 runConformance("the node provider", () => {
   const root = temporaryDirectory();
-  const provider = createNodeProvider({ root, allowExec: true });
+  const provider = createNodeProvider({ root, allowExec: true, allowNetwork: true });
 
   return { provider: provider.async, root, close: provider.endConnection };
 });
@@ -207,5 +219,231 @@ describe("the node provider's one-shot output bound", () => {
     expect(result.status).toBe(0);
     expect(result.stdout.length).toBe(WRITTEN + "done\n".length);
     provider.endConnection();
+  });
+});
+
+describe("the node provider's network", () => {
+  /** A certificate authority, a server certificate for 127.0.0.1 and a client certificate it signed, made for the test with openssl, and the client key also encrypted with a passphrase. */
+  function certificates(): Record<
+    "ca" | "serverCert" | "serverKey" | "clientCert" | "clientKey" | "clientKeyEncrypted",
+    string
+  > {
+    const directory = temporaryDirectory();
+    const openssl = (...args: readonly string[]): void => {
+      const result = spawnSync("openssl", args, { cwd: directory, encoding: "utf8" });
+      if (result.status !== 0) throw new Error(`openssl ${args[0] ?? ""}: ${result.stderr}`);
+    };
+    writeFileSync(path.join(directory, "server.ext"), "subjectAltName=IP:127.0.0.1\n");
+    openssl(
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      "ca.key",
+      "-out",
+      "ca.pem",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=test-ca",
+    );
+    for (const name of ["server", "client"]) {
+      openssl(
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        `${name}.key`,
+        "-out",
+        `${name}.csr`,
+        "-subj",
+        `/CN=test-${name}`,
+      );
+      openssl(
+        "x509",
+        "-req",
+        "-in",
+        `${name}.csr`,
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-out",
+        `${name}.pem`,
+        "-days",
+        "1",
+        ...(name === "server" ? ["-extfile", "server.ext"] : []),
+      );
+    }
+    openssl(
+      "pkey",
+      "-in",
+      "client.key",
+      "-aes256",
+      "-out",
+      "client-encrypted.key",
+      "-passout",
+      "pass:test-passphrase",
+    );
+    const read = (name: string): string => readFileSync(path.join(directory, name), "utf8");
+
+    return {
+      ca: read("ca.pem"),
+      serverCert: read("server.pem"),
+      serverKey: read("server.key"),
+      clientCert: read("client.pem"),
+      clientKey: read("client.key"),
+      clientKeyEncrypted: read("client-encrypted.key"),
+    };
+  }
+
+  /** Reads an exchange to its end and gives its status and body, or the code it failed with. */
+  async function outcome(
+    provider: Readonly<ReturnType<typeof createNodeProvider>>,
+    id: string,
+  ): Promise<string> {
+    let body = "";
+    let cursor = 0;
+    const last = await pollUntil(
+      () => {
+        const read = provider.sync.net.response({ id, cursor });
+        body += new TextDecoder().decode(read.body);
+        cursor = read.cursor;
+
+        return read;
+      },
+      (read) => read.end || read.error !== null,
+    );
+
+    return last.error === null ? `${String(last.head?.status)} ${body}` : last.error.code;
+  }
+
+  it("refuses every connection without allowNetwork and says so in its host information", async () => {
+    const provider = createNodeProvider({ root: temporaryDirectory() });
+
+    expect(provider.sync.process.info({}).network).toBe(false);
+    await expect(
+      provider.async.net.fetch({
+        url: "http://127.0.0.1:9/",
+        method: "GET",
+        headers: [],
+        decompress: true,
+      }),
+    ).rejects.toMatchObject({ data: { code: "EACCES" } });
+  });
+
+  it("shows a client certificate, with a key encrypted by a passphrase, to a server that requires one, and trusts the CA set it is given", async () => {
+    const pki = certificates();
+    const server = createHttpsServer(
+      {
+        cert: pki.serverCert,
+        key: pki.serverKey,
+        ca: pki.ca,
+        requestCert: true,
+        rejectUnauthorized: true,
+      },
+      (request, response) => {
+        const { socket } = request;
+        const name = socket instanceof TLSSocket ? socket.getPeerCertificate().subject.CN : "none";
+        response.end(`client ${String(name)}`);
+      },
+    );
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    const port = typeof address === "object" && address !== null ? address.port : 0;
+    const provider = createNodeProvider({ root: temporaryDirectory(), allowNetwork: true });
+    const ask = async (tls: Readonly<Record<string, unknown>>): Promise<string> =>
+      outcome(
+        provider,
+        provider.sync.net.fetch({
+          url: `https://127.0.0.1:${String(port)}/`,
+          method: "GET",
+          headers: [],
+          tls,
+          decompress: true,
+        }).id,
+      );
+    try {
+      const results = [
+        await ask({ ca: [pki.ca] }),
+        await ask({ ca: [pki.ca], cert: pki.clientCert, key: pki.clientKey }),
+        await ask({
+          ca: [pki.ca],
+          cert: pki.clientCert,
+          key: pki.clientKeyEncrypted,
+          passphrase: "test-passphrase",
+        }),
+        await ask({ cert: pki.clientCert, key: pki.clientKey }),
+      ];
+
+      expect(results[0]).not.toMatch(/^200 /u);
+      expect(results.slice(1, 3)).toEqual(["200 client test-client", "200 client test-client"]);
+      expect(results[3]).toMatch(/CERT|SIGNATURE|ISSUER/u);
+    } finally {
+      provider.endConnection();
+      server.close();
+    }
+  });
+
+  it("tunnels an https exchange through a proxy with CONNECT", async () => {
+    const pki = certificates();
+    const origin = createHttpsServer(
+      { cert: pki.serverCert, key: pki.serverKey },
+      (_request, response) => {
+        response.end("through the tunnel");
+      },
+    );
+    const tunnels: string[] = [];
+    const proxy = createHttpServer();
+    proxy.on("connect", (request: Readonly<{ url?: string }>, client: Socket) => {
+      tunnels.push(request.url ?? "");
+      const [host = "", port = ""] = (request.url ?? "").split(":");
+      const upstream = connect(Number(port), host, () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+    });
+    const portOf = async (
+      server: Readonly<{
+        listen: (port: number, host: string, done: () => void) => unknown;
+        address: () => unknown;
+      }>,
+    ): Promise<number> => {
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+      const address = server.address();
+      const port: unknown =
+        typeof address === "object" && address !== null ? Reflect.get(address, "port") : 0;
+
+      return typeof port === "number" ? port : 0;
+    };
+    const originPort = await portOf(origin);
+    const proxyPort = await portOf(proxy);
+    const provider = createNodeProvider({ root: temporaryDirectory(), allowNetwork: true });
+    try {
+      const { id } = provider.sync.net.fetch({
+        url: `https://127.0.0.1:${String(originPort)}/`,
+        method: "GET",
+        headers: [],
+        tls: { ca: [pki.ca] },
+        proxy: `http://127.0.0.1:${String(proxyPort)}`,
+        decompress: true,
+      });
+
+      expect(await outcome(provider, id)).toBe("200 through the tunnel");
+      expect(tunnels).toEqual([`127.0.0.1:${String(originPort)}`]);
+    } finally {
+      provider.endConnection();
+      origin.close();
+      proxy.close();
+    }
   });
 });
