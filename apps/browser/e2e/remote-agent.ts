@@ -24,11 +24,12 @@ export interface Agent {
   stop: () => Promise<void>;
 }
 
-/** How an agent is started beyond its root: the token (`TOKEN` by default), the directory its client's processes start in (the root by default) and its environment (this process's by default). */
+/** How an agent is started beyond its root: the token (`TOKEN` by default), the directory its client's processes start in (the root by default), its environment (this process's by default) and whether its client may make connections from the machine (`--allow-net`, off by default). */
 export interface AgentStart {
   readonly token?: string;
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly allowNet?: boolean;
 }
 
 /** Starts the sandbox agent as a separate process confined to `root`, with the token in its environment, and reads its port from the line it prints. */
@@ -40,6 +41,7 @@ export async function startAgent(root: string, start: Readonly<AgentStart> = {})
       "--root",
       root,
       "--allow-exec",
+      ...(start.allowNet === true ? ["--allow-net"] : []),
       ...(start.cwd === undefined ? [] : ["--cwd", start.cwd]),
     ],
     {

@@ -22,7 +22,7 @@ if (settings.backend === "memory") {
   parentPort?.postMessage({ port: running.port, root: MEMORY_ROOT });
 } else {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "remote-node-")));
-  const node = createNodeProvider({ root, allowExec: true });
+  const node = createNodeProvider({ root, allowExec: true, allowNetwork: true });
   const running = await serve({
     provider: node.async,
     token: settings.token,

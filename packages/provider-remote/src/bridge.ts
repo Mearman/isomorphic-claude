@@ -112,7 +112,12 @@ export function createSyncRemote(options: Readonly<BridgeOptions>): SyncRemote {
   };
 
   return {
-    provider: { fs: capability("fs"), exec: capability("exec"), process: capability("process") },
+    provider: {
+      fs: capability("fs"),
+      exec: capability("exec"),
+      process: capability("process"),
+      net: capability("net"),
+    },
     close: () => {
       options.worker.terminate();
     },

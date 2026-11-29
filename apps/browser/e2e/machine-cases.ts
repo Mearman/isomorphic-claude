@@ -1,11 +1,19 @@
 /**
  * The settings the machine script shows taking effect, or checks as limits, on a sandbox agent chosen on the page: each acts only where the CLI has a real shell, git, ripgrep and programs, which the machine in memory does not have. A case runs on a fresh machine without its setting and on another with it.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { otlpRecordsOf } from "./effect-cases/otlp.ts";
+import { KEY_PASSPHRASE, makePki, startRefusingProxy, startTlsFront } from "./machine-net.ts";
 import type {
   RequestSummary,
   Step,
@@ -29,6 +37,15 @@ export interface MachineView {
   readonly requests: readonly Readonly<RequestSummary>[];
   readonly toolResults: readonly ToolResult[];
   readonly dirs: MachineDirs;
+  /** What the case's own servers recorded, in order (see `MachineConditions.servers`); empty for a case with none. */
+  readonly serverLog: readonly string[];
+}
+
+/** The servers a case runs beside the mock for one run: the placeholders they add for the flags and variables (`{name}` for each key), what they have recorded, and how to stop them. */
+export interface MachineServers {
+  readonly values: Readonly<Record<string, string>>;
+  readonly log: () => readonly string[];
+  close: () => Promise<void>;
 }
 
 /** What a case gives the page and the mock, in both runs or in the run with the setting. */
@@ -47,6 +64,14 @@ export interface MachineConditions extends MachineSettings {
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
   /** Runs in the page's exact mode: the flags and variables are the whole argument list and environment besides the credential, with none of the page's own options or switches. */
   readonly exact?: true;
+  /** Starts the agent with `--allow-net`, so the CLI's requests leave from the machine. */
+  readonly network?: true;
+  /** Variables of the agent's own environment, beside its path and locale: what the machine itself is set up with, such as the trust store its TLS reads. */
+  readonly agentEnv?: (dirs: Readonly<MachineDirs>) => Readonly<Record<string, string>>;
+  /** Starts servers for the run beside the mock model, which listens at `mockPort`. */
+  readonly servers?: (
+    context: Readonly<{ dirs: MachineDirs; mockPort: number }>,
+  ) => Promise<MachineServers>;
   /** A run made first on the same machine, in the same conversation, which the run under test then resumes. */
   readonly setup?: MachineSettings & {
     readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
@@ -220,10 +245,149 @@ function helperRuns(dirs: Readonly<MachineDirs>): number {
     .filter((line) => line !== "").length;
 }
 
+/** The servers of a case whose model requests go to an https front to the mock, made with the run's certificates: `{front}` is the front's origin and `{pki}` the directory of the certificates on the machine. With `requireClientCert` the front refuses a client that shows no certificate of the run's CA. */
+function tlsFront(requireClientCert: boolean): NonNullable<MachineConditions["servers"]> {
+  return async ({ dirs, mockPort }) => {
+    const pki = makePki(dirs.root);
+    const front = await startTlsFront(pki, mockPort, { requireClientCert });
+
+    return {
+      values: { front: `https://127.0.0.1:${String(front.port)}`, pki: pki.directory },
+      log: () => front.log,
+      close: front.close,
+    };
+  };
+}
+
+/** The servers of a case whose requests may go through a proxy that refuses them: `{proxy}` is its origin. */
+const refusingProxy: NonNullable<MachineConditions["servers"]> = async () => {
+  const proxy = await startRefusingProxy();
+
+  return {
+    values: { proxy: `http://127.0.0.1:${String(proxy.port)}` },
+    log: () => proxy.log,
+    close: proxy.close,
+  };
+};
+
+/** The variables of a run whose model requests go to the https front, trusting the run's CA, with no retry of a request that fails, so a refused handshake ends the run at once. */
+const THROUGH_FRONT = [
+  "ANTHROPIC_BASE_URL={front}",
+  "NODE_EXTRA_CA_CERTS={pki}/ca.pem",
+  "CLAUDE_CODE_MAX_RETRIES=0",
+].join("\n");
+
+/** What a network case shows when the model was reached: the count of the CLI's turns, and what the case's servers recorded. */
+function reached(view: Readonly<MachineView>): string {
+  return `${String(turns(view).length)} model turns; servers saw ${JSON.stringify(view.serverLog.slice(0, 6))}`;
+}
+
 /** The CLI's default cap on consecutive Stop hook blocks, past which it ends the turn anyway. */
 const DEFAULT_STOP_BLOCK_CAP = 8;
 
 export const MACHINE_CASES: readonly MachineCase[] = [
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY"],
+    // The front requires a client certificate in the handshake: the machine's TLS shows the one the CLI names, which a browser's fetch cannot.
+    given: { network: true, servers: tlsFront(true), env: THROUGH_FRONT },
+    setting: {
+      env: "CLAUDE_CODE_CLIENT_CERT={pki}/client.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/client.key",
+    },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      turns(view).length > 0 && view.serverLog.includes("client machine-e2e-client")
+        ? `the front saw the client certificate: ${reached(view)}`
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"],
+    // Both runs name the certificate and the encrypted key; only the passphrase opens the key.
+    given: {
+      network: true,
+      servers: tlsFront(true),
+      env: `${THROUGH_FRONT}\nCLAUDE_CODE_CLIENT_CERT={pki}/client.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/client-encrypted.key`,
+    },
+    setting: { env: `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE=${KEY_PASSPHRASE}` },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      turns(view).length > 0 && view.serverLog.includes("client machine-e2e-client")
+        ? `the encrypted key was opened and shown: ${reached(view)}`
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION"],
+    // The front resets the first model request's connection after the client certificate files have been replaced with a second certificate; the CLI reads them again for its retry unless the setting stops it.
+    given: {
+      network: true,
+      servers: async ({
+        dirs,
+        mockPort,
+      }: Readonly<{ dirs: MachineDirs; mockPort: number }>): Promise<MachineServers> => {
+        const pki = makePki(dirs.root);
+        const live = {
+          cert: path.join(pki.directory, "live.pem"),
+          key: path.join(pki.directory, "live.key"),
+        };
+        copyFileSync(pki.clientCert, live.cert);
+        copyFileSync(pki.clientKey, live.key);
+        const front = await startTlsFront(pki, mockPort, {
+          requireClientCert: true,
+          resetFirst: () => {
+            copyFileSync(pki.secondCert, live.cert);
+            copyFileSync(pki.secondKey, live.key);
+          },
+        });
+
+        return {
+          values: { front: `https://127.0.0.1:${String(front.port)}`, pki: pki.directory },
+          log: () => front.log,
+          close: front.close,
+        };
+      },
+      env: "ANTHROPIC_BASE_URL={front}\nNODE_EXTRA_CA_CERTS={pki}/ca.pem\nCLAUDE_CODE_CLIENT_CERT={pki}/live.pem\nCLAUDE_CODE_CLIENT_KEY={pki}/live.key",
+    },
+    setting: { env: "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      turns(view).length > 0 &&
+      view.serverLog.length >= 2 &&
+      view.serverLog.every((line) => line === "client machine-e2e-client")
+        ? `the retry after the reset showed the certificate first read: ${reached(view)}`
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_CERT_STORE"],
+    // The machine's system store holds the run's CA (its OpenSSL reads SSL_CERT_FILE) and the runtime's bundled set does not; the CLI trusts both by default, and only the bundled set with the setting.
+    given: {
+      network: true,
+      servers: tlsFront(false),
+      agentEnv: (dirs: Readonly<MachineDirs>) => ({
+        SSL_CERT_FILE: path.join(dirs.root, "pki", "ca.pem"),
+      }),
+      env: "ANTHROPIC_BASE_URL={front}\nCLAUDE_CODE_MAX_RETRIES=0",
+    },
+    setting: { env: "CLAUDE_CODE_CERT_STORE=bundled" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      turns(view).length === 0 && view.raw.includes("NODE_EXTRA_CA_CERTS")
+        ? "with only the bundled store the CLI refused the front's certificate, which the machine's system store vouches for"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["NO_PROXY"],
+    // Every request goes to a proxy that refuses it, unless NO_PROXY names the mock's host; the machine's fetch honours the proxy the CLI names, which a browser's fetch ignores.
+    given: {
+      network: true,
+      servers: refusingProxy,
+      env: "HTTPS_PROXY={proxy}\nHTTP_PROXY={proxy}\nANTHROPIC_BASE_URL={mock}\nCLAUDE_CODE_MAX_RETRIES=0",
+    },
+    setting: { env: "NO_PROXY=127.0.0.1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      turns(view).length > 0 && !view.serverLog.some((line) => line.includes("/v1/messages"))
+        ? `the model request went around the proxy: ${reached(view)}`
+        : undefined,
+  },
   {
     kind: "effect",
     covers: ["--maintenance"],

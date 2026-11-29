@@ -95,6 +95,7 @@ globalThis.__PROVIDER = {
     fs: toAsync<"fs">(remote.provider.fs),
     exec: toAsync<"exec">(remote.provider.exec),
     process: toAsync<"process">(remote.provider.process),
+    net: toAsync<"net">(remote.provider.net),
   },
 };
 globalThis.__PROCESS_INIT = {

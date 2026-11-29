@@ -6,7 +6,7 @@ import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
 import { createServer as createRealServer } from "node:net";
 import type { ClientRequest } from "node-shims/shims/http-client.ts";
-import { https, net, tls } from "node-shims/shims/netstubs.ts";
+import { https, net } from "node-shims/shims/netstubs.ts";
 import { earlyProcess } from "node-shims/shims/process-early.ts";
 import { openSession } from "provider-idb/session.ts";
 import { initialState, reduce } from "../page/state.ts";
@@ -90,33 +90,6 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
 
       expect(again.run?.id).toBe(started.run?.id);
       expect(again.runs).toBe(started.runs);
-    },
-  },
-  {
-    fact: "the shims have no TLS: a TLS connection and a TLS server throw, and an https request is a fetch given no certificate, key or CA set",
-    // R2 (a network capability in the provider contract) is what would give a request a TLS context of the run's own.
-    names: [
-      "CLAUDE_CODE_CERT_STORE",
-      "CLAUDE_CODE_CLIENT_CERT",
-      "CLAUDE_CODE_CLIENT_KEY",
-      "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
-      "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION",
-    ],
-    check: async () => {
-      expect(() => tls.connect()).toThrow("not available in the browser shim");
-      expect(() => tls.createServer()).toThrow("not available in the browser shim");
-      const sent = await fetchInitOf(() =>
-        https.request({
-          hostname: "api.anthropic.com",
-          path: "/v1/messages",
-          method: "POST",
-          ca: ["probe-ca"],
-          cert: "probe-cert",
-          key: "probe-key",
-          passphrase: "probe-passphrase",
-        }),
-      );
-      expect(Object.keys(sent).sort()).toEqual(["body", "headers", "method", "redirect", "signal"]);
     },
   },
   {

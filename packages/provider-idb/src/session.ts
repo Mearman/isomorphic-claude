@@ -3,6 +3,8 @@
  */
 import { providerError } from "providers-contract/errors.ts";
 import type { HostInfo } from "providers-contract/operations.ts";
+import { toAsync } from "providers-contract/adapt.ts";
+import { refusedNet } from "providers-contract/refused-net.ts";
 import type { AsyncProvider } from "providers-contract/provider.ts";
 import { createIdbFileSystem } from "./idb-fs.ts";
 import type { Change, IdbFileSystem } from "./idb-fs.ts";
@@ -68,6 +70,7 @@ const hostFor = (overrides: Readonly<Partial<HostInfo>> | undefined): HostInfo =
   gid: FIXED_ID,
   shell: "/bin/bash",
   background: false,
+  network: false,
   cpuCount: DEFAULT_CORES,
   totalMemory: TOTAL_MEMORY,
   freeMemory: FREE_MEMORY,
@@ -179,6 +182,7 @@ export async function openSession(
       release: notProvided,
     },
     process: { info: async () => Promise.resolve({ ...info, env: { ...info.env } }) },
+    net: toAsync<"net">(refusedNet()),
     disconnect: () => {
       fs.disconnect();
       broadcast.close();

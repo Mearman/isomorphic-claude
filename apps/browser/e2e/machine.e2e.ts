@@ -76,8 +76,8 @@ interface Machine {
   stop: () => Promise<void>;
 }
 
-/** Starts a fresh machine: the root is the CLI's home, the working directory a git repository holding the page's starting file, and a directory first on the agent's path holds an `rg` that runs the real ripgrep without the version manager's shim, which would read the person's home, and on Linux a `bwrap` that runs the machine's bubblewrap. Claude Code looks a program up through the agent's file operations, which reach nothing outside the root, so a program it must find before it runs it sits in that directory; the agent runs what each one starts. */
-async function startMachine(prepare: MachineConditions["prepare"]): Promise<Machine> {
+/** Starts a fresh machine: the root is the CLI's home, the working directory a git repository holding the page's starting file, and a directory first on the agent's path holds an `rg` that runs the real ripgrep without the version manager's shim, which would read the person's home. */
+async function startMachine(conditions: Readonly<MachineConditions>): Promise<Machine> {
   const parent = realpathSync(mkdtempSync(path.join(tmpdir(), "machine-e2e-")));
   const root = path.join(parent, "sandbox");
   const work = path.join(root, "work");
@@ -110,12 +110,17 @@ async function startMachine(prepare: MachineConditions["prepare"]): Promise<Mach
   git("add", "a.txt", ".gitignore");
   git("commit", "-q", "-m", "start");
   const dirs = { root, work, bin };
-  prepare?.(dirs);
+  conditions.prepare?.(dirs);
   const token = randomBytes(24).toString("hex");
   const agent = await startAgent(root, {
     token,
     cwd: work,
-    env: { PATH: `${bin}${path.delimiter}${process.env["PATH"] ?? ""}`, LANG: "C.UTF-8" },
+    env: {
+      PATH: `${bin}${path.delimiter}${process.env["PATH"] ?? ""}`,
+      LANG: "C.UTF-8",
+      ...conditions.agentEnv?.(dirs),
+    },
+    ...(conditions.network === undefined ? {} : { allowNet: true }),
   });
 
   return {
@@ -129,12 +134,20 @@ async function startMachine(prepare: MachineConditions["prepare"]): Promise<Mach
   };
 }
 
-/** The words with `{root}` and `{work}` replaced by the machine's directories and `{mock}` by the origin of the mock at `mockPort`. */
-function placed(text: string | undefined, dirs: Readonly<MachineDirs>, mockPort: number): string {
-  return (text ?? "")
-    .replaceAll("{root}", dirs.root)
-    .replaceAll("{work}", dirs.work)
-    .replaceAll("{mock}", `http://127.0.0.1:${String(mockPort)}`);
+/** The words with `{root}` and `{work}` replaced by the machine's directories, `{mock}` by the origin of the mock at `mockPort` and each of `values` by its value. */
+function placed(
+  text: string | undefined,
+  dirs: Readonly<MachineDirs>,
+  mockPort: number,
+  values: Readonly<Record<string, string>> = {},
+): string {
+  return Object.entries(values).reduce(
+    (words, [name, value]) => words.replaceAll(`{${name}}`, value),
+    (text ?? "")
+      .replaceAll("{root}", dirs.root)
+      .replaceAll("{work}", dirs.work)
+      .replaceAll("{mock}", `http://127.0.0.1:${String(mockPort)}`),
+  );
 }
 
 /** Picks the machine kind on the page. */
@@ -154,7 +167,7 @@ async function runOnMachine<T>(
   { setting, loaded }: Readonly<{ setting?: MachineSettings; loaded: boolean }>,
   judge: (view: Readonly<MachineView>) => T,
 ): Promise<T> {
-  const machine = await startMachine(conditions.prepare);
+  const machine = await startMachine(conditions);
   tokens.push(machine.token);
   const { plan } = conditions;
   const mock = await startMockMessages({
@@ -162,6 +175,8 @@ async function runOnMachine<T>(
     workDir: machine.dirs.work,
     ...(plan === undefined ? {} : { plan }),
   });
+  const servers = await conditions.servers?.({ dirs: machine.dirs, mockPort: mock.port });
+  const values = servers?.values ?? {};
   try {
     await startNewConversation(page);
     await chooseMachine(page, "remote");
@@ -187,7 +202,7 @@ async function runOnMachine<T>(
     const words = (key: "flags" | "env", separator: string): string =>
       [conditions[key], setting?.[key]]
         .filter((part) => part !== undefined)
-        .map((part) => placed(part, machine.dirs, mock.port))
+        .map((part) => placed(part, machine.dirs, mock.port, values))
         .join(separator);
     const run = await runWith(page, mock.port, "probe the machine", {
       flags: words("flags", " "),
@@ -203,8 +218,10 @@ async function runOnMachine<T>(
       requests: mock.requests,
       toolResults: mock.toolResults(),
       dirs: machine.dirs,
+      serverLog: servers?.log() ?? [],
     });
   } finally {
+    await servers?.close();
     await mock.close();
     await machine.stop();
   }

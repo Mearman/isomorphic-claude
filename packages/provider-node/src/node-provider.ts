@@ -5,12 +5,14 @@ import { mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toAsync } from "providers-contract/adapt.ts";
+import { refusedNet } from "providers-contract/refused-net.ts";
 import type { HostInfo } from "providers-contract/operations.ts";
 import type { AsyncProvider, SyncProvider } from "providers-contract/provider.ts";
 import { confineTo } from "./confine.ts";
 import { createNodeExec } from "./node-exec.ts";
 import type { NodeExec } from "./node-exec.ts";
 import { createNodeFileSystem } from "./node-fs.ts";
+import { createNodeNet } from "./node-net.ts";
 
 /** What a node provider is configured with. */
 export interface NodeProviderOptions {
@@ -22,13 +24,15 @@ export interface NodeProviderOptions {
   cwd?: string;
   /** The most background processes, running or finished and not yet released, at once. Default `DEFAULT_MAX_PROCESSES`. */
   maxProcesses?: number;
+  /** Whether the client may make connections and HTTP exchanges from this machine. Default false: a connection from the machine reaches whatever its network does, past any guard of the client's own. */
+  allowNetwork?: boolean;
 }
 
 /** A node provider in both forms. */
 export interface NodeProvider {
   readonly sync: SyncProvider;
   readonly async: AsyncProvider;
-  /** Kills every process the provider started that still runs, forgets them all and closes every watch. Call it when the provider's client is gone: nothing else ends a background process or a watch. */
+  /** Kills every process the provider started that still runs, forgets them all, closes every watch and every connection. Call it when the provider's client is gone: nothing else ends a background process or a watch. */
   endConnection: () => void;
 }
 
@@ -42,7 +46,7 @@ function environment(): Record<string, string> {
 }
 
 /** The facts of this machine as the contract names them, except that the home and temporary directories are inside the root, the only place the client may write. */
-function hostInfo(home: string, temporary: string, cwd: string): HostInfo {
+function hostInfo(home: string, temporary: string, cwd: string, network: boolean): HostInfo {
   const user = os.userInfo();
 
   return {
@@ -57,6 +61,7 @@ function hostInfo(home: string, temporary: string, cwd: string): HostInfo {
     gid: user.gid,
     shell: user.shell ?? "/bin/sh",
     background: true,
+    network,
     cpuCount: os.availableParallelism(),
     totalMemory: os.totalmem(),
     freeMemory: os.freemem(),
@@ -89,10 +94,12 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
           endAll: () => undefined,
         };
   const files = createNodeFileSystem(confinement);
+  const network = options.allowNetwork === true ? createNodeNet() : undefined;
   const sync: SyncProvider = {
     fs: files.fs,
     exec: execution.exec,
-    process: { info: () => hostInfo(confinement.root, temporary, cwd) },
+    process: { info: () => hostInfo(confinement.root, temporary, cwd, network !== undefined) },
+    net: network?.net ?? refusedNet(),
   };
 
   return {
@@ -101,10 +108,12 @@ export function createNodeProvider(options: Readonly<NodeProviderOptions>): Node
       fs: toAsync<"fs">(sync.fs),
       exec: toAsync<"exec">(sync.exec),
       process: toAsync<"process">(sync.process),
+      net: toAsync<"net">(sync.net),
     },
     endConnection: () => {
       execution.endAll();
       files.endWatches();
+      network?.endAll();
     },
   };
 }

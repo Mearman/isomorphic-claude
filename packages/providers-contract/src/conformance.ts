@@ -6,7 +6,7 @@ import { isProviderError } from "./errors.ts";
 import type { ErrorCode } from "./errors.ts";
 import { RETAINED_OUTPUT_BYTES } from "./process-constants.ts";
 import type { CapabilityName, ReadResult } from "./operations.ts";
-import { pause, pollUntil } from "./polling.ts";
+import { pause, pollUntil, pollWith } from "./polling.ts";
 import type { AsyncProvider } from "./provider.ts";
 
 /** A provider under test and the empty directory the suite may use freely. */
@@ -667,6 +667,237 @@ export function runConformance(
         expect(info.cwd.startsWith("/")).toBe(true);
         expect(info.cpuCount).toBeGreaterThan(0);
         expect(info.username).not.toBe("");
+      });
+    });
+
+    describe.runIf(enabled("net"))("connections", () => {
+      const net = (): AsyncProvider["net"] => target.provider.net;
+      /** Whether the provider says it makes connections; one that does not must refuse every `net` operation. */
+      const networked = async (): Promise<boolean> =>
+        (await target.provider.process.info({})).network;
+      const servers: { close: (done?: () => void) => unknown }[] = [];
+      afterEach(() => {
+        for (const server of servers.splice(0)) server.close();
+      });
+      /** Starts a loopback server of this process for one test, closed after it. */
+      const listening = async (
+        server: Readonly<{
+          listen: (port: number, host: string, done: () => void) => unknown;
+          address: () => unknown;
+          close: (done?: () => void) => unknown;
+        }>,
+      ): Promise<number> => {
+        await new Promise<void>((resolve) => {
+          server.listen(0, "127.0.0.1", resolve);
+        });
+        servers.push(server);
+        const address = server.address();
+        const port: unknown =
+          typeof address === "object" && address !== null
+            ? Reflect.get(address, "port")
+            : undefined;
+        if (typeof port !== "number") throw new Error("the server has no port");
+
+        return port;
+      };
+      /** Reads a connection until `done` holds for what it received in all, or it is over. */
+      const receive = async (
+        id: string,
+        done: (text: string) => boolean,
+      ): Promise<{ text: string; last: Awaited<ReturnType<AsyncProvider["net"]["read"]>> }> => {
+        const { value, state } = await pollWith(
+          async ({ text, cursor }: Readonly<{ text: string; cursor: number }>) => {
+            const chunk = await net().read({ id, cursor });
+
+            return {
+              value: chunk,
+              state: { text: text + decoder.decode(chunk.data), cursor: chunk.cursor },
+            };
+          },
+          (chunk, { text }) => done(text) || chunk.state === "closed",
+          { text: "", cursor: 0 },
+        );
+
+        return { text: state.text, last: value };
+      };
+      /** Reads an exchange until its body has ended or it failed. */
+      const exchanged = async (
+        id: string,
+      ): Promise<{
+        status: number;
+        headers: readonly (readonly [string, string])[];
+        body: Uint8Array;
+        error: string | null;
+      }> => {
+        const { value: last, state } = await pollWith(
+          async ({ parts, cursor }: Readonly<{ parts: readonly Uint8Array[]; cursor: number }>) => {
+            const chunk = await net().response({ id, cursor });
+
+            return { value: chunk, state: { parts: [...parts, chunk.body], cursor: chunk.cursor } };
+          },
+          (chunk) => chunk.end || chunk.error !== null,
+          { parts: [], cursor: 0 },
+        );
+        const { parts } = state;
+        const body = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+        let offset = 0;
+        for (const part of parts) {
+          body.set(part, offset);
+          offset += part.length;
+        }
+
+        return {
+          status: last.head?.status ?? 0,
+          headers: last.head?.headers ?? [],
+          body,
+          error: last.error?.code ?? null,
+        };
+      };
+
+      it("refuses every operation with EACCES when the host says it has no network", async () => {
+        if (await networked()) return;
+        const target_ = { kind: "tcp", host: "127.0.0.1", port: 9 } as const;
+
+        expect([
+          await codeOf(net().connect({ target: target_ })),
+          await codeOf(net().read({ id: "n1", cursor: 0 })),
+          await codeOf(net().write({ id: "n1", data: encoder.encode("x"), end: true })),
+          await codeOf(net().close({ id: "n1" })),
+          await codeOf(
+            net().fetch({
+              url: "http://127.0.0.1:9/",
+              method: "GET",
+              headers: [],
+              decompress: true,
+            }),
+          ),
+          await codeOf(net().response({ id: "n1", cursor: 0 })),
+          await codeOf(net().certificates({ store: "bundled" })),
+        ]).toEqual(["EACCES", "EACCES", "EACCES", "EACCES", "EACCES", "EACCES", "EACCES"]);
+      });
+
+      it("carries bytes both ways over a TCP connection and sees the peer end it", async () => {
+        if (!(await networked())) return;
+        const { createServer } = await import("node:net");
+        const port = await listening(
+          createServer((socket) => {
+            socket.on("data", (chunk) => {
+              socket.end(`echo:${chunk.toString()}`);
+            });
+          }),
+        );
+        const { id } = await net().connect({ target: { kind: "tcp", host: "127.0.0.1", port } });
+        await net().write({ id, data: encoder.encode("ping"), end: false });
+        const { text, last } = await receive(id, (received) => received === "echo:ping");
+        const ended = await pollUntil(
+          async () => net().read({ id, cursor: last.cursor }),
+          (chunk) => chunk.end,
+        );
+        await net().close({ id });
+
+        expect(text).toBe("echo:ping");
+        expect(ended.end).toBe(true);
+        expect(await codeOf(net().read({ id, cursor: 0 }))).toBe("ESRCH");
+      });
+
+      it("reports a refused connection as closed with ECONNREFUSED", async () => {
+        if (!(await networked())) return;
+        const { createServer } = await import("node:net");
+        const port = await listening(createServer());
+        const free = servers.pop();
+        await new Promise<void>((resolve) => {
+          free?.close(resolve);
+        });
+        const { id } = await net().connect({ target: { kind: "tcp", host: "127.0.0.1", port } });
+        const { last } = await receive(id, () => false);
+
+        expect([last.state, last.error?.code]).toEqual(["closed", "ECONNREFUSED"]);
+      });
+
+      it("makes an HTTP exchange as asked, adding no header and decoding gzip only with decompress", async () => {
+        if (!(await networked())) return;
+        const { createServer } = await import("node:http");
+        const { gzipSync } = await import("node:zlib");
+        const seen: string[] = [];
+        const port = await listening(
+          createServer((request, response) => {
+            seen.push(
+              `${request.method ?? ""} ${request.url ?? ""} ${String(request.headers["x-probe"] ?? "")} ${request.headers["accept-encoding"] ?? "none"}`,
+            );
+            response.writeHead(201, { "content-encoding": "gzip", "x-reply": "yes" });
+            response.end(gzipSync("hello"));
+          }),
+        );
+        const ask = async (decompress: boolean): ReturnType<typeof exchanged> => {
+          const { id } = await net().fetch({
+            url: `http://127.0.0.1:${String(port)}/path?q=1`,
+            method: "POST",
+            headers: [["x-probe", "on"]],
+            body: encoder.encode("body"),
+            decompress,
+          });
+
+          return exchanged(id);
+        };
+        const plain = await ask(true);
+        const encoded = await ask(false);
+
+        expect(seen).toEqual(["POST /path?q=1 on none", "POST /path?q=1 on none"]);
+        expect([
+          plain.status,
+          decoder.decode(plain.body),
+          plain.headers.some(
+            ([header, value]) => header.toLowerCase() === "x-reply" && value === "yes",
+          ),
+        ]).toEqual([201, "hello", true]);
+        expect(decoder.decode(encoded.body)).not.toBe("hello");
+      });
+
+      it("sends a plain request through the named proxy with the whole address as its target", async () => {
+        if (!(await networked())) return;
+        const { createServer } = await import("node:http");
+        const targets: string[] = [];
+        const port = await listening(
+          createServer((request, response) => {
+            targets.push(request.url ?? "");
+            response.end("from the proxy");
+          }),
+        );
+        const { id } = await net().fetch({
+          url: "http://origin.invalid/through",
+          method: "GET",
+          headers: [],
+          proxy: `http://127.0.0.1:${String(port)}`,
+          decompress: true,
+        });
+        const answer = await exchanged(id);
+
+        expect([targets, decoder.decode(answer.body)]).toEqual([
+          ["http://origin.invalid/through"],
+          "from the proxy",
+        ]);
+      });
+
+      it("reports an exchange with nothing listening as failed, and lists the bundled authorities", async () => {
+        if (!(await networked())) return;
+        const { createServer } = await import("node:net");
+        const port = await listening(createServer());
+        const free = servers.pop();
+        await new Promise<void>((resolve) => {
+          free?.close(resolve);
+        });
+        const { id } = await net().fetch({
+          url: `http://127.0.0.1:${String(port)}/`,
+          method: "GET",
+          headers: [],
+          decompress: true,
+        });
+        const failed = await exchanged(id);
+        const bundled = await net().certificates({ store: "bundled" });
+
+        expect(failed.error).toBe("ECONNREFUSED");
+        expect(bundled.length).toBeGreaterThan(0);
+        expect(bundled.every((pem) => pem.includes("BEGIN CERTIFICATE"))).toBe(true);
       });
     });
   });

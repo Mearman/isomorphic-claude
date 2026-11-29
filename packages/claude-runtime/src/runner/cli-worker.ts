@@ -46,6 +46,7 @@ self.addEventListener(
       fs: remote.provider.fs,
       exec: host.background ? remote.provider.exec : createMemoryExec(remote.provider.fs),
       process: remote.provider.process,
+      net: remote.provider.net,
     };
     const scenario = asked.machine === undefined ? asked : onMachine(asked, host);
     // The programs the CLI expects (the shell and the shim commands) are the same bytes in every run: writing them again keeps a session that was made without them, or whose copies were lost, runnable. The kept files are the session's own and are never written here. A sandbox agent's files are its own, so nothing is written to it.
@@ -63,6 +64,7 @@ self.addEventListener(
         fs: toAsync<"fs">(sync.fs),
         exec: toAsync<"exec">(sync.exec),
         process: toAsync<"process">(sync.process),
+        net: toAsync<"net">(sync.net),
       },
     };
     runProcess({
@@ -76,6 +78,7 @@ self.addEventListener(
         deliverTyped = deliver;
         for (const message of typed.splice(0)) deliver(message);
       },
+      ...(host.network ? { machineNet: toAsync<"net">(sync.net) } : {}),
     }).catch((error: unknown) => {
       self.postMessage({
         type: "done",

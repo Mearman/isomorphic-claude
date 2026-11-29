@@ -1,5 +1,5 @@
 /**
- * Starts the sandbox agent from the command line: `node src/main.ts --root <dir> [--port <n>] [--host <address>] [--allow-exec] [--max-processes <n>] [--cwd <dir inside the root>]`, with the token in the `SANDBOX_AGENT_TOKEN` environment variable (never an argument, which any process on the machine can read). Prints one JSON line, `{"port": <n>}`, once it is listening, and stops on SIGINT or SIGTERM.
+ * Starts the sandbox agent from the command line: `node src/main.ts --root <dir> [--port <n>] [--host <address>] [--allow-exec] [--allow-net] [--max-processes <n>] [--cwd <dir inside the root>]`, with the token in the `SANDBOX_AGENT_TOKEN` environment variable (never an argument, which any process on the machine can read). Prints one JSON line, `{"port": <n>}`, once it is listening, and stops on SIGINT or SIGTERM.
  */
 import { parseArgs } from "node:util";
 import { startSandboxAgent } from "./agent.ts";
@@ -10,6 +10,7 @@ const { values } = parseArgs({
     port: { type: "string", default: "0" },
     host: { type: "string" },
     "allow-exec": { type: "boolean", default: false },
+    "allow-net": { type: "boolean", default: false },
     "max-processes": { type: "string" },
     cwd: { type: "string" },
   },
@@ -23,6 +24,7 @@ const running = await startSandboxAgent({
   port: Number(values.port),
   ...(values.host === undefined ? {} : { host: values.host }),
   allowExec: values["allow-exec"],
+  allowNetwork: values["allow-net"],
   ...(values["max-processes"] === undefined
     ? {}
     : { maxProcesses: Number(values["max-processes"]) }),

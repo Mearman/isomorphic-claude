@@ -20,7 +20,12 @@ const errorDataSchema = z.object({
   message: z.string(),
 });
 
-const CAPABILITY_NAMES = ["fs", "exec", "process"] as const satisfies readonly CapabilityName[];
+const CAPABILITY_NAMES = [
+  "fs",
+  "exec",
+  "process",
+  "net",
+] as const satisfies readonly CapabilityName[];
 
 /** A request on the wire. */
 export const requestSchema = z.object({

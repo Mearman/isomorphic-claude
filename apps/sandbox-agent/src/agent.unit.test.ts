@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -94,6 +95,49 @@ describe("the sandbox agent", () => {
     await expect(denied.provider.exec.run(request(denied.root))).rejects.toBeDefined();
     const result = await allowed.provider.exec.run(request(allowed.root));
     expect(new TextDecoder().decode(result.stdout)).toBe("ok");
+  });
+
+  it("makes connections from its machine only when started to allow them, and says which in its host information", async () => {
+    const server = createServer((_request, response) => {
+      response.end("from the machine");
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    cleanups.push(() => {
+      server.close();
+    });
+    const address = server.address();
+    const url = `http://127.0.0.1:${String(typeof address === "object" && address !== null ? address.port : 0)}/`;
+    const startOn = async (allowNetwork: boolean) => {
+      const root = temporaryRoot();
+      const agent = await startSandboxAgent({ root, token: TOKEN, port: 0, allowNetwork });
+      const transport = await connect(`ws://127.0.0.1:${String(agent.port)}`, { token: TOKEN });
+      cleanups.push(async () => {
+        transport.close();
+        await agent.close();
+      });
+
+      return createRemoteProvider(transport);
+    };
+    const denied = await startOn(false);
+    const allowed = await startOn(true);
+    const { id } = await allowed.net.fetch({ url, method: "GET", headers: [], decompress: true });
+    const answer = await pollUntil(
+      async () => allowed.net.response({ id, cursor: 0 }),
+      (read) => read.end || read.error !== null,
+    );
+
+    expect([
+      (await denied.process.info({})).network,
+      (await allowed.process.info({})).network,
+    ]).toEqual([false, true]);
+    await expect(
+      denied.net.fetch({ url, method: "GET", headers: [], decompress: true }),
+    ).rejects.toMatchObject({
+      data: { code: "EACCES" },
+    });
+    expect(new TextDecoder().decode(answer.body)).toBe("from the machine");
   });
 
   it("refuses to start without a token, and a client with the wrong one", async () => {

@@ -19,6 +19,8 @@ export interface AgentOptions {
   host?: string;
   /** Whether the client may run programs. Default false. */
   allowExec?: boolean;
+  /** Whether the client may make connections and HTTP exchanges from this machine. Default false. */
+  allowNetwork?: boolean;
   /** The most background processes the client may hold at once. Default the node provider's. */
   maxProcesses?: number;
   /** Where the client's processes start, and the working directory its host information reports: a directory inside the root. Default the root, which is also the home directory the host information reports. */
@@ -43,6 +45,7 @@ export async function startSandboxAgent(options: Readonly<AgentOptions>): Promis
   const provider = createNodeProvider({
     root: options.root,
     ...(options.allowExec === undefined ? {} : { allowExec: options.allowExec }),
+    ...(options.allowNetwork === undefined ? {} : { allowNetwork: options.allowNetwork }),
     ...(options.maxProcesses === undefined ? {} : { maxProcesses: options.maxProcesses }),
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
   });

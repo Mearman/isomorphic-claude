@@ -58,5 +58,6 @@ export function createRemoteProvider(transport: Readonly<Transport>): AsyncProvi
     fs: remoteCapability("fs", transport, next),
     exec: remoteCapability("exec", transport, next),
     process: remoteCapability("process", transport, next),
+    net: remoteCapability("net", transport, next),
   };
 }
