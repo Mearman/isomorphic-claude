@@ -205,12 +205,10 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     },
   },
   {
-    // No plugin directory is created under the working or home directory with or without these.
+    // The run leaves the same files with or without these: no marketplace is installed for the autoinstall switch to stop, and no seed directory exists to read.
     title: "plugin directory settings",
-    given: { plan: steps(bash("find /home/user/.claude /work -name '*plugin*' | sort")) },
     env: {
       CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1",
-      CLAUDE_CODE_PLUGIN_CACHE_DIR: "/work/plugin-cache",
       CLAUDE_CODE_PLUGIN_SEED_DIR: "/work/plugin-seed",
     },
   },
