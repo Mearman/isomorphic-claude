@@ -23,6 +23,21 @@ describe("steadyScreen", () => {
   });
 });
 
+describe("steadyScreen beside the unrecognised model notice", () => {
+  it("reads the same whether the notice has been drawn or not", () => {
+    const notice =
+      '\u26a0 Model "mock-model" isn\'t recognized \u00b7 context assumed to be 1m tokens \u00b7 update Claude Code, or\n  see https://example.test/model-config\n';
+
+    expect(steadyScreen(`${notice}\u276f hi`)).toBe(steadyScreen("\u276f hi"));
+  });
+
+  it("keeps a different warning", () => {
+    expect(steadyScreen("\u26a0 Something else is wrong\n\u276f hi")).not.toBe(
+      steadyScreen("\u276f hi"),
+    );
+  });
+});
+
 describe("steadyScreen beside a running tool", () => {
   it("reads the same whether the blinking bullet is on or off", () => {
     expect(steadyScreen("\u25cf Running 1 shell command\u2026")).toBe(

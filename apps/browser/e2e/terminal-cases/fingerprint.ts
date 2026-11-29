@@ -1,12 +1,14 @@
 import { isBackgroundFetch } from "../effect-cases/limit-fingerprint.ts";
 import type { TerminalView } from "../terminal-run.ts";
 
-/** Parts of a screen that differ between two identical runs: the time a turn took and ended, session identifiers, the bullet that blinks beside a running tool, trailing blanks and blank rows. */
+/** Parts of a screen that differ between two identical runs: the time a turn took and ended, session identifiers, the bullet that blinks beside a running tool, the notice about an unrecognised model, trailing blanks and blank rows. */
 const VOLATILE: readonly (readonly [pattern: RegExp, stand: string])[] = [
   [/✻ \S+ for [\dhms ]+ · done \d+:\d+ [AP]M/gu, "✻ <done>"],
   [/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu, "<uuid>"],
   // Read while the bullet is off, the line starts with a blank where a read a moment later finds the bullet.
   [/^[\u25cf\u23fa ] (?=Running\b)/gmu, "  "],
+  // The notice that the mock's model is not a name the CLI knows is drawn when its model list arrives, which a screen read a moment earlier does not yet hold.
+  [/^⚠ Model "[^"]*" isn't recognized[^\n]*\n(?:[ \t]+see https:\/\/[^\n]*\n)?/gmu, ""],
   [/[ \u00a0]+$/gmu, ""],
   // A list redrawn in place can leave a row of blanks where a longer one was, depending on when the screen is read.
   [/^\n+|\n(?=\n)/gu, ""],
