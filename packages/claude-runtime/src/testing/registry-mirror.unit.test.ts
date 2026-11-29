@@ -154,13 +154,22 @@ describe("startRegistryMirror", () => {
       expect(upstream.asked()).toBe(2);
     });
 
-    it("passes on the last 5xx answer after three attempts and no more", async () => {
+    it("waits out a registry that fails five times and then answers", async () => {
+      const upstream = await scripted([502, 502, 502, 502, 502, 200]);
+      const mirror = await mirrored(upstream);
+      const answer = await fetch(`${mirror.url}/package`);
+
+      expect(answer.status).toBe(200);
+      expect(upstream.asked()).toBe(6);
+    });
+
+    it("passes on the last 5xx answer after six attempts and no more", async () => {
       const upstream = await scripted([503]);
       const mirror = await mirrored(upstream);
       const answer = await fetch(`${mirror.url}/package`);
 
       expect(answer.status).toBe(503);
-      expect(upstream.asked()).toBe(3);
+      expect(upstream.asked()).toBe(6);
     });
 
     it("does not ask again after a 404, which is an answer", async () => {

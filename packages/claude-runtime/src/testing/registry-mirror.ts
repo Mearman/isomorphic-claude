@@ -25,7 +25,7 @@ export interface RegistryMirrorOptions {
   readonly documentTimeoutMs?: number;
   /** How long one attempt to download a tarball, body included, may take, in milliseconds. Defaults to 5 minutes. */
   readonly tarballTimeoutMs?: number;
-  /** How long to wait before another attempt after a failed one, in milliseconds. Defaults to one second. */
+  /** How long to wait before the second attempt after a failed first, in milliseconds; each later wait is twice the one before. Defaults to one second. */
   readonly retryDelayMs?: number;
 }
 
@@ -43,8 +43,8 @@ const BAD_REQUEST = 400;
 const BAD_GATEWAY = 502;
 const NO_CONTENT = 204;
 const SERVER_ERROR = 500;
-/** How many times upstream is asked for the same thing before its answer is passed on: a registry that answers 5xx, drops the connection or goes quiet is usually fine a moment later. */
-const ATTEMPTS = 3;
+/** How many times upstream is asked for the same thing before its answer is passed on: a registry that answers 5xx, drops the connection or goes quiet is usually fine a little later, and the wait doubles after each failed attempt so a blip of some seconds is waited out. */
+const ATTEMPTS = 6;
 const DEFAULT_DOCUMENT_TIMEOUT_MS = 30_000;
 const DEFAULT_TARBALL_TIMEOUT_MS = 300_000;
 const DEFAULT_RETRY_DELAY_MS = 1000;
@@ -91,7 +91,7 @@ async function fromUpstream<T extends { readonly status: number }>(
 ): Promise<T> {
   const { url, patience, read, attemptsLeft } = request;
   const retry = async (): Promise<T> => {
-    await pause(patience.retryDelayMs);
+    await pause(patience.retryDelayMs * 2 ** (ATTEMPTS - attemptsLeft));
 
     return fromUpstream({ ...request, attemptsLeft: attemptsLeft - 1 });
   };
@@ -127,7 +127,7 @@ async function sendFile(file: string, response: ServerResponse): Promise<void> {
 /**
  * Starts a mirror of a registry on a loopback port.
  * @param options - The registry to mirror and where its tarballs are kept.
- * @returns The running mirror. A document is read from upstream for each request, and each read is tried up to three times when upstream fails or goes quiet; a tarball only when its file is not in the cache directory, and a tarball upstream does not give is not kept.
+ * @returns The running mirror. A document is read from upstream for each request, and each read is tried up to six times, waiting twice as long after each failure, when upstream fails or goes quiet; a tarball only when its file is not in the cache directory, and a tarball upstream does not give is not kept.
  */
 export async function startRegistryMirror(options: RegistryMirrorOptions): Promise<RegistryMirror> {
   mkdirSync(options.cacheDir, { recursive: true });
