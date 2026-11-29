@@ -1745,9 +1745,8 @@
       "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "DISABLE_INSTALLATION_CHECKS": {
-      "evidence": "observed",
-      "note": "the process presents itself as Claude Code's standalone executable, so an interactive run at the page's terminal asks the system's package managers (pacman, dpkg, rpm, apk) whether one installed it; a recording dpkg on PATH is asked without the variable and not with it",
-      "status": "passthrough",
+      "reason": "the runner cannot honour it, found on trying: in an interactive run on the x64 Linux build of Claude Code 2.1.332 the CLI asked a package manager (a dpkg first on PATH recorded the question) whether it installed the executable with the variable set, so it does not stop the check there; the interface settings limit case shows the run draws the same with and without it",
+      "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "DISABLE_INSTALL_GITHUB_APP_COMMAND": {

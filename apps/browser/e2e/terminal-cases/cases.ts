@@ -689,6 +689,7 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
+      DISABLE_INSTALLATION_CHECKS: "1",
     },
   },
   {
