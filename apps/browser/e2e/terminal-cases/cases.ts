@@ -420,39 +420,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
   },
   {
     kind: "effect",
-    covers: ["CLAUDE_CODE_ENABLE_SHARE_BUNDLE"],
-    // Non-essential traffic is what turns /share off.
-    given: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\nDISABLE_TELEMETRY=",
-    env: "CLAUDE_CODE_ENABLE_SHARE_BUNDLE=1",
-    // With the variable /share opens the feedback dialog and offers to share the whole conversation; without it the command is disabled while non-essential traffic is off, and nothing opens.
-    steps: [
-      {
-        kind: "command",
-        text: "/share",
-        waitFor: /Describe the issue|disabled/iu,
-        capture: "commands",
-      },
-    ],
-    shows: ({ screens }) =>
-      (screens["commands"] ?? "").includes("Describe the issue")
-        ? "/share opened the feedback dialog"
-        : undefined,
-  },
-  {
-    kind: "effect",
-    covers: ["CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY"],
-    // The survey is forced to show after a reply; with the variable no survey question is drawn, without it the question is.
-    given:
-      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\nDISABLE_TELEMETRY=\nCLAUDE_FORCE_DISPLAY_SURVEY=1",
-    env: "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1",
-    steps: [{ kind: "glance", text: "hello", ms: 6000, capture: "after" }],
-    shows: ({ screens }) =>
-      screens["after"] !== undefined && !screens["after"].includes("How is Claude doing")
-        ? "no survey question was drawn after the reply"
-        : undefined,
-  },
-  {
-    kind: "effect",
     covers: [
       "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION",
       "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION",
@@ -714,6 +681,8 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
     env: {
       CLAUDE_CLIENT_PRESENCE_FILE: "/work/presence",
       CLAUDE_CODE_FORCE_TERMINAL_IMAGES: "1",
+      CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
+      CLAUDE_CODE_ENABLE_SHARE_BUNDLE: "1",
       CLAUDE_CODE_NONBLOCKING_STDOUT: "1",
       CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG: "1",
       DISABLE_INSTALLATION_CHECKS: "1",

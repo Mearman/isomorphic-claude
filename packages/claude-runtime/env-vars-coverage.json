@@ -638,8 +638,8 @@
       "test": "apps/browser/e2e/effect-cases/first-party.ts"
     },
     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": {
-      "evidence": "observed",
-      "status": "passthrough",
+      "reason": "the runner cannot honour it, found on trying: in an interactive run with non-essential traffic off, as the page leaves it, the variable draws nothing differently; with that traffic allowed and the survey forced to display (CLAUDE_FORCE_DISPLAY_SURVEY) no survey question is drawn after a reply with or without it, and what decides the survey (a feature flag the mock does not yet serve) is not found",
+      "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": {
@@ -876,8 +876,8 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_SHARE_BUNDLE": {
-      "evidence": "observed",
-      "status": "passthrough",
+      "reason": "the runner cannot honour it, found on trying: in an interactive run with non-essential traffic off, as the page leaves it, the variable draws nothing differently and /share stays unavailable; with that traffic allowed /share opens its feedback dialog whether or not the variable is set, so there is no state in which the variable changes what the page shows",
+      "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_TASKS": {
