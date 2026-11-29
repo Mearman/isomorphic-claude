@@ -714,7 +714,7 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": {
-      "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "reason": "the runner cannot honour it, found on trying: the run leaves the same files with or without them: no marketplace is installed for the autoinstall switch to stop, and no seed directory exists to read",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
@@ -1201,9 +1201,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-0.ts"
     },
     "CLAUDE_CODE_PLUGIN_CACHE_DIR": {
-      "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
-      "status": "unsupported",
-      "test": "apps/browser/e2e/effect-cases/limits.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIRS": {
       "evidence": "observed",
@@ -1232,7 +1232,7 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_PLUGIN_SEED_DIR": {
-      "reason": "the runner cannot honour it, found on trying: no plugins directory is created under /work or /home/user/.claude with or without them",
+      "reason": "the runner cannot honour it, found on trying: the run leaves the same files with or without them: no marketplace is installed for the autoinstall switch to stop, and no seed directory exists to read",
       "status": "unsupported",
       "test": "apps/browser/e2e/effect-cases/limits.ts"
     },

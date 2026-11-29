@@ -583,6 +583,15 @@ export const BATCH_8_CASES: readonly EffectCase[] = [
         : undefined,
   },
   {
+    covers: ["CLAUDE_CODE_PLUGIN_CACHE_DIR"],
+    // The CLI keeps its plugin store under the directory this names, which the run's files then hold; without it the store is kept under the home directory.
+    env: "CLAUDE_CODE_PLUGIN_CACHE_DIR=/work/plugin-cache",
+    shows: ({ files }: Readonly<RunView>): string | undefined =>
+      files.includes("/work/plugin-cache/")
+        ? "the plugin store was written under the directory the variable names"
+        : undefined,
+  },
+  {
     covers: ["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"],
     env: "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
     shows: ({ requests }: Readonly<RunView>): string | undefined =>
