@@ -10,7 +10,9 @@ export function bash(command: string): Step {
 }
 
 /** A plan that makes each of `calls` in turn, one per model turn, then finishes. */
-export function steps(...calls: readonly Step[]): (context: Readonly<StepContext>) => Step | undefined {
+export function steps(
+  ...calls: readonly Step[]
+): (context: Readonly<StepContext>) => Step | undefined {
   return (context) => calls[context.results.length];
 }
 

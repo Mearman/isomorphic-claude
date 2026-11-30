@@ -843,7 +843,7 @@
     "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
       "reason": "the CLI does not refresh an installed plugin in a print run, found on trying on a sandbox machine with real git: a version committed to the marketplace after the plugin was installed was not taken with the variable, with the update forced, and without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/machine-cases.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_ENABLE_CFC": {
       "reason": "Claude in Chrome's native-messaging host is a program the browser extension starts, which connects to a socket path the CLI listens on; in the page a listener on a path is reached only from inside the CLI's own process (the page server's loopback bridge carries ports, not paths), and Chrome integration also needs a claude.ai sign-in with the extension's scopes.",
@@ -1224,7 +1224,7 @@
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
       "reason": "the CLI does not refresh a marketplace clone it already holds in a print run, found on trying on a sandbox machine with real git: after the repository the clone came from was removed, the run kept the clone with the variable and without it, so there is no failed refresh for it to act on",
       "status": "unsupported",
-      "test": "apps/browser/e2e/machine-cases.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
       "evidence": "observed",
@@ -1841,7 +1841,7 @@
     "FORCE_AUTOUPDATE_PLUGINS": {
       "reason": "the CLI does not update an installed plugin in a print run, found on trying on a sandbox machine with real git: a version committed to the marketplace after the plugin was installed was not taken with the variable and without it",
       "status": "unsupported",
-      "test": "apps/browser/e2e/machine-cases.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "FORCE_HYPERLINK": {
       "evidence": "observed",
