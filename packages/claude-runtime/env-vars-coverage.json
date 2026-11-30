@@ -1227,9 +1227,9 @@
       "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
-      "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no plugin marketplace is cloned over any scheme and the setting has no clone to change",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_SEED_DIR": {
       "reason": "the runner cannot honour it, found on trying: the run leaves the same files with or without them: no marketplace is installed for the autoinstall switch to stop, and no seed directory exists to read",

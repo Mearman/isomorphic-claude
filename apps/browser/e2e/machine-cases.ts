@@ -298,7 +298,10 @@ const DEFAULT_STOP_BLOCK_CAP = 8;
 const PROBE_PLUGIN = "probe-plugin";
 
 /** Writes a plugin marketplace as a git repository under the machine's root, and project settings that enable its plugin, so the CLI has to clone the marketplace and install the plugin before the plugin's skill exists. */
-function marketplace(dirs: Readonly<MachineDirs>): void {
+function buildMarketplace(
+  dirs: Readonly<MachineDirs>,
+  source: (repository: string) => Readonly<Record<string, string>>,
+): string {
   const repository = path.join(dirs.root, "market");
   const skill = path.join(repository, "plugins", PROBE_PLUGIN, "skills", "probe-skill");
   mkdirSync(skill, { recursive: true });
@@ -333,10 +336,36 @@ function marketplace(dirs: Readonly<MachineDirs>): void {
     path.join(dirs.root, ".claude", "settings.json"),
     JSON.stringify({
       extraKnownMarketplaces: {
-        "probe-market": { source: { source: "git", url: `file://${repository}` } },
+        "probe-market": { source: source(repository) },
       },
       enabledPlugins: { [`${PROBE_PLUGIN}@probe-market`]: true },
     }),
+  );
+
+  return repository;
+}
+
+/** A marketplace the CLI clones from a file address. */
+function marketplace(dirs: Readonly<MachineDirs>): void {
+  buildMarketplace(dirs, (repository) => ({ source: "git", url: `file://${repository}` }));
+}
+
+/** The GitHub repository the marketplace of {@link githubMarketplace} is named after. */
+const GITHUB_MARKETPLACE = "probe-owner/probe-market";
+
+/** A marketplace named as a GitHub repository, which the CLI clones over SSH when SSH to GitHub works, unless told to prefer HTTPS. The machine's git rewrites only the HTTPS address to the local repository, and its `ssh` (first on the path) answers GitHub's authentication check as GitHub does but fails any clone, so the clone succeeds only over HTTPS. */
+function githubMarketplace(dirs: Readonly<MachineDirs>): void {
+  const repository = buildMarketplace(dirs, () => ({
+    source: "github",
+    repo: GITHUB_MARKETPLACE,
+  }));
+  script(
+    path.join(dirs.bin, "ssh"),
+    `#!/bin/sh\necho "$*" >> ${JSON.stringify(path.join(dirs.root, "ssh.log"))}\ncase " $* " in *" -T "*) echo "Hi probe! You've successfully authenticated, but GitHub does not provide shell access." >&2; exit 1 ;; esac\necho "ssh: clone refused" >&2\nexit 128\n`,
+  );
+  writeFileSync(
+    path.join(dirs.root, ".gitconfig"),
+    `[url "file://${repository}"]\n\tinsteadOf = https://github.com/${GITHUB_MARKETPLACE}.git\n`,
   );
 }
 
@@ -357,6 +386,22 @@ function initPluginNames(view: Readonly<MachineView>): readonly string[] {
 }
 
 export const MACHINE_CASES: readonly MachineCase[] = [
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_PLUGIN_PREFER_HTTPS"],
+    given: {
+      exact: true,
+      flags: PRINT_RUN,
+      prepare: githubMarketplace,
+      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
+    },
+    setting: { env: "CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      initPluginNames(view).includes(PROBE_PLUGIN) &&
+      machineText(path.join(view.dirs.root, "ssh.log")) === ""
+        ? "the GitHub marketplace was cloned over HTTPS without SSH being tried, which the run without it tried first"
+        : undefined,
+  },
   {
     kind: "effect",
     covers: ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS"],
