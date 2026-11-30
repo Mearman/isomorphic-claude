@@ -403,6 +403,36 @@ export const MACHINE_CASES: readonly MachineCase[] = [
         : undefined,
   },
   {
+    kind: "limit",
+    names: ["CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE"],
+    // A first run clones the marketplace and then removes the repository it came from. A print run does not refresh a clone it already holds, so it neither fails to refresh nor discards the clone, with the variable or without it.
+    given: {
+      exact: true,
+      flags: PRINT_RUN,
+      prepare: marketplace,
+      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
+      setup: {
+        env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
+        plan: steps(bash("rm -rf ../market")),
+      },
+    },
+    setting: { env: "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1" },
+    observe: ({ dirs }: Readonly<MachineView>): string =>
+      existsSync(
+        path.join(
+          dirs.root,
+          ".claude",
+          "plugins",
+          "marketplaces",
+          "probe-market",
+          ".claude-plugin",
+          "marketplace.json",
+        ),
+      )
+        ? "the marketplace clone was kept although its source was gone"
+        : "the marketplace clone was discarded",
+  },
+  {
     kind: "effect",
     covers: ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS"],
     // A run that waits for its plugins gives up waiting after the time the variable names, and starts its first query without them.

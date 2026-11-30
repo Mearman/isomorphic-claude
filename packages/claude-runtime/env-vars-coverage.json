@@ -1222,9 +1222,9 @@
       "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
-      "reason": "needs a plugin marketplace checkout that fails to refresh from a git remote; the in-browser git is a stub (git clone reports 'not a git repository', run: git --version prints a shim) and there is no network clone",
+      "reason": "the CLI does not refresh a marketplace clone it already holds in a print run, found on trying on a sandbox machine with real git: after the repository the clone came from was removed, the run kept the clone with the variable and without it, so there is no failed refresh for it to act on",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
       "evidence": "observed",
