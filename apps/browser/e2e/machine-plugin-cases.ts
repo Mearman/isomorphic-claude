@@ -4,12 +4,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import type {
-  MachineCase,
-  MachineConditions,
-  MachineDirs,
-  MachineView,
-} from "./machine-cases.ts";
+import type { MachineCase, MachineConditions, MachineDirs, MachineView } from "./machine-cases.ts";
 import { bash, machineText, PRINT_RUN, script, steps } from "./machine-support.ts";
 
 /** The name of the plugin the marketplace of {@link marketplace} offers. */
@@ -97,7 +92,10 @@ function initPluginNames(view: Readonly<MachineView>): readonly string[] {
   if (!Array.isArray(plugins)) return [];
 
   return plugins.flatMap((plugin: unknown) =>
-    typeof plugin === "object" && plugin !== null && "name" in plugin && typeof plugin.name === "string"
+    typeof plugin === "object" &&
+    plugin !== null &&
+    "name" in plugin &&
+    typeof plugin.name === "string"
       ? [plugin.name]
       : [],
   );

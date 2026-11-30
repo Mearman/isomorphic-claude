@@ -3,7 +3,6 @@ import path from "node:path";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
 import { createServer as createRealServer } from "node:net";
 import type { ClientRequest } from "node-shims/shims/http-client.ts";
 import { https, net } from "node-shims/shims/netstubs.ts";
