@@ -267,13 +267,16 @@ class FetchSession {
       typeof options === "object" && options !== null ? Reflect.get(options, "tls") : undefined;
   }
 
-  readonly fetch: typeof fetch = async (input, init) =>
-    globalThis.fetch(
-      input,
-      this.#tls === undefined || (init !== undefined && Reflect.has(init, "tls"))
-        ? init
-        : { ...init, tls: this.#tls },
-    );
+  readonly fetch: typeof fetch = async (input, init) => {
+    if (this.#tls === undefined || (init !== undefined && Reflect.has(init, "tls"))) {
+      return globalThis.fetch(input, init);
+    }
+    // Bun's `tls` option is not in the standard `RequestInit`.
+    const withTls: RequestInit = { ...init };
+    Reflect.set(withTls, "tls", this.#tls);
+
+    return globalThis.fetch(input, withTls);
+  };
 }
 
 /** The implemented members. */
