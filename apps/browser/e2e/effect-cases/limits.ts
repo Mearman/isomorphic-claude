@@ -235,6 +235,16 @@ export const LIMIT_CASES: readonly LimitCase[] = [
     env: { CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY: "1" },
   },
   {
+    // The CLI sets the variable itself for the commands it runs, over whatever value the page passes, so a command sees the run's own session id either way.
+    title: "session id",
+    given: { plan: steps(bash('echo "id=$CLAUDE_CODE_SESSION_ID;"')) },
+    env: { CLAUDE_CODE_SESSION_ID: "probe-passed-id" },
+    contradicts: ({ toolResults }: Readonly<RunView>): string | undefined =>
+      toolResults[0]?.text.includes("id=probe-passed-id;") === true
+        ? "a command saw the id the page passed"
+        : undefined,
+  },
+  {
     // Auto mode reports its safety check unavailable and asks no classifier, so the model it would use and the server switch change nothing.
     title: "auto mode",
     given: { flags: "--permission-mode auto", plan: steps(bash("echo hi")) },

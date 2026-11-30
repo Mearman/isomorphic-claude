@@ -1,6 +1,6 @@
 import type { RequestSummary, Step, StepContext } from "claude-runtime/testing/mock-server.ts";
 import { BEDROCK_UNSIGNED } from "./routes.ts";
-import { initMessage, type EffectCase, type RunView } from "./types.ts";
+import type { EffectCase, RunView } from "./types.ts";
 
 /** The size of the file the transcript case writes through a tool call, which puts the transcript well past the size at which the CLI trims it. */
 const BIG_FILE_BYTES = 6_000_000;
@@ -73,20 +73,6 @@ export const TRIGGER_CASES: readonly EffectCase[] = [
     "probe-custom-id",
     "ANTHROPIC_CUSTOM_MODEL_OPTION=probe-custom-id",
   ),
-  {
-    covers: ["CLAUDE_CODE_SESSION_ID"],
-    // An output: the CLI sets it for the commands it runs, over whatever value the page passes.
-    output: true,
-    env: "CLAUDE_CODE_SESSION_ID=probe-passed-id",
-    plan: inTurn(bash('echo "id=$CLAUDE_CODE_SESSION_ID;"')),
-    shows: ({ raw, toolResults }: Readonly<RunView>): string | undefined => {
-      const session = initMessage(raw)?.["session_id"];
-
-      return typeof session === "string" && toolResults[0]?.text.includes(`id=${session};`) === true
-        ? "a command saw the run's own session id"
-        : undefined;
-    },
-  },
   {
     covers: ["--prompt-suggestions"],
     // A suggestion is asked for only after a conversation of several turns, and counts as non-essential traffic, which the page switches off, so the case switches it on again.

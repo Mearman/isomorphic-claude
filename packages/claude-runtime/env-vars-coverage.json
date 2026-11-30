@@ -1359,10 +1359,9 @@
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_SESSION_ID": {
-      "evidence": "observed",
-      "note": "an output: the CLI sets it for the commands it runs",
-      "status": "output",
-      "test": "apps/browser/e2e/effect-cases/triggers.ts"
+      "reason": "the CLI sets it itself for the commands it runs, over whatever value is passed, found on trying: a command saw the run's own session id, not the value the page gave",
+      "status": "unsupported",
+      "test": "apps/browser/e2e/effect-cases/limits.ts"
     },
     "CLAUDE_CODE_SHELL": {
       "evidence": "observed",
