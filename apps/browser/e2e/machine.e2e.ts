@@ -17,7 +17,6 @@ import { textOf } from "./driver.ts";
 import { runWith, startNewConversation } from "./effects.e2e.ts";
 import {
   MACHINE_CASES,
-  machineText,
   bubblewrapBinary,
   ripgrepBinary,
   type MachineCase,
@@ -26,6 +25,7 @@ import {
   type MachineSettings,
   type MachineView,
 } from "./machine-cases.ts";
+import { machineText } from "./machine-support.ts";
 import { startAgent } from "./remote-agent.ts";
 
 /** Narrows the cases to those whose names contain this text. */

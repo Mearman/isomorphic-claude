@@ -2,17 +2,17 @@
  * The settings the machine script shows taking effect, or checks as limits, on a sandbox agent chosen on the page: each acts only where the CLI has a real shell, git, ripgrep and programs, which the machine in memory does not have. A case runs on a fresh machine without its setting and on another with it.
  */
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { otlpRecordsOf } from "./effect-cases/otlp.ts";
+import { PLUGIN_CASES } from "./machine-plugin-cases.ts";
+import { bash, machineText, PRINT_RUN, script, steps } from "./machine-support.ts";
 import { KEY_PASSPHRASE, makePki, startRefusingProxy, startTlsFront } from "./machine-net.ts";
 import type {
   RequestSummary,
@@ -106,21 +106,6 @@ export interface MachineLimit {
 /** One case of the machine script. */
 export type MachineCase = MachineEffect | MachineLimit;
 
-/** A scripted Bash call. */
-function bash(command: string): Step {
-  return { tool: "Bash", input: { command, description: "probe" } };
-}
-
-/** A plan that makes each of `calls` in turn, one per model turn, then finishes. */
-function steps(...calls: readonly Step[]): (context: Readonly<StepContext>) => Step | undefined {
-  return (context) => calls[context.results.length];
-}
-
-/** The text of a file on the machine, or an empty string when there is none. */
-export function machineText(file: string): string {
-  return existsSync(file) ? readFileSync(file, "utf8") : "";
-}
-
 /** Writes the project settings of the working directory. */
 function projectSettings(
   dirs: Readonly<MachineDirs>,
@@ -176,12 +161,6 @@ export function bubblewrapBinary(): string | undefined {
   return found;
 }
 
-/** Writes an executable script. */
-function script(file: string, text: string): void {
-  writeFileSync(file, text);
-  chmodSync(file, 0o755);
-}
-
 /** A stdio MCP server the CLI starts on the machine: the end-to-end echo server, run by this Node. */
 const MCP_SERVER = {
   command: process.execPath,
@@ -203,9 +182,6 @@ function blocks(view: Readonly<MachineView>): number {
     .split("\n")
     .filter((line) => line === "block").length;
 }
-
-/** The words of a print run in exact mode, where the page adds none of its own: a run given no `-p` would start interactive and end on the agent without a terminal. */
-const PRINT_RUN = "-p --output-format stream-json --verbose";
 
 /** A print run in exact mode on the machine with telemetry on and every OTLP exporter pointed at the mock: the page then passes only its credential (the gateway's base URL) besides these, none of its switches of telemetry or nonessential traffic. */
 const TELEMETRY_RUN: MachineConditions = {
@@ -294,187 +270,8 @@ function reached(view: Readonly<MachineView>): string {
 /** The CLI's default cap on consecutive Stop hook blocks, past which it ends the turn anyway. */
 const DEFAULT_STOP_BLOCK_CAP = 8;
 
-/** The name of the plugin the marketplace of {@link marketplace} offers. */
-const PROBE_PLUGIN = "probe-plugin";
-
-/** Writes a plugin marketplace as a git repository under the machine's root, and project settings that enable its plugin, so the CLI has to clone the marketplace and install the plugin before the plugin's skill exists. */
-function buildMarketplace(
-  dirs: Readonly<MachineDirs>,
-  source: (repository: string) => Readonly<Record<string, string>>,
-): string {
-  const repository = path.join(dirs.root, "market");
-  const skill = path.join(repository, "plugins", PROBE_PLUGIN, "skills", "probe-skill");
-  mkdirSync(skill, { recursive: true });
-  mkdirSync(path.join(repository, ".claude-plugin"), { recursive: true });
-  mkdirSync(path.join(repository, "plugins", PROBE_PLUGIN, ".claude-plugin"), { recursive: true });
-  writeFileSync(
-    path.join(repository, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({
-      name: "probe-market",
-      owner: { name: "probe" },
-      plugins: [{ name: PROBE_PLUGIN, source: `./plugins/${PROBE_PLUGIN}`, description: "probe" }],
-    }),
-  );
-  writeFileSync(
-    path.join(repository, "plugins", PROBE_PLUGIN, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: PROBE_PLUGIN, description: "probe", version: "1.0.0" }),
-  );
-  writeFileSync(
-    path.join(skill, "SKILL.md"),
-    "---\nname: probe-skill\ndescription: PROBE-PLUGIN-SKILL-MARKER the probe plugin's skill\n---\nProbe.\n",
-  );
-  for (const args of [
-    ["init", "-q"],
-    ["add", "-A"],
-    ["-c", "user.name=probe", "-c", "user.email=probe@example.com", "commit", "-q", "-m", "market"],
-  ]) {
-    const result = spawnSync("git", args, { cwd: repository, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
-  }
-  mkdirSync(path.join(dirs.root, ".claude"), { recursive: true });
-  writeFileSync(
-    path.join(dirs.root, ".claude", "settings.json"),
-    JSON.stringify({
-      extraKnownMarketplaces: {
-        "probe-market": { source: source(repository) },
-      },
-      enabledPlugins: { [`${PROBE_PLUGIN}@probe-market`]: true },
-    }),
-  );
-
-  return repository;
-}
-
-/** A marketplace the CLI clones from a file address. */
-function marketplace(dirs: Readonly<MachineDirs>): void {
-  buildMarketplace(dirs, (repository) => ({ source: "git", url: `file://${repository}` }));
-}
-
-/** The GitHub repository the marketplace of {@link githubMarketplace} is named after. */
-const GITHUB_MARKETPLACE = "probe-owner/probe-market";
-
-/** A marketplace named as a GitHub repository, which the CLI clones over SSH when SSH to GitHub works, unless told to prefer HTTPS. The machine's git rewrites only the HTTPS address to the local repository, and its `ssh` (first on the path) answers GitHub's authentication check as GitHub does but fails any clone, so the clone succeeds only over HTTPS. */
-function githubMarketplace(dirs: Readonly<MachineDirs>): void {
-  const repository = buildMarketplace(dirs, () => ({
-    source: "github",
-    repo: GITHUB_MARKETPLACE,
-  }));
-  script(
-    path.join(dirs.bin, "ssh"),
-    `#!/bin/sh\necho "$*" >> ${JSON.stringify(path.join(dirs.root, "ssh.log"))}\ncase " $* " in *" -T "*) echo "Hi probe! You've successfully authenticated, but GitHub does not provide shell access." >&2; exit 1 ;; esac\necho "ssh: clone refused" >&2\nexit 128\n`,
-  );
-  writeFileSync(
-    path.join(dirs.root, ".gitconfig"),
-    `[url "file://${repository}"]\n\tinsteadOf = https://github.com/${GITHUB_MARKETPLACE}.git\n`,
-  );
-}
-
-/** The names of the plugins the run's init message lists: the plugins loaded for the first query. */
-function initPluginNames(view: Readonly<MachineView>): readonly string[] {
-  const init = view.raw.split("\n").find((line) => line.includes('"subtype":"init"'));
-  if (init === undefined) return [];
-  const parsed: unknown = JSON.parse(init);
-  if (typeof parsed !== "object" || parsed === null || !("plugins" in parsed)) return [];
-  const plugins = parsed.plugins;
-  if (!Array.isArray(plugins)) return [];
-
-  return plugins.flatMap((plugin: unknown) =>
-    typeof plugin === "object" && plugin !== null && "name" in plugin && typeof plugin.name === "string"
-      ? [plugin.name]
-      : [],
-  );
-}
-
 export const MACHINE_CASES: readonly MachineCase[] = [
-  {
-    kind: "effect",
-    covers: ["CLAUDE_CODE_PLUGIN_PREFER_HTTPS"],
-    given: {
-      exact: true,
-      flags: PRINT_RUN,
-      prepare: githubMarketplace,
-      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
-    },
-    setting: { env: "CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1" },
-    shows: (view: Readonly<MachineView>): string | undefined =>
-      initPluginNames(view).includes(PROBE_PLUGIN) &&
-      machineText(path.join(view.dirs.root, "ssh.log")) === ""
-        ? "the GitHub marketplace was cloned over HTTPS without SSH being tried, which the run without it tried first"
-        : undefined,
-  },
-  {
-    kind: "limit",
-    names: ["CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE"],
-    // A first run clones the marketplace and then removes the repository it came from. A print run does not refresh a clone it already holds, so it neither fails to refresh nor discards the clone, with the variable or without it.
-    given: {
-      exact: true,
-      flags: PRINT_RUN,
-      prepare: marketplace,
-      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
-      setup: {
-        env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
-        plan: steps(bash("rm -rf ../market")),
-      },
-    },
-    setting: { env: "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1" },
-    observe: ({ dirs }: Readonly<MachineView>): string =>
-      existsSync(
-        path.join(
-          dirs.root,
-          ".claude",
-          "plugins",
-          "marketplaces",
-          "probe-market",
-          ".claude-plugin",
-          "marketplace.json",
-        ),
-      )
-        ? "the marketplace clone was kept although its source was gone"
-        : "the marketplace clone was discarded",
-  },
-  {
-    kind: "effect",
-    covers: ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS"],
-    // A run that waits for its plugins gives up waiting after the time the variable names, and starts its first query without them.
-    given: {
-      exact: true,
-      flags: PRINT_RUN,
-      prepare: marketplace,
-      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
-    },
-    setting: { env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS=1" },
-    shows: (view: Readonly<MachineView>): string | undefined =>
-      initPluginNames(view).length > 0 && !initPluginNames(view).includes(PROBE_PLUGIN)
-        ? "the first query started without the plugin, which the wait was cut short before"
-        : undefined,
-  },
-  {
-    kind: "effect",
-    covers: ["CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS"],
-    // The clone of a marketplace is stopped after the time the variable names, so the plugin it offers is not installed.
-    given: {
-      exact: true,
-      flags: PRINT_RUN,
-      prepare: marketplace,
-      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
-    },
-    setting: { env: "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS=1" },
-    shows: (view: Readonly<MachineView>): string | undefined =>
-      initPluginNames(view).length > 0 && !initPluginNames(view).includes(PROBE_PLUGIN)
-        ? "the marketplace clone was stopped by the time limit, so the plugin was not installed"
-        : undefined,
-  },
-  {
-    kind: "effect",
-    covers: ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL"],
-    // The marketplace is cloned and the plugin installed in the background of a print run, after the first query has started, unless the run waits for them.
-    given: { exact: true, flags: PRINT_RUN, prepare: marketplace },
-    setting: { env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1" },
-    shows: (view: Readonly<MachineView>): string | undefined =>
-      initPluginNames(view).includes(PROBE_PLUGIN)
-        ? "the plugin from a marketplace cloned on the machine was installed before the first query"
-        : undefined,
-  },
+  ...PLUGIN_CASES,
   {
     kind: "effect",
     covers: ["CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY"],

@@ -841,9 +841,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
-      "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin installs in the background, so there is no completed install to refresh after",
+      "reason": "the CLI does not refresh an installed plugin in a print run, found on trying on a sandbox machine with real git: a version committed to the marketplace after the plugin was installed was not taken with the variable, with the update forced, and without it",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_ENABLE_CFC": {
       "reason": "Claude in Chrome's native-messaging host is a program the browser extension starts, which connects to a socket path the CLI listens on; in the page a listener on a path is reached only from inside the CLI's own process (the page server's loopback bridge carries ports, not paths), and Chrome integration also needs a claude.ai sign-in with the extension's scopes.",
@@ -1839,9 +1839,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-1.ts"
     },
     "FORCE_AUTOUPDATE_PLUGINS": {
-      "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin is installed to update, and the update is a git pull of a clone that cannot exist",
+      "reason": "the CLI does not update an installed plugin in a print run, found on trying on a sandbox machine with real git: a version committed to the marketplace after the plugin was installed was not taken with the variable and without it",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "FORCE_HYPERLINK": {
       "evidence": "observed",

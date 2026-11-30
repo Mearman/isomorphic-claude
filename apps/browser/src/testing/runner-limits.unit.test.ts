@@ -198,28 +198,6 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
       expect(emitting).toEqual([]);
     },
   },
-  {
-    fact: "the shell's git is a stub that answers every repository command as outside a repository, so no clone, pull or worktree can be made",
-    names: [
-      "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH",
-      "FORCE_AUTOUPDATE_PLUGINS",
-    ],
-    check: () => {
-      const base = vfsDirectory();
-      const commands = [
-        ["init"],
-        ["clone", "https://example.com/marketplace.git", "m"],
-        ["pull"],
-        ["worktree", "add", "wt"],
-        ["rev-parse", "--show-toplevel"],
-      ];
-
-      expect(commands.map((args) => run("git", args, base).status)).toEqual(
-        commands.map(() => 128),
-      );
-      expect(run("git", ["status"], base).stderr).toContain("not a git repository");
-    },
-  },
 ];
 
 describe("recorded limits that rest on how the runner is built", () => {
