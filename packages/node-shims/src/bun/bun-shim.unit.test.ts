@@ -116,6 +116,27 @@ describe("the Bun global", () => {
     }
   });
 
+  it("gives each request of a session the TLS options the session was made with, unless the request names its own", async () => {
+    const seen: unknown[] = [];
+    vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
+      await Promise.resolve();
+      seen.push(init === undefined ? undefined : Reflect.get(init, "tls"));
+
+      return new Response("ok");
+    });
+    try {
+      const session = new bun.FetchSession({ tls: { ca: "session-ca" } });
+      await session.fetch("https://api.example.com/a");
+      const own = { tls: { ca: "own" } };
+      await session.fetch("https://api.example.com/b", { ...own, method: "GET" });
+      await new bun.FetchSession().fetch("https://api.example.com/c");
+
+      expect(seen).toEqual([{ ca: "session-ca" }, { ca: "own" }, undefined]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("makes every other member a function that throws an error naming it", () => {
     const serve: unknown = Reflect.get(bun, "serve");
     if (typeof serve !== "function") {
