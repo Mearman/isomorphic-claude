@@ -202,11 +202,8 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
     fact: "the shell's git is a stub that answers every repository command as outside a repository, so no clone, pull or worktree can be made",
     names: [
       "CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH",
-      "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS",
       "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE",
       "CLAUDE_CODE_PLUGIN_PREFER_HTTPS",
-      "CLAUDE_CODE_SYNC_PLUGIN_INSTALL",
-      "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS",
       "FORCE_AUTOUPDATE_PLUGINS",
     ],
     check: () => {

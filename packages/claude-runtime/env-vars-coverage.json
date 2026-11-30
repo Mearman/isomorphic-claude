@@ -1217,9 +1217,9 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no plugin marketplace can be cloned or refreshed and there is no git operation for the timeout to bound",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
       "reason": "needs a plugin marketplace checkout that fails to refresh from a git remote; the in-browser git is a stub (git clone reports 'not a git repository', run: git --version prints a shim) and there is no network clone",
@@ -1487,14 +1487,14 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL": {
-      "reason": "the runner cannot honour it, found on trying: a run of git in the page's shell printed 'git version 2.45.0 (shim)' and answered init, add, commit, status and worktree with 'fatal: not a git repository', so no marketplace plugin installs, so there is nothing for the first query to wait for",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS": {
-      "reason": "the runner cannot honour it, found on trying: there is no plugin installation to time",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_SYNC_SKILLS": {
       "reason": "Observed from interactive runs at the page's terminal on 2.1.331, with an API key and with an OAuth token: with CLAUDE_CODE_SYNC_SKILLS=1 and a 20000 ms wait timeout the CLI reached its prompt and answered, and asked for nothing but the model, as without them. The sync reads the account's claude.ai skills (in the 2.1.331 bundle it starts only for an interactive launch of a session whose account allows it), which neither credential of the page gives.",

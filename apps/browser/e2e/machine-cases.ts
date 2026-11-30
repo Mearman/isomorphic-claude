@@ -294,7 +294,112 @@ function reached(view: Readonly<MachineView>): string {
 /** The CLI's default cap on consecutive Stop hook blocks, past which it ends the turn anyway. */
 const DEFAULT_STOP_BLOCK_CAP = 8;
 
+/** The name of the plugin the marketplace of {@link marketplace} offers. */
+const PROBE_PLUGIN = "probe-plugin";
+
+/** Writes a plugin marketplace as a git repository under the machine's root, and project settings that enable its plugin, so the CLI has to clone the marketplace and install the plugin before the plugin's skill exists. */
+function marketplace(dirs: Readonly<MachineDirs>): void {
+  const repository = path.join(dirs.root, "market");
+  const skill = path.join(repository, "plugins", PROBE_PLUGIN, "skills", "probe-skill");
+  mkdirSync(skill, { recursive: true });
+  mkdirSync(path.join(repository, ".claude-plugin"), { recursive: true });
+  mkdirSync(path.join(repository, "plugins", PROBE_PLUGIN, ".claude-plugin"), { recursive: true });
+  writeFileSync(
+    path.join(repository, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "probe-market",
+      owner: { name: "probe" },
+      plugins: [{ name: PROBE_PLUGIN, source: `./plugins/${PROBE_PLUGIN}`, description: "probe" }],
+    }),
+  );
+  writeFileSync(
+    path.join(repository, "plugins", PROBE_PLUGIN, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: PROBE_PLUGIN, description: "probe", version: "1.0.0" }),
+  );
+  writeFileSync(
+    path.join(skill, "SKILL.md"),
+    "---\nname: probe-skill\ndescription: PROBE-PLUGIN-SKILL-MARKER the probe plugin's skill\n---\nProbe.\n",
+  );
+  for (const args of [
+    ["init", "-q"],
+    ["add", "-A"],
+    ["-c", "user.name=probe", "-c", "user.email=probe@example.com", "commit", "-q", "-m", "market"],
+  ]) {
+    const result = spawnSync("git", args, { cwd: repository, encoding: "utf8" });
+    if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
+  }
+  mkdirSync(path.join(dirs.root, ".claude"), { recursive: true });
+  writeFileSync(
+    path.join(dirs.root, ".claude", "settings.json"),
+    JSON.stringify({
+      extraKnownMarketplaces: {
+        "probe-market": { source: { source: "git", url: `file://${repository}` } },
+      },
+      enabledPlugins: { [`${PROBE_PLUGIN}@probe-market`]: true },
+    }),
+  );
+}
+
+/** The names of the plugins the run's init message lists: the plugins loaded for the first query. */
+function initPluginNames(view: Readonly<MachineView>): readonly string[] {
+  const init = view.raw.split("\n").find((line) => line.includes('"subtype":"init"'));
+  if (init === undefined) return [];
+  const parsed: unknown = JSON.parse(init);
+  if (typeof parsed !== "object" || parsed === null || !("plugins" in parsed)) return [];
+  const plugins = parsed.plugins;
+  if (!Array.isArray(plugins)) return [];
+
+  return plugins.flatMap((plugin: unknown) =>
+    typeof plugin === "object" && plugin !== null && "name" in plugin && typeof plugin.name === "string"
+      ? [plugin.name]
+      : [],
+  );
+}
+
 export const MACHINE_CASES: readonly MachineCase[] = [
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS"],
+    // A run that waits for its plugins gives up waiting after the time the variable names, and starts its first query without them.
+    given: {
+      exact: true,
+      flags: PRINT_RUN,
+      prepare: marketplace,
+      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
+    },
+    setting: { env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      initPluginNames(view).length > 0 && !initPluginNames(view).includes(PROBE_PLUGIN)
+        ? "the first query started without the plugin, which the wait was cut short before"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS"],
+    // The clone of a marketplace is stopped after the time the variable names, so the plugin it offers is not installed.
+    given: {
+      exact: true,
+      flags: PRINT_RUN,
+      prepare: marketplace,
+      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
+    },
+    setting: { env: "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      initPluginNames(view).length > 0 && !initPluginNames(view).includes(PROBE_PLUGIN)
+        ? "the marketplace clone was stopped by the time limit, so the plugin was not installed"
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_SYNC_PLUGIN_INSTALL"],
+    // The marketplace is cloned and the plugin installed in the background of a print run, after the first query has started, unless the run waits for them.
+    given: { exact: true, flags: PRINT_RUN, prepare: marketplace },
+    setting: { env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      initPluginNames(view).includes(PROBE_PLUGIN)
+        ? "the plugin from a marketplace cloned on the machine was installed before the first query"
+        : undefined,
+  },
   {
     kind: "effect",
     covers: ["CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY"],
