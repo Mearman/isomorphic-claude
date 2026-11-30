@@ -257,10 +257,23 @@ function exists(filePath: string): boolean {
 }
 
 /**
- * A `Bun.FetchSession`: the CLI makes one with the TLS options of its connections (its bundled root certificates) and sends each request through its `fetch`. The session's requests are the global `fetch`'s, read when each is made so a relay the runner installs carries them too; the browser makes the connections with its own certificate store, which no script can change, so the options are not read.
+ * A `Bun.FetchSession`: the CLI makes one with the TLS options of its connections (its root certificates, those it was told to add and its client certificate) and sends each request through its `fetch`. The session's requests are the global `fetch`'s, read when each is made so a relay the runner installs carries them too, each with the session's `tls` option unless it names its own, so a run whose machine makes connections of its own presents them as the session would. The browser makes the connections with its own certificate store, which no script can change, so for it the option is not read.
  */
 class FetchSession {
-  readonly fetch: typeof fetch = async (input, init) => globalThis.fetch(input, init);
+  readonly #tls: unknown;
+
+  constructor(options?: unknown) {
+    this.#tls =
+      typeof options === "object" && options !== null ? Reflect.get(options, "tls") : undefined;
+  }
+
+  readonly fetch: typeof fetch = async (input, init) =>
+    globalThis.fetch(
+      input,
+      this.#tls === undefined || (init !== undefined && Reflect.has(init, "tls"))
+        ? init
+        : { ...init, tls: this.#tls },
+    );
 }
 
 /** The implemented members. */
