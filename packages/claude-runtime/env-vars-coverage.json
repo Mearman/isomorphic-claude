@@ -1212,9 +1212,9 @@
       "test": "apps/browser/e2e/effect-cases/batch-2.ts"
     },
     "CLAUDE_CODE_PLUGIN_DIR_WATCH": {
-      "reason": "the runner cannot honour it, found on trying: in an interactive run at the page's terminal, a skill written into the project's .claude/skills during the first turn was offered at a later prompt, 30 seconds on, with the variable at 0 and unset, the runs drawing the same screens; in the 2.1.332 bundle it chooses which plugin directories are watched for changes, and the page starts a run with none",
+      "reason": "the CLI offers a skill written into the project during a session at a later prompt with the variable at 0 and without it, found on trying in an interactive run on a sandbox machine with real files (and at the page's terminal on the in-memory machine), so the variable changes nothing a run shows",
       "status": "unsupported",
-      "test": "apps/browser/e2e/terminal-cases/cases.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
       "evidence": "observed",

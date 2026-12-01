@@ -6,9 +6,6 @@ import { SIGN_IN_TERMINAL_CASES } from "./sign-in.ts";
 import { STANDALONE_TERMINAL_CASES } from "./standalone.ts";
 import type { TerminalCase } from "./types.ts";
 
-/** How long the CLI's watcher is given to notice a skill written during the session. */
-const SKILL_NOTICE_MS = 30_000;
-
 /** What the background subagent of the goal case is asked, by which the mock knows its request. */
 const HELD_SUBAGENT = "PROBE-HELD-SUBAGENT say hi";
 /** How long that subagent's reply is held: past the shortest check-in interval, a minute. */
@@ -739,35 +736,6 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
         { tool: "Bash", input: { command: "echo more >> /work/a.txt", description: "probe" } },
         { tool: "Bash", input: { command: "sh -c 'rm -f /work/none-1'", description: "probe" } },
       ),
-    },
-  },
-  {
-    kind: "limit",
-    // A skill written into the project during a session is offered at a later prompt, once the CLI has had time to notice it, with the plugin directory watch on or off. Read too soon it is offered in neither run or only one, so both wait.
-    title: "skill directory watching across prompts",
-    env: { CLAUDE_CODE_PLUGIN_DIR_WATCH: "0" },
-    given: {
-      plan: steps({
-        tool: "Bash",
-        input: {
-          command:
-            "mkdir -p /work/.claude/skills/probe-watch && printf -- '---\\nname: probe-watch\\ndescription: probe\\n---\\nbody\\n' > /work/.claude/skills/probe-watch/SKILL.md",
-          description: "probe",
-        },
-      }),
-      // Writing under the project's .claude directory asks for approval, which the first answer gives.
-      steps: [
-        {
-          kind: "send",
-          text: "hello from the page",
-          waitFor: /Do you want to proceed/u,
-          capture: "approval",
-          then: ["Enter"],
-          thenWaitFor: /scripted-tools-done/u,
-        },
-        { kind: "pause", ms: SKILL_NOTICE_MS },
-        commandList("/probe-w", "skill"),
-      ],
     },
   },
   {

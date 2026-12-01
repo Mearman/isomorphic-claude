@@ -240,7 +240,8 @@ async function runOnMachine<T>(
         throw error;
       } finally {
         // The next case starts on a page with no run, the terminal off and the machine unselected, whatever this one ended on.
-        if (await page.locator("#stop").isEnabled()) await page.click("#stop");
+        const stop = page.locator("#stop");
+        if ((await stop.count()) > 0 && (await stop.isEnabled())) await stop.click();
         await page.waitForFunction(
           () => (document.querySelector("#status")?.textContent.trim() ?? "").startsWith("exit "),
           undefined,
