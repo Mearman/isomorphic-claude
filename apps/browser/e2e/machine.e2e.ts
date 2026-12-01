@@ -26,6 +26,7 @@ import {
   type MachineView,
 } from "./machine-cases.ts";
 import { machineText } from "./machine-support.ts";
+import { runAtTerminal } from "./terminal-run.ts";
 import { startAgent } from "./remote-agent.ts";
 
 /** Narrows the cases to those whose names contain this text. */
@@ -204,6 +205,50 @@ async function runOnMachine<T>(
         .filter((part) => part !== undefined)
         .map((part) => placed(part, machine.dirs, mock.port, values))
         .join(separator);
+    const { terminal } = conditions;
+    if (terminal !== undefined) {
+      // An interactive run draws on the page's terminal while its tools run on the agent.
+      await page.click("#interactive");
+      // The terminal's model requests go to this case's mock, through the page's gateway field.
+      await page.fill("#gateway", String(mock.port));
+      try {
+        const shown = await runAtTerminal(
+          page,
+          mock,
+          {
+            flags: words("flags", " "),
+            env: words("env", "\n"),
+            steps: terminal.steps,
+            ...(terminal.stopAt === undefined ? {} : { stopAt: terminal.stopAt }),
+          },
+          !(loaded || setup !== undefined),
+        );
+
+        // The view is judged while the machine still holds the files the run left.
+        return judge({
+          status: shown.status,
+          raw: "",
+          screens: shown.screens,
+          tty: shown.tty,
+          requests: mock.requests,
+          toolResults: mock.toolResults(),
+          dirs: machine.dirs,
+          serverLog: servers?.log() ?? [],
+        });
+      } catch (error) {
+        console.log(`TERMINAL CASE ERROR ${String(error).slice(0, 1800)}`);
+        throw error;
+      } finally {
+        // The next case starts on a page with no run, the terminal off and the machine unselected, whatever this one ended on.
+        if (await page.locator("#stop").isEnabled()) await page.click("#stop");
+        await page.waitForFunction(
+          () => (document.querySelector("#status")?.textContent.trim() ?? "").startsWith("exit "),
+          undefined,
+          { timeout: 60_000 },
+        );
+        await page.click("#interactive");
+      }
+    }
     const run = await runWith(page, mock.port, "probe the machine", {
       flags: words("flags", " "),
       env: words("env", "\n"),
@@ -216,6 +261,8 @@ async function runOnMachine<T>(
     return judge({
       status: run.status,
       raw: run.raw,
+      screens: {},
+      tty: "",
       requests: mock.requests,
       toolResults: mock.toolResults(),
       dirs: machine.dirs,

@@ -6,9 +6,11 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { otlpRecordsOf } from "./effect-cases/otlp.ts";
+import { TERMINAL_CASES } from "./machine-terminal-cases.ts";
 import { PLUGIN_CASES } from "./machine-plugin-cases.ts";
 import { bash, machineText, PRINT_RUN, script, steps } from "./machine-support.ts";
 import { KEY_PASSPHRASE, makePki, startRefusingProxy, startTlsFront } from "./machine-net.ts";
+import type { TerminalStep } from "./terminal-run.ts";
 import type {
   RequestSummary,
   Step,
@@ -32,6 +34,10 @@ export interface MachineView {
   readonly requests: readonly Readonly<RequestSummary>[];
   readonly toolResults: readonly ToolResult[];
   readonly dirs: MachineDirs;
+  /** The screens an interactive run drew, by the name of the step that read each, when the case had a terminal; empty for a print run. */
+  readonly screens: Readonly<Record<string, string>>;
+  /** What an interactive run wrote to the terminal, as bytes and control sequences; empty for a print run. */
+  readonly tty: string;
   /** What the case's own servers recorded, in order (see `MachineConditions.servers`); empty for a case with none. */
   readonly serverLog: readonly string[];
 }
@@ -57,6 +63,8 @@ export interface MachineConditions extends MachineSettings {
   readonly prepare?: (dirs: Readonly<MachineDirs>) => void;
   /** The scripted tool calls, one per model turn; without it the mock answers with text at once. */
   readonly plan?: (context: Readonly<StepContext>) => Step | undefined;
+  /** Runs the page's terminal in place of a print run: the steps are done at the prompt of an interactive run whose tools run on the machine. */
+  readonly terminal?: { readonly steps: readonly TerminalStep[]; readonly stopAt?: RegExp };
   /** Runs in the page's exact mode: the flags and variables are the whole argument list and environment besides the credential, with none of the page's own options or switches. */
   readonly exact?: true;
   /** Runs under Claude Code's own sign-in, which sets no credential, so the run may name the variables the credential control otherwise owns, such as the address its requests go to. */
@@ -685,6 +693,8 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     shows: ({ dirs }: Readonly<MachineView>): string | undefined =>
       helperRuns(dirs) > 1 ? `the headers helper ran ${String(helperRuns(dirs))} times` : undefined,
   },
+  // The interactive cases run last: each ends on a reloaded page.
+  ...TERMINAL_CASES,
 ];
 
 /** The names a machine effect case shows. */

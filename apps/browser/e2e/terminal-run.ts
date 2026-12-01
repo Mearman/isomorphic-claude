@@ -32,6 +32,8 @@ const DIALOGS: readonly Dialog[] = [
   { shows: /use this API key/u, keys: ["ArrowUp", "Enter"] },
   { shows: /trust this folder/u, keys: ["ArrowDown", "Enter"] },
   { shows: /Bypass Permissions mode/u, keys: ["ArrowDown", "Enter"] },
+  // A machine whose managed settings directory the run cannot read: the third answer continues without them.
+  { shows: /Settings Error/u, keys: ["ArrowDown", "ArrowDown", "Enter"] },
 ];
 
 /** One thing a person does at the terminal, after the run has reached its prompt. */
