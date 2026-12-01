@@ -31,16 +31,18 @@ export const TERMINAL_CASES: readonly MachineCase[] = [
           "mkdir -p .claude/skills/probe-watch && printf -- '---\\nname: probe-watch\\ndescription: probe\\n---\\nbody\\n' > .claude/skills/probe-watch/SKILL.md",
         ),
       ),
+      // The default permission mode: in the auto mode a run through a gateway address is told, while its first call runs, that auto mode will stop being free for it, and going on ends the turn before its call has a result.
+      flags: "--permission-mode default",
       terminal: {
         steps: [
           {
             kind: "send",
             text: "hello from the page",
-            // A run through a gateway address is told, while its first call runs, that auto mode will stop being free for it: going on ends that turn, whose call has already run.
-            waitFor: /no longer charge for classifier requests/u,
-            capture: "notice",
+            // Writing under the project's .claude directory, or running a command, asks for approval in the default permission mode, which the first answer gives.
+            waitFor: /Do you want to proceed/u,
+            capture: "approval",
             then: ["Enter"],
-            thenWaitFor: /scripted-tools-done|Interrupted/u,
+            thenWaitFor: /scripted-tools-done/u,
           },
           { kind: "pause", ms: SKILL_NOTICE_MS },
           commandList("/probe-w", "skill"),
@@ -49,5 +51,38 @@ export const TERMINAL_CASES: readonly MachineCase[] = [
     },
     setting: { env: "CLAUDE_CODE_PLUGIN_DIR_WATCH=0" },
     observe: skillOffered,
+  },
+  {
+    kind: "limit",
+    names: ["CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN"],
+    // The CLI binds an inbox socket for other sessions and gives its tools the path and a token, over whatever the page passes: read in a run on the machine, where a socket path is a real one.
+    given: {
+      plan: steps(
+        bash(
+          'echo "socket=$CLAUDE_CODE_MESSAGING_SOCKET token=${CLAUDE_CODE_MESSAGING_TOKEN:+set}"',
+        ),
+      ),
+      // The default permission mode: in the auto mode a run through a gateway address is told, while its first call runs, that auto mode will stop being free for it, and going on ends the turn before its call has a result.
+      flags: "--permission-mode default",
+      terminal: {
+        steps: [
+          {
+            kind: "send",
+            text: "hello from the page",
+            waitFor: /Do you want to proceed/u,
+            capture: "approval",
+            then: ["Enter"],
+            thenWaitFor: /scripted-tools-done/u,
+          },
+        ],
+      },
+    },
+    setting: {
+      env: "CLAUDE_CODE_MESSAGING_SOCKET=/tmp/passed-by-the-page.sock\nCLAUDE_CODE_MESSAGING_TOKEN=passed-by-the-page",
+    },
+    observe: ({ toolResults }: Readonly<MachineView>): string =>
+      (toolResults[0]?.text ?? "no tool result")
+        .replace(/\/[^\s"]*machine-e2e[^\s"]*/gu, "<machine path>")
+        .slice(0, 200),
   },
 ];

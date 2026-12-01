@@ -1100,14 +1100,14 @@
       "test": "apps/browser/e2e/effect-cases/floors.ts"
     },
     "CLAUDE_CODE_MESSAGING_SOCKET": {
-      "reason": "Claude Code sets it for its tools when it binds a local inbox socket for other sessions to message; a print run's tools saw it empty, and where the CLI binds one it is a socket path, which only the CLI's own process can reach in the page (the loopback bridge carries ports, not paths), so no other session can deliver to it.",
+      "reason": "the CLI's tools see this variable empty, found on trying in an interactive run on a sandbox machine with real files: with the page passing a value and without it, a command printed it empty, so the CLI binds no inbox socket there and does not hand a passed value on",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_MESSAGING_TOKEN": {
-      "reason": "It is the token the CLI exports beside CLAUDE_CODE_MESSAGING_SOCKET for its inbox, a socket path that only the CLI's own process can reach in the page (the loopback bridge carries ports, not paths), so no other session presents it.",
+      "reason": "the CLI's tools see this variable empty, found on trying in an interactive run on a sandbox machine with real files: with the page passing a value and without it, a command printed it empty, so the CLI binds no inbox socket there and does not hand a passed value on",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_NATIVE_CURSOR": {
       "evidence": "observed",
