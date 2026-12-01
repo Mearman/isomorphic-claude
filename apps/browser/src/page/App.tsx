@@ -17,7 +17,8 @@ import { RunnerFrame } from "./RunnerFrame.tsx";
 import { Sessions } from "./shell/Sessions.tsx";
 import { Toggle } from "./controls/Toggle.tsx";
 import { TerminalView } from "./shell/TerminalView.tsx";
-import { createInputChannel, createTerminalLink, type Channel } from "./terminal-link.ts";
+import { createInputChannel, type Channel } from "./terminal-link.ts";
+import { createTerminalLinks } from "./terminal-links.ts";
 import { HostPanel } from "./shell/HostPanel.tsx";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
@@ -193,11 +194,14 @@ export function App({
   }, [session, running, signature, state.turns, state.sessionId, reload]);
   // The read of the session's files that follows the end of a run: a message sent before it lands would start its process on files that lack what the run last wrote, such as the transcript the conversation resumes from.
   const filesRefresh = useRef<Promise<void>>(Promise.resolve());
-  // One link for each run with a terminal, so a new run starts on an empty screen.
+  // One link for each run with a terminal, kept for as long as the page lives, so a new run starts on an empty screen and a session parked behind another shows its terminal as the run left it.
+  const [terminalLinks] = useState(createTerminalLinks);
   const terminal = useMemo(
     () =>
-      state.terminalRun === null ? undefined : { run: state.terminalRun, ...createTerminalLink() },
-    [state.terminalRun],
+      state.terminalRun === null
+        ? undefined
+        : { run: state.terminalRun, ...terminalLinks.of(state.terminalRun) },
+    [terminalLinks, state.terminalRun],
   );
   // The standard input of the run the page hosts, one channel per run.
   const host = hostOf(state.run);
@@ -220,10 +224,6 @@ export function App({
   useEffect(() => {
     shownRun.current = state.run?.id ?? null;
   }, [state.run]);
-  const shownTerminal = useRef<typeof terminal>(undefined);
-  useEffect(() => {
-    shownTerminal.current = terminal;
-  }, [terminal]);
   const onFrame = useCallback(
     (message: FrameMessage, run: number) => {
       const shown = run === shownRun.current;
@@ -233,11 +233,10 @@ export function App({
           dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
         });
       }
-      if (message.type === "tty") {
-        if (shown) shownTerminal.current?.output.send(message.data);
-      } else dispatch({ type: "frame", message, run });
+      if (message.type === "tty") terminalLinks.of(run).output.send(message.data);
+      else dispatch({ type: "frame", message, run });
     },
-    [session],
+    [session, terminalLinks],
   );
   // What each parked session's store holds as far as this tab knows: a parked session whose run has ended writes its turns once.
   const parkedSaved = useRef(new Map<string, string>());

@@ -9,6 +9,7 @@ import { bundleBrowser } from "claude-runtime/build/bundle.ts";
 import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
 import { StageError } from "claude-runtime/latest/errors.ts";
 import { loadClaudeCode, type LoadSteps } from "claude-runtime/latest/orchestrator.ts";
+import { run, vfsDirectory } from "node-shims/shims/child_process/test-support.ts";
 import { resolveFrom } from "providers-contract/paths.ts";
 import { BUNDLE_FACTS } from "../../e2e/bundle-facts/facts.ts";
 
@@ -217,6 +218,27 @@ const README_LIMITS: readonly ReadmeLimit[] = [
     check: () => {
       // A path that begins with a drive is read as a relative one, so no path on such a machine can be told to a provider.
       expect(resolveFrom("/work", "C:\\a.txt")).toBe("/work/C:\\a.txt");
+    },
+  },
+  {
+    statement: "there is no real shell, git, node or network",
+    because:
+      "the in-memory machine is the page's own files and shims: a real machine is a sandbox agent, which the machine control selects",
+    check: () => {
+      const base = vfsDirectory();
+      const commands = [
+        ["init"],
+        ["clone", "https://example.com/marketplace.git", "m"],
+        ["pull"],
+        ["worktree", "add", "wt"],
+        ["rev-parse", "--show-toplevel"],
+      ];
+
+      // Its git is a stub that answers every repository command as outside a repository.
+      expect(commands.map((args) => run("git", args, base).status)).toEqual(
+        commands.map(() => 128),
+      );
+      expect(run("git", ["status"], base).stderr).toContain("not a git repository");
     },
   },
   {
