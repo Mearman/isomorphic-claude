@@ -12,6 +12,9 @@ export const SCREEN_TIMEOUT_MS = 120_000;
 const KEY_PAUSE_MS = 500;
 /** How long the screen is left to settle before it is read for a comparison. */
 const SETTLE_MS = 1_500;
+/** How often the screen is read again while waiting for it to hold still, and how many reads are made at most: a screen that never holds still, a spinner, is taken as it is. */
+const STILL_POLL_MS = 300;
+const STILL_POLLS = 20;
 
 /** What the mock model ends a turn with: its text reply, or the reply after its scripted tool calls. */
 export const REPLY = /scripted-reply-ok|scripted-tools-done/u;
@@ -142,6 +145,19 @@ export async function waitForScreen(
   };
 
   return poll(timeoutMs);
+}
+
+/** The screen once two reads in a row agree: the program draws its header, its logo and its notices a moment apart, so a read made as one of them appeared is of a screen still being drawn, and two runs of one case read it at different points. */
+export async function stillScreen(read: () => Promise<string>, from: string): Promise<string> {
+  const poll = async (previous: string, left: number): Promise<string> => {
+    await sleep(STILL_POLL_MS);
+    const current = await read();
+    if (current === previous || left <= 0) return current;
+
+    return poll(current, left - 1);
+  };
+
+  return poll(from, STILL_POLLS);
 }
 
 /** Presses keys one at a time, leaving the program time to take each. */
@@ -306,7 +322,7 @@ async function takeStep(
     }, Promise.resolve());
     await sleep(SETTLE_MS);
 
-    return { [step.capture]: await screenOf(page) };
+    return { [step.capture]: await stillScreen(async () => screenOf(page), await screenOf(page)) };
   }
   await page.keyboard.type(step.text);
   if (step.kind === "follow") return follow(page, step);
@@ -315,7 +331,7 @@ async function takeStep(
     await press(page, ["Enter"]);
     await untilExited(page);
 
-    return { [step.capture]: await screenOf(page) };
+    return { [step.capture]: await stillScreen(async () => screenOf(page), await screenOf(page)) };
   }
   if (step.kind === "glance") {
     await sleep(KEY_PAUSE_MS);
@@ -345,7 +361,9 @@ async function takeStep(
   }
   await waitForScreen(page, step.waitFor);
   await sleep(SETTLE_MS);
-  const read = { [step.capture]: await screenOf(page) };
+  const read = {
+    [step.capture]: await stillScreen(async () => screenOf(page), await screenOf(page)),
+  };
   // Text typed and not sent is taken back a key at a time: Escape twice at the prompt opens the rewind picker.
   await press(page, keysAfter(step));
   if (step.kind === "send" && step.thenWaitFor !== undefined) {
@@ -409,7 +427,10 @@ async function follow(
   // A sign-in that never comes back to the CLI (the run without the setting under test can end so) leaves the screen as it is: what it shows is read either way, and the case decides.
   await waitForScreen(page, step.waitFor).catch(() => undefined);
   await sleep(SETTLE_MS);
-  const read = { [step.capture]: await screenOf(page), [`${step.capture}-callback`]: callback };
+  const read = {
+    [step.capture]: await stillScreen(async () => screenOf(page), await screenOf(page)),
+    [`${step.capture}-callback`]: callback,
+  };
   // A dialog that closed itself once the sign-in came back leaves the prompt, where a second Escape would open the rewind picker: one Escape leaves a dialog still open, and a second only if the prompt has not come back.
   await press(page, ["Escape"]);
   const closed = await waitForScreen(page, PROMPT_FOOTER, FOLLOW_ESCAPE_MS).catch(() => undefined);
@@ -489,7 +510,10 @@ export async function runAtTerminal(
       .join("|"),
     "u",
   );
-  const first = await waitForScreen(page, opening, screenTimeout);
+  const first = await stillScreen(
+    async () => screenOf(page),
+    await waitForScreen(page, opening, screenTimeout),
+  );
   if (spec.stopAt !== undefined) {
     const stopped = await waitForScreen(page, spec.stopAt, screenTimeout);
     if (spec.signIn !== undefined) {
@@ -517,7 +541,10 @@ export async function runAtTerminal(
   }
   await passDialogs(page, { timeoutMs: screenTimeout });
   await sleep(SETTLE_MS);
-  const opened = { first, prompt: await screenOf(page) };
+  const opened = {
+    first,
+    prompt: await stillScreen(async () => screenOf(page), await screenOf(page)),
+  };
   const read = await spec.steps.reduce<Promise<Readonly<Record<string, string>>>>(
     async (earlier, step) => ({ ...(await earlier), ...(await takeStep(page, step)) }),
     Promise.resolve(opened),
