@@ -46,6 +46,7 @@ export const NODE_HTTP_CASES: readonly EffectCase[] = [
   },
   {
     covers: ["CLAUDE_CODE_WEBFETCH_SILENCE_MS"],
+    since: "2.1.333",
     firstParty: true,
     exact: true,
     flags: FETCHING,

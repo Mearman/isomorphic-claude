@@ -19,6 +19,10 @@ export interface HeaderProps {
   readonly availableUpdate?: AppVersionInfo | null;
   /** Applies the available update by refreshing service worker state and reloading the page. */
   readonly onApplyUpdate?: () => void;
+  /** Verified fallback Claude Code version offered as a manual switch when loading another version fails. */
+  readonly fallbackVersion?: string | null;
+  /** Switches the chosen Claude Code version to `version` after a load failure. */
+  readonly onSwitchVersion?: (version: string) => void;
 }
 
 /** Displays a version tag (linking to its GitHub Release when available) with a live relative-age tooltip on hover or focus. */
@@ -71,6 +75,8 @@ export function Header({
   appVersion = null,
   availableUpdate = null,
   onApplyUpdate,
+  fallbackVersion = null,
+  onSwitchVersion,
 }: HeaderProps): ReactElement {
   return (
     <header className={layout.header}>
@@ -81,6 +87,17 @@ export function Header({
       <span id="status" className={layout.status} {...(running ? { "data-running": true } : {})}>
         {status}
       </span>
+      {fallbackVersion === null || onSwitchVersion === undefined ? null : (
+        <Button
+          id="use-verified-version"
+          variant="plain"
+          onClick={() => {
+            onSwitchVersion(fallbackVersion);
+          }}
+        >
+          Switch to verified ({fallbackVersion})
+        </Button>
+      )}
       {source === null ? null : (
         <span id="source" className={layout.source}>
           {describeSource(source)}

@@ -31,6 +31,7 @@ import { RawOutput } from "./shell/RawOutput.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
 import { StageError, type LatestStage } from "claude-runtime/latest/errors.ts";
+import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import { describeLoading } from "./latest/source.ts";
 import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
 import { machineOf } from "claude-runtime/host/machine.ts";
@@ -411,6 +412,14 @@ export function App({
           availableUpdate={availableUpdate}
           onApplyUpdate={() => {
             if (availableUpdate !== null) triggerUpdate(availableUpdate);
+          }}
+          fallbackVersion={
+            state.failed !== null && state.code.version !== CLAUDE_VERSIONS.latestTested
+              ? CLAUDE_VERSIONS.latestTested
+              : null
+          }
+          onSwitchVersion={(version) => {
+            dispatch({ type: "code-setting", patch: { version } });
           }}
         />
       }

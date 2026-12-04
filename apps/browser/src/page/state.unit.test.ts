@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import type { LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import type { FrameMessage } from "claude-runtime/host/protocol.ts";
 import { STARTING_FILES } from "claude-runtime/host/scenario.ts";
@@ -173,9 +174,9 @@ describe("reduce", () => {
 });
 
 describe("choosing a Claude Code version", () => {
-  it("starts on the latest tag, with the public registry and a Linux platform", () => {
+  it("starts on the latest verified version, with the public registry and a Linux platform", () => {
     expect(initialState().code).toEqual({
-      version: "latest",
+      version: CLAUDE_VERSIONS.latestTested,
       registry: "https://registry.npmjs.org",
       platform: "linux-x64",
     });

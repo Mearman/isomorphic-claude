@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { isSemverInRange } from "claude-runtime/latest/versions.ts";
 import type { Outcome } from "./driver.ts";
 import { BUNDLE_FACTS } from "./bundle-facts/facts.ts";
 
@@ -20,6 +21,13 @@ export async function runBundleFacts(): Promise<Outcome[]> {
 
   return Promise.resolve(
     BUNDLE_FACTS.map((fact) => {
+      if (!isSemverInRange(built, fact)) {
+        return {
+          name: `[bundle] ${fact.title}`,
+          ok: true,
+          detail: `skipped on Claude Code ${built} (applies to ${fact.since ?? "*"}-${fact.until ?? "*"})`,
+        };
+      }
       const missing = fact.holds(bundle);
 
       return {

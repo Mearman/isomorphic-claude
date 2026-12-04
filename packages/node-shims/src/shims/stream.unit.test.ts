@@ -355,6 +355,52 @@ describe("pipe, pipeline and finished", () => {
     broken.destroy(new Error("nope"));
     await expect(finishing).rejects.toThrow("nope");
   });
+
+  it("supports pipeline options with AbortSignal and array form without treating options as a stream", async () => {
+    const controller = new AbortController();
+    const chunks: string[] = [];
+    const sink = new shim.Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(String(chunk));
+        callback();
+      },
+    });
+    await shim.promises.pipeline(shim.Readable.from(["hello"]), sink, {
+      signal: controller.signal,
+    });
+    expect(chunks).toEqual(["hello"]);
+
+    const arrayChunks: string[] = [];
+    const arraySink = new shim.Writable({
+      write(chunk, _encoding, callback) {
+        arrayChunks.push(String(chunk));
+        callback();
+      },
+    });
+    await shim.promises.pipeline([shim.Readable.from(["array"]), arraySink]);
+    expect(arrayChunks).toEqual(["array"]);
+
+    const abortController = new AbortController();
+    const stalledSource = new shim.Readable({ read: () => undefined });
+    stalledSource.on("error", () => undefined);
+    const stalledSink = new shim.PassThrough();
+    stalledSink.on("error", () => undefined);
+    const pending = shim.promises.pipeline(stalledSource, stalledSink, {
+      signal: abortController.signal,
+    });
+    abortController.abort(new Error("aborted pipeline"));
+    await expect(pending).rejects.toThrow("aborted pipeline");
+  });
+
+  it("supports finished with AbortSignal and handles non-EventEmitter objects without throwing", async () => {
+    const controller = new AbortController();
+    const open = new shim.Readable({ read: () => undefined });
+    const wait = shim.promises.finished(open, { signal: controller.signal });
+    controller.abort(new Error("finished aborted"));
+    await expect(wait).rejects.toThrow("finished aborted");
+
+    await expect(shim.promises.finished({})).resolves.toBeUndefined();
+  });
 });
 
 describe("destroy", () => {

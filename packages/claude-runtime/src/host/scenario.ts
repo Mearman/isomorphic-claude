@@ -1,10 +1,6 @@
-import {
-  DEFAULT_PLATFORM,
-  DEFAULT_REGISTRY,
-  DEFAULT_VERSION_TAG,
-  PLATFORMS,
-} from "../latest/registry.ts";
+import { DEFAULT_PLATFORM, DEFAULT_REGISTRY, PLATFORMS } from "../latest/registry.ts";
 import type { PlatformOption } from "../latest/registry.ts";
+import { CLAUDE_VERSIONS } from "../latest/versions.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import { CLI_EXECUTABLE, type Files, type Scenario, type TerminalSize } from "./protocol.ts";
 import { SHIM_MARKER } from "provider-memory/shim-program.ts";
@@ -182,9 +178,9 @@ function checkEnv(text: string, controlled: boolean): Record<string, string> | s
   return env;
 }
 
-/** The newest published release until a person picks another. The platform package is only read for its JavaScript, so it need not match the machine: the process the page presents is a Linux one (`HOME` is `/home/user`, `PATH` is `/usr/bin`), so the platform is the one the registry module defaults to for that, never read from the browser. */
+/** The latest tested and verified release until a person picks another. The platform package is only read for its JavaScript, so it need not match the machine: the process the page presents is a Linux one (`HOME` is `/home/user`, `PATH` is `/usr/bin`), so the platform is the one the registry module defaults to for that, never read from the browser. */
 export const defaultCode: CodeChoice = {
-  version: DEFAULT_VERSION_TAG,
+  version: CLAUDE_VERSIONS.latestTested,
   registry: DEFAULT_REGISTRY,
   platform: DEFAULT_PLATFORM,
 };

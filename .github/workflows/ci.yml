@@ -73,9 +73,29 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm run ${{ matrix.check }}
 
+  # Single source of truth for the minimum and latest tested Claude Code releases used across CI.
+  versions:
+    name: Tested versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      min: ${{ steps.read.outputs.min }}
+      latest: ${{ steps.read.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: read
+        run: |
+          {
+            echo "min=$(jq -r .minTested packages/claude-runtime/claude-versions.json)"
+            echo "latest=$(jq -r .latestTested packages/claude-runtime/claude-versions.json)"
+          } >> "$GITHUB_OUTPUT"
+
   # The end-to-end scripts drive the built page in headless Chromium against the CLI bundle, which `build:bundle` builds from an installed Claude Code. The job installs a pinned copy of each from the npm registry and Playwright's download host, caches only those two installs, builds the bundle on the runner and leaves it there: the bundle and everything extracted from the binary are never cached, uploaded or printed (the README's terms section).
   e2e-script:
-    name: E2E script (${{ matrix.script }}${{ matrix.slice && format(' {0}', matrix.slice) || '' }}${{ matrix.limits && format(' limits {0}', matrix.limits) || '' }}${{ matrix.long && format(' long {0}', matrix.long) || '' }}${{ matrix.terminal && format(' {0}', matrix.terminal) || '' }})
+    name: E2E script (${{ matrix.script }}${{ matrix.slice && format(' {0}', matrix.slice) || '' }}${{ matrix.limits && format(' limits {0}', matrix.limits) || '' }}${{ matrix.long && format(' long {0}', matrix.long) || '' }}${{ matrix.terminal && format(' {0}', matrix.terminal) || '' }}${{ matrix.tier && format(' {0}', matrix.tier) || '' }})
+    needs: versions
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -85,179 +105,54 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { script: e2e, browser: true, bundle: true }
-          - { script: "e2e:credentials", browser: true, bundle: true }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "0:20",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "20:40",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "40:60",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "60:80",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "80:100",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "100:120",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "120:140",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "140:160",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "160:180",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "180:200",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "200:220",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "220:240",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "240:260",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "260:280",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "280:300",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              slice: "300:",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "0:8",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "8:16",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "16:24",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "24:32",
-              version: "2.1.336",
-            }
-          - {
-              script: "e2e:effects",
-              browser: true,
-              bundle: true,
-              limits: "32:",
-              version: "2.1.336",
-            }
+          - { script: e2e, browser: true, bundle: true, tier: min }
+          - { script: e2e, browser: true, bundle: true, tier: latest }
+          - { script: "e2e:credentials", browser: true, bundle: true, tier: min }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "0:20", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "20:40", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "40:60", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "60:80", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "80:100", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "100:120", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "120:140", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "140:160", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "160:180", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "180:200", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "200:220", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "220:240", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "240:260", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "260:280", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "280:300", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, slice: "300:", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, limits: "0:8", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, limits: "8:16", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, limits: "16:24", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, limits: "24:32", tier: latest }
+          - { script: "e2e:effects", browser: true, bundle: true, limits: "32:", tier: latest }
           # The cases that wait on the CLI's own floors and timings, some for over five minutes, in a job of their own so they fit inside the script's watchdog.
-          - { script: "e2e:effects", browser: true, bundle: true, long: "0:", version: "2.1.336" }
-          - { script: "e2e:terminal", browser: true, bundle: true, version: "2.1.336" }
+          - { script: "e2e:effects", browser: true, bundle: true, long: "0:", tier: latest }
+          - { script: "e2e:terminal", browser: true, bundle: true, tier: latest }
           # The settings shown taking effect, or checked as limits, in interactive runs at the page's terminal, in parts that each stay inside the script's watchdog.
           - {
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
               terminal: "0:20",
-              version: "2.1.336",
+              tier: latest,
             }
           - {
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
               terminal: "20:39",
-              version: "2.1.336",
+              tier: latest,
             }
           - {
               script: "e2e:terminal-effects",
               browser: true,
               bundle: true,
               terminal: "39:47",
-              version: "2.1.336",
+              tier: latest,
             }
           # The interactive cases that wait on the CLI's own timings, minutes at a time.
           - {
@@ -265,37 +160,27 @@ jobs:
               browser: true,
               bundle: true,
               terminal: "47:",
-              version: "2.1.336",
+              tier: latest,
             }
-          - { script: "e2e:storage", browser: true }
-          - { script: "e2e:sessions", browser: true }
+          - { script: "e2e:storage", browser: true, tier: min }
+          - { script: "e2e:sessions", browser: true, tier: min }
           # A tab is hidden only in a browser with a window, so this one runs a full Chrome on a virtual display.
-          - {
-              script: "e2e:hidden-tab",
-              browser: true,
-              bundle: true,
-              headed: true,
-              version: "2.1.336",
-            }
-          - { script: "e2e:versions", browser: true }
-          - { script: "e2e:calls", bundle: true }
-          - { script: "e2e:remote", bundle: true }
-          - { script: "e2e:remote-effects", bundle: true, version: "2.1.336" }
+          - { script: "e2e:hidden-tab", browser: true, bundle: true, headed: true, tier: latest }
+          - { script: "e2e:versions", browser: true, tier: min }
+          - { script: "e2e:calls", bundle: true, tier: min }
+          - { script: "e2e:calls", bundle: true, tier: latest }
+          - { script: "e2e:remote", bundle: true, tier: min }
+          - { script: "e2e:remote", bundle: true, tier: latest }
+          - { script: "e2e:remote-effects", bundle: true, tier: latest }
           # The page with a sandbox agent chosen as its machine: real git, hooks and ripgrep, and the settings that act only there.
-          - {
-              script: "e2e:machine",
-              browser: true,
-              bundle: true,
-              bubblewrap: true,
-              version: "2.1.336",
-            }
+          - { script: "e2e:machine", browser: true, bundle: true, bubblewrap: true, tier: latest }
           # The facts about the CLI that recorded limits rest on, read from the bundle of the release the effects script opens the page on.
-          - { script: "e2e:bundle-facts", bundle: true, version: "2.1.336" }
+          - { script: "e2e:bundle-facts", bundle: true, tier: latest }
     permissions:
       contents: read
     env:
-      # Bumped by hand with the same care as a dependency: the page must still load it and every script still pass. The browser scripts open the page on this version; the two that run a bundle without a browser build it from the install below.
-      CLAUDE_CODE_VERSION: ${{ matrix.version || '2.1.309' }}
+      # Read from packages/claude-runtime/claude-versions.json so PR and main CI verify backward compatibility on minTested and full feature behaviour on latestTested.
+      CLAUDE_CODE_VERSION: ${{ matrix.tier == 'min' && needs.versions.outputs.min || needs.versions.outputs.latest }}
       # A browser script that does not check the page's own build (storage and versions do) opens its pages on the bundle built in Node by the step below: the page's build holds several gigabytes of the renderer.
       E2E_PREBUILT_BUNDLE: ${{ matrix.browser && matrix.bundle && '1' || '' }}
       # The effects script drives flags and variables that newer releases added, so it opens the page on a newer pinned release than the other scripts. It runs in parts, each a range of its effect cases, of its limit cases or of its long cases.

@@ -206,4 +206,25 @@ describe("loadClaudeCode", () => {
     });
     expect(cachedProgress.filter((p) => p.kind === "detail")).toEqual([]);
   });
+
+  it("includes missing browser shims in the smoke failure message when present", async () => {
+    await expect(
+      loadClaudeCode({
+        steps: steps({
+          build: async (_binary, release) =>
+            Promise.resolve({
+              bundle: "broken-bundle",
+              assets: {},
+              version: release.version,
+              missing: ["node:inspector", "bun:sqlite"],
+            }),
+          smoke: async () => Promise.reject(new Error("TypeError: undefined is not a function")),
+        }),
+      }),
+    ).rejects.toMatchObject({
+      stage: "smoke",
+      message:
+        "TypeError: undefined is not a function (missing browser shims: node:inspector, bun:sqlite)",
+    });
+  });
 });

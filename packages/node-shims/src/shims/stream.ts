@@ -69,8 +69,77 @@ export interface TransformOptions extends DuplexOptions {
 /** A callback of `finished` and `pipeline`: called once, with the error if there was one. */
 export type StreamCallback = (error?: Error | null) => void;
 
-/** Options of `finished`, accepted and unused: the shim has no options to apply. */
-export type FinishedOptions = Record<string, unknown>;
+/** Options of `finished` and `pipeline`: supports `signal` cancellation; other Node stream flags are accepted. */
+export interface FinishedOptions {
+  readonly signal?: AbortSignal | undefined;
+  readonly [key: string]: unknown;
+}
+
+/** Whether `value` is an options object passed to `finished` or `pipeline` rather than a stream. */
+function isOptionsObject(value: unknown): value is FinishedOptions {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof EventEmitter) &&
+    typeof Reflect.get(value, "on") !== "function" &&
+    typeof Reflect.get(value, "pipe") !== "function" &&
+    typeof Reflect.get(value, "write") !== "function" &&
+    !(Symbol.asyncIterator in value)
+  );
+}
+
+/** Subset of `AbortSignal` needed for `finished` and `pipeline` cancellation. */
+type AbortSignalLike = Pick<
+  AbortSignal,
+  "aborted" | "reason" | "addEventListener" | "removeEventListener"
+>;
+
+/** Type guard for an `AbortSignal`-compatible object. */
+function isAbortSignalLike(value: unknown): value is AbortSignalLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "aborted" in value &&
+    typeof Reflect.get(value, "addEventListener") === "function" &&
+    typeof Reflect.get(value, "removeEventListener") === "function"
+  );
+}
+
+/** Extracts an `Error` representing an aborted `AbortSignal`. */
+function abortErrorOf(signal: AbortSignalLike): Error {
+  if (signal.reason instanceof Error) return signal.reason;
+
+  return new DOMException("The operation was aborted", "AbortError");
+}
+
+/** Reads an `AbortSignal` from an options object when present. */
+function signalOf(options: FinishedOptions | undefined): AbortSignalLike | undefined {
+  if (options === undefined) return undefined;
+  const candidate: unknown = options.signal;
+
+  return isAbortSignalLike(candidate) ? candidate : undefined;
+}
+
+/** Type guard for an object exposing EventEmitter's `.on` subscription method. */
+function isEventEmitterLike(value: unknown): value is Pick<EventEmitter, "on"> {
+  return (
+    typeof value === "object" && value !== null && typeof Reflect.get(value, "on") === "function"
+  );
+}
+
+/** Whether `value` exposes an async iterator (such as a `ReadableStream` or generator). */
+function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
+  return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
+}
+
+/** Whether `value` exposes a Web `Promise` `.closed` lifecycle property. */
+function closedPromiseOf(value: unknown): Promise<unknown> | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const closed: unknown = Reflect.get(value, "closed");
+
+  return closed instanceof Promise ? closed : undefined;
+}
 
 /** Whether `value` is a function, which `end` reads as its callback when it comes first. */
 function isWriteCallback(value: unknown): value is WriteCallback {
@@ -78,7 +147,7 @@ function isWriteCallback(value: unknown): value is WriteCallback {
 }
 
 /** Whether `value` is a callback of `pipeline` rather than a stream. */
-function isCallback(value: Stream | StreamCallback | undefined): value is StreamCallback {
+function isCallback(value: unknown): value is StreamCallback {
   return typeof value === "function";
 }
 
@@ -678,46 +747,127 @@ export class Transform extends Duplex {
 
 export class PassThrough extends Transform {}
 
-/** Calls `callback` once, with the error if there was one, on the first of `end`, `finish`, `error` or `close`; returns a function that does nothing, as no listener is ever removed. */
-export function finished(stream: EventEmitter, callback: StreamCallback): () => void;
+/** Calls `callback` once, with the error if there was one, on the first of `end`, `finish`, `error`, `close`, or `options.signal` abort; returns a function that detaches the abort listener. */
+export function finished(stream: object, callback: StreamCallback): () => void;
 export function finished(
-  stream: EventEmitter,
+  stream: object,
   options: FinishedOptions,
   callback: StreamCallback,
 ): () => void;
 export function finished(
-  stream: EventEmitter,
+  stream: object,
   optionsOrCallback: FinishedOptions | StreamCallback,
   maybeCallback?: StreamCallback,
 ): () => void {
+  const options = typeof optionsOrCallback === "function" ? undefined : optionsOrCallback;
   const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
+  const signal = signalOf(options);
   let called = false;
+  let onAbort: (() => void) | undefined;
+  const cleanup = (): void => {
+    if (signal !== undefined && onAbort !== undefined) {
+      signal.removeEventListener("abort", onAbort);
+      onAbort = undefined;
+    }
+  };
   const once = (error?: Error): void => {
     if (!called) {
       called = true;
+      cleanup();
       callback?.(error);
     }
   };
-  stream.on("end", () => {
-    once();
-  });
-  stream.on("finish", () => {
-    once();
-  });
-  stream.on("error", once);
-  stream.on("close", () => {
-    once();
-  });
+  if (signal !== undefined) {
+    if (signal.aborted) {
+      once(abortErrorOf(signal));
 
-  return () => undefined;
+      return cleanup;
+    }
+    onAbort = () => {
+      once(abortErrorOf(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
+  if (stream instanceof EventEmitter || isEventEmitterLike(stream)) {
+    stream.on("end", () => {
+      once();
+    });
+    stream.on("finish", () => {
+      once();
+    });
+    stream.on("error", once);
+    stream.on("close", () => {
+      once();
+    });
+
+    return cleanup;
+  }
+  const closed = closedPromiseOf(stream);
+  if (closed !== undefined) {
+    void closed.then(
+      () => {
+        once();
+      },
+      (error: unknown) => {
+        once(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+
+    return cleanup;
+  }
+  once();
+
+  return cleanup;
 }
 
-/** Pipes each stream into the next, then calls the trailing callback (when given) once the last finishes, with the last error any earlier stream emitted. Returns the last stream. */
-export function pipeline(...streams: readonly (Stream | StreamCallback)[]): Stream {
-  const last = streams.at(-1);
-  const callback: StreamCallback = isCallback(last) ? last : () => undefined;
-  const chain = streams.filter((item): item is Stream => !isCallback(item));
+/** Calls `.destroy(error)` on `target` when it defines a `destroy` method. */
+function abortMember(target: object, error?: Error): void {
+  const destroy: unknown = Reflect.get(target, "destroy");
+  if (typeof destroy === "function") Reflect.apply(destroy, target, [error]);
+}
+
+/** Type guard for an object behaving as a {@link Stream} inside `pipeline`. */
+function isStreamObject(value: unknown): value is Stream {
+  return (
+    value instanceof Stream ||
+    (isEventEmitterLike(value) && typeof Reflect.get(value, "pipe") === "function")
+  );
+}
+
+/** Normalises variadic or array pipeline arguments into a flat list of candidate streams. */
+function unwrapStreamList(items: readonly unknown[]): readonly unknown[] {
+  const first = items[0];
+
+  return items.length === 1 && Array.isArray(first) ? Array.from(first) : items;
+}
+
+/** Pipes each stream into the next (supporting variadic or array streams plus trailing options/callback), then calls the callback once the last finishes or `signal` aborts. Returns the last stream. */
+export function pipeline(...args: readonly unknown[]): Stream {
+  const maybeCallback = args.at(-1);
+  const hasCallback = isCallback(maybeCallback);
+  const callback: StreamCallback = hasCallback ? maybeCallback : () => undefined;
+  const withoutCallback = hasCallback ? args.slice(0, -1) : args;
+  const maybeOptions = withoutCallback.at(-1);
+  const options = isOptionsObject(maybeOptions) ? maybeOptions : undefined;
+  const rawItems = options === undefined ? withoutCallback : withoutCallback.slice(0, -1);
+  const flatItems = unwrapStreamList(rawItems);
+  const chain = flatItems.map((item, index): Stream => {
+    if (index === 0 && !(item instanceof Stream) && isAsyncIterable(item)) {
+      return Readable.from(item);
+    }
+    if (isStreamObject(item)) return item;
+    if (index > 0) throw new TypeError("dest.write is not a function");
+    throw new TypeError("source stream is not readable");
+  });
+  const signal = signalOf(options);
   let failure: Error | null = null;
+  if (signal?.aborted === true) {
+    const aborted = abortErrorOf(signal);
+    for (const member of chain) abortMember(member, aborted);
+    callback(aborted);
+
+    return chain.at(-1) ?? new PassThrough();
+  }
   const tail = chain.reduce((from, to) => {
     from.on("error", (error: Error) => {
       failure = error;
@@ -726,7 +876,13 @@ export function pipeline(...streams: readonly (Stream | StreamCallback)[]): Stre
 
     return from.pipe(to);
   });
-  finished(tail, (error) => {
+  const onAbort = (): void => {
+    const aborted = signal === undefined ? undefined : abortErrorOf(signal);
+    for (const member of chain) abortMember(member, aborted);
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  finished(tail, options ?? {}, (error) => {
+    signal?.removeEventListener("abort", onAbort);
     callback(error ?? failure);
   });
 
@@ -735,16 +891,16 @@ export function pipeline(...streams: readonly (Stream | StreamCallback)[]): Stre
 
 /** The promise forms of `pipeline` and `finished`. */
 export const promises = {
-  pipeline: async (...streams: readonly Stream[]): Promise<void> =>
+  pipeline: async (...args: readonly unknown[]): Promise<void> =>
     new Promise((resolve, reject) => {
-      pipeline(...streams, (error) => {
+      pipeline(...args, (error: Error | null | undefined) => {
         if (error) reject(error);
         else resolve();
       });
     }),
-  finished: async (stream: EventEmitter): Promise<void> =>
+  finished: async (stream: object, options?: FinishedOptions): Promise<void> =>
     new Promise((resolve, reject) => {
-      finished(stream, (error) => {
+      finished(stream, options ?? {}, (error) => {
         if (error) reject(error);
         else resolve();
       });

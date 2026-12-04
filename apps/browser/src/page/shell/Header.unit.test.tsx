@@ -91,4 +91,23 @@ describe("Header", () => {
     await user.click(screen.getByRole("button", { name: "Reload" }));
     expect(onApplyUpdate).toHaveBeenCalledTimes(1);
   });
+
+  it("renders a manual verified fallback button when fallbackVersion is provided", async () => {
+    const user = userEvent.setup();
+    const onSwitchVersion = vi.fn(() => undefined);
+    renderWithMantine(
+      <Header
+        status="could not load Claude Code: extract: bad layout"
+        running={false}
+        fallbackVersion="2.1.332"
+        onSwitchVersion={onSwitchVersion}
+      />,
+    );
+
+    const button = document.getElementById("use-verified-version");
+    expect(button?.textContent).toContain("Switch to verified (2.1.332)");
+    if (button === null) throw new Error("missing #use-verified-version");
+    await user.click(button);
+    expect(onSwitchVersion).toHaveBeenCalledWith("2.1.332");
+  });
 });

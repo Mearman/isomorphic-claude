@@ -42,19 +42,53 @@ export class BunExtractError extends Error {
   override name = "BunExtractError";
 }
 
+/** Binary layout offsets for a supported Bun standalone module-graph version. */
+export interface BunLayout {
+  readonly name: string;
+  readonly offsetsBytes: number;
+  readonly modulesPtrOffset: number;
+  readonly entryPointOffset: number;
+  readonly recordBytes: number;
+  readonly nameOffset: number;
+  readonly contentsOffset: number;
+  readonly flagsOffset: number;
+  readonly loaderDelta: number;
+  readonly formatDelta: number;
+}
+
+/** Supported Bun standalone module-graph binary layouts, checked newest first. */
+export const BUN_LAYOUTS: readonly BunLayout[] = [
+  {
+    name: "52-byte module record",
+    offsetsBytes: 32,
+    modulesPtrOffset: 8,
+    entryPointOffset: 16,
+    recordBytes: 52,
+    nameOffset: 0,
+    contentsOffset: 8,
+    flagsOffset: 48,
+    loaderDelta: 1,
+    formatDelta: 2,
+  },
+  {
+    name: "36-byte module record",
+    offsetsBytes: 32,
+    modulesPtrOffset: 8,
+    entryPointOffset: 16,
+    recordBytes: 36,
+    nameOffset: 0,
+    contentsOffset: 8,
+    flagsOffset: 32,
+    loaderDelta: 1,
+    formatDelta: 2,
+  },
+];
+
 const U32_BYTES = 4;
 const U64_BYTES = 8;
 const TRAILER_BYTES = new TextEncoder().encode(BUN_TRAILER);
-const OFFSETS_BYTES = 32;
-const OFFSETS_MODULES_PTR = 8;
-const OFFSETS_ENTRY_POINT = 16;
-const MODULE_RECORD_BYTES = 52;
-const RECORD_NAME = 0;
-const RECORD_CONTENTS = 8;
-const RECORD_FLAGS = 48;
-const FLAG_LOADER = 1;
-const FLAG_FORMAT = 2;
 const FORMATS: readonly BunModuleFormat[] = ["none", "esm", "cjs"];
+const BUNFS_PREFIX = "/$bunfs/";
 
 const MACHO_MAGIC_64 = 0xfeedfacf;
 const MACHO_HEADER_BYTES = 32;
@@ -149,13 +183,14 @@ function hasTrailerEndingAt(bytes: Uint8Array, end: number): boolean {
   return TRAILER_BYTES.every((byte, index) => bytes[start + index] === byte);
 }
 
-/** Reads a module graph out of `bytes`, which must contain the whole payload and end with the trailer at `trailerEnd`. */
-function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
-  if (!hasTrailerEndingAt(bytes, trailerEnd)) {
-    throw new BunExtractError("the Bun trailer is missing where the payload should end");
-  }
-  const offsetsStart = trailerEnd - TRAILER_BYTES.length - OFFSETS_BYTES;
-  requireRange(bytes.length, offsetsStart, OFFSETS_BYTES, "the Offsets struct");
+/** Reads a module graph out of `bytes` under one candidate `layout`. */
+function tryReadGraphWithLayout(
+  bytes: Uint8Array,
+  trailerEnd: number,
+  layout: Readonly<BunLayout>,
+): BunGraph {
+  const offsetsStart = trailerEnd - TRAILER_BYTES.length - layout.offsetsBytes;
+  requireRange(bytes.length, offsetsStart, layout.offsetsBytes, "the Offsets struct");
   const view = viewOf(bytes);
   const byteCount = readU64(view, offsetsStart, "the payload byte count");
   if (byteCount > offsetsStart) {
@@ -164,13 +199,13 @@ function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
     );
   }
   const base = offsetsStart - byteCount;
-  const tableOffset = view.getUint32(offsetsStart + OFFSETS_MODULES_PTR, true);
-  const tableLength = view.getUint32(offsetsStart + OFFSETS_MODULES_PTR + U32_BYTES, true);
-  const entryPointId = view.getUint32(offsetsStart + OFFSETS_ENTRY_POINT, true);
+  const tableOffset = view.getUint32(offsetsStart + layout.modulesPtrOffset, true);
+  const tableLength = view.getUint32(offsetsStart + layout.modulesPtrOffset + U32_BYTES, true);
+  const entryPointId = view.getUint32(offsetsStart + layout.entryPointOffset, true);
   requireRange(byteCount, tableOffset, tableLength, "the module table");
-  if (tableLength % MODULE_RECORD_BYTES !== 0) {
+  if (tableLength % layout.recordBytes !== 0) {
     throw new BunExtractError(
-      `the module table is ${String(tableLength)} bytes, not a multiple of the ${String(MODULE_RECORD_BYTES)}-byte record of the supported layout`,
+      `the module table is ${String(tableLength)} bytes, not a multiple of the ${String(layout.recordBytes)}-byte record of the supported layout`,
     );
   }
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -178,12 +213,12 @@ function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
   for (
     let record = base + tableOffset;
     record < base + tableOffset + tableLength;
-    record += MODULE_RECORD_BYTES
+    record += layout.recordBytes
   ) {
-    const nameOffset = view.getUint32(record + RECORD_NAME, true);
-    const nameLength = view.getUint32(record + RECORD_NAME + U32_BYTES, true);
-    const contentsOffset = view.getUint32(record + RECORD_CONTENTS, true);
-    const contentsLength = view.getUint32(record + RECORD_CONTENTS + U32_BYTES, true);
+    const nameOffset = view.getUint32(record + layout.nameOffset, true);
+    const nameLength = view.getUint32(record + layout.nameOffset + U32_BYTES, true);
+    const contentsOffset = view.getUint32(record + layout.contentsOffset, true);
+    const contentsLength = view.getUint32(record + layout.contentsOffset + U32_BYTES, true);
     requireRange(byteCount, nameOffset, nameLength, `module ${String(modules.length)} name`);
     requireRange(
       byteCount,
@@ -191,14 +226,14 @@ function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
       contentsLength,
       `module ${String(modules.length)} contents`,
     );
-    const format = FORMATS[bytes[record + RECORD_FLAGS + FLAG_FORMAT] ?? 0];
+    const format = FORMATS[bytes[record + layout.flagsOffset + layout.formatDelta] ?? 0];
     if (format === undefined) {
       throw new BunExtractError(`module ${String(modules.length)} has an unknown module format`);
     }
     modules.push({
       name: decoder.decode(bytes.subarray(base + nameOffset, base + nameOffset + nameLength)),
       bytes: bytes.subarray(base + contentsOffset, base + contentsOffset + contentsLength),
-      loader: bytes[record + RECORD_FLAGS + FLAG_LOADER] ?? 0,
+      loader: bytes[record + layout.flagsOffset + layout.loaderDelta] ?? 0,
       format,
     });
   }
@@ -209,6 +244,31 @@ function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
   }
 
   return { modules, entryPointId };
+}
+
+/** Reads a module graph out of `bytes`, trying each layout in {@link BUN_LAYOUTS} while preserving the primary layout's diagnostics when none match. */
+function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
+  if (!hasTrailerEndingAt(bytes, trailerEnd)) {
+    throw new BunExtractError("the Bun trailer is missing where the payload should end");
+  }
+  let primaryError: unknown;
+  for (const [index, layout] of BUN_LAYOUTS.entries()) {
+    try {
+      const graph = tryReadGraphWithLayout(bytes, trailerEnd, layout);
+      if (
+        index > 0 &&
+        graph.modules.length > 0 &&
+        !graph.modules.some((module) => module.name.startsWith(BUNFS_PREFIX))
+      ) {
+        continue;
+      }
+
+      return graph;
+    } catch (error) {
+      primaryError ??= error;
+    }
+  }
+  throw primaryError;
 }
 
 /** The graph of one thin Mach-O image, found through its load commands to the `__BUN` segment's section. */

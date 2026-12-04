@@ -1,0 +1,161 @@
+name: Upstream Canary
+
+# Checks newly published npm releases of Claude Code without breaking main or live visitors: when a new release passes bundling, bundle facts, smoke, calls, and docs coverage, opens a PR updating packages/claude-runtime/claude-versions.json so full CI vets it; when it fails, opens or updates a compatibility issue and leaves latestTested untouched.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Claude Code version or dist-tag to test"
+        required: false
+        default: "latest"
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve upstream version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+      target: ${{ steps.check.outputs.target }}
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: check
+        env:
+          REQUESTED: ${{ inputs.version || 'latest' }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          current=$(jq -r .latestTested packages/claude-runtime/claude-versions.json)
+          target=$(npm view "@anthropic-ai/claude-code@${REQUESTED}" version)
+          should_run=false
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$target" != "$current" ]; then
+            should_run=true
+          fi
+          {
+            echo "current=$current"
+            echo "target=$target"
+            echo "should_run=$should_run"
+          } >> "$GITHUB_OUTPUT"
+
+  canary:
+    name: Test Claude Code ${{ needs.resolve.outputs.target }}
+    needs: resolve
+    if: needs.resolve.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLAUDE_CODE_VERSION: ${{ needs.resolve.outputs.target }}
+      E2E_PREBUILT_BUNDLE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Pick the Claude Code platform package
+        run: |
+          case "$(uname -m)" in
+            aarch64) platform=linux-arm64 ;;
+            x86_64) platform=linux-x64 ;;
+            *) echo "unsupported machine $(uname -m)"; exit 1 ;;
+          esac
+          echo "CLAUDE_PLATFORM=$platform" >> "$GITHUB_ENV"
+          echo "CLAUDE_DIR=$RUNNER_TEMP/claude-code" >> "$GITHUB_ENV"
+      - name: Cache Claude Code
+        id: claude-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CLAUDE_DIR }}
+          key: claude-code-${{ env.CLAUDE_PLATFORM }}-${{ env.CLAUDE_CODE_VERSION }}
+      - name: Install Claude Code
+        if: steps.claude-cache.outputs.cache-hit != 'true'
+        run: npm install --prefix "$CLAUDE_DIR" --ignore-scripts --no-audit --no-fund "@anthropic-ai/claude-code-${CLAUDE_PLATFORM}@${CLAUDE_CODE_VERSION}"
+      - name: Cache the tarball the page downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/npm-tarballs
+          key: claude-code-tarball-${{ env.CLAUDE_CODE_VERSION }}
+      - name: Cache Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-headless-shell-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium
+        run: pnpm --filter claude-browser exec playwright-core install chromium-headless-shell
+      - name: Install system libraries and ripgrep
+        run: |
+          printf 'DPkg::Lock::Timeout "600";\nAcquire::Retries "5";\n' | sudo -n tee /etc/apt/apt.conf.d/99-ci >/dev/null
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y -qq --no-install-recommends ripgrep
+          sudo -n env "PATH=$PATH" pnpm --filter claude-browser exec playwright-core install-deps chromium-headless-shell
+      - name: Build the bundle
+        run: |
+          binary="$CLAUDE_DIR/node_modules/@anthropic-ai/claude-code-${CLAUDE_PLATFORM}/claude"
+          chmod +x "$binary"
+          CLAUDE_BINARY="$binary" pnpm run build:bundle
+      - run: pnpm run e2e:bundle-facts
+      - run: pnpm run e2e
+      - run: pnpm run e2e:calls
+      - run: pnpm run coverage:docs
+
+  report:
+    name: Report or promote canary result
+    needs: [resolve, canary]
+    if: always() && needs.resolve.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Promote verified version via pull request
+        if: needs.canary.result == 'success' && needs.resolve.outputs.target != needs.resolve.outputs.current
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ needs.resolve.outputs.target }}
+          CURRENT: ${{ needs.resolve.outputs.current }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch="chore/claude-code-${TARGET}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          jq --arg v "$TARGET" '.latestTested = $v' packages/claude-runtime/claude-versions.json > claude-versions.tmp
+          mv claude-versions.tmp packages/claude-runtime/claude-versions.json
+          git add packages/claude-runtime/claude-versions.json
+          git commit -m "ci: promote verified Claude Code version to ${TARGET}"
+          git push --force-with-lease origin "HEAD:${branch}"
+          existing=$(gh pr list --repo "$GH_REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          body="Upstream canary passed bundle build, \`e2e:bundle-facts\`, \`e2e\`, \`e2e:calls\`, and \`coverage:docs\` for Claude Code \`${TARGET}\` (updating \`latestTested\` from \`${CURRENT}\`). Run: ${RUN_URL}"
+          if [ -z "$existing" ]; then
+            gh pr create --repo "$GH_REPO" --base main --head "$branch" --title "ci: promote verified Claude Code version to ${TARGET}" --body "$body"
+          else
+            gh pr comment "$existing" --repo "$GH_REPO" --body "Canary re-verified \`${TARGET}\`: ${RUN_URL}"
+          fi
+      - name: Report upstream canary failure
+        if: needs.canary.result == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ needs.resolve.outputs.target }}
+          CURRENT: ${{ needs.resolve.outputs.current }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Upstream Claude Code compatibility canary"
+          existing=$(gh issue list --repo "$GH_REPO" --state open --search "in:title \"${title}\"" --json number,title --jq ".[] | select(.title == \"${title}\") | .number" | head -n1)
+          body="Upstream canary failed for Claude Code \`${TARGET}\` (keeping \`latestTested\` at \`${CURRENT}\`). See run: ${RUN_URL}"
+          if [ -z "$existing" ]; then
+            gh issue create --repo "$GH_REPO" --title "$title" --body "$body"
+          else
+            gh issue comment "$existing" --repo "$GH_REPO" --body "$body"
+          fi

@@ -133,6 +133,10 @@ export interface EffectCase {
   }>;
   /** What the run showed of the effect, as a short phrase, or undefined when it did not show it. It must be undefined when the flag or variable had no effect: a case that passes without the setting is not evidence. */
   readonly shows: (view: Readonly<RunView>) => string | undefined;
+  /** Earliest Claude Code semver that supports this setting (inclusive). */
+  readonly since?: string;
+  /** Latest Claude Code semver that supports this setting (inclusive). */
+  readonly until?: string;
 }
 
 /** Throws when a call of a setup run failed, such as one refused for want of permission: what the setup was to prepare is then not there, and a case read without it shows nothing about its settings. */

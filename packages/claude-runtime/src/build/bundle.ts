@@ -341,6 +341,8 @@ function createPlugin(
     }
     const name = args.path.replace(/^node:/, "");
     if (args.path.startsWith("bun:")) {
+      missing.add(args.path);
+
       return { path: args.path, namespace: BUN_STUB_NAMESPACE };
     }
     if (name in SHIM_ALIASES) {

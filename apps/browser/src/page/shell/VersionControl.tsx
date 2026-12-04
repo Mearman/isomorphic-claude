@@ -1,9 +1,14 @@
 import type { ReactElement } from "react";
 import { DEFAULT_VERSION_TAG, PLATFORMS } from "claude-runtime/latest/registry.ts";
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
+import {
+  classifyClaudeVersion,
+  describeVersionCompatibility,
+} from "claude-runtime/latest/versions.ts";
 import { Choice } from "../controls/Choice.tsx";
 import { Field } from "../controls/Field.tsx";
 import type { CodeChoice } from "claude-runtime/host/scenario.ts";
+import * as styles from "./options.css.ts";
 
 /** The properties of a {@link VersionControl}. */
 export interface VersionControlProps {
@@ -33,6 +38,8 @@ export function VersionControl({
   error,
   onChange,
 }: VersionControlProps): ReactElement {
+  const compatibility = classifyClaudeVersion(code.version);
+
   return (
     <>
       <Choice
@@ -44,6 +51,9 @@ export function VersionControl({
           onChange({ version });
         }}
       />
+      <span id="version-compat" data-compat={compatibility.status} className={styles.compat}>
+        {describeVersionCompatibility(code.version)}
+      </span>
       <Field
         label="registry"
         inputId="registry"

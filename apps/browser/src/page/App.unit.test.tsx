@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import { StageError } from "claude-runtime/latest/errors.ts";
+import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import { App, type AppProps } from "./App.tsx";
 import type { AppVersionInfo } from "./app-version.ts";
 import type { PageSession } from "./persistence.ts";
@@ -199,10 +200,10 @@ function source(): string | null | undefined {
 }
 
 describe("App choosing a Claude Code version", () => {
-  it("has the version control with the latest tag chosen and no source line before a load", () => {
+  it("has the version control with the latest verified version chosen and no source line before a load", () => {
     renderApp();
 
-    expect(document.getElementById("version")?.textContent).toContain("latest");
+    expect(document.getElementById("version")?.textContent).toContain(CLAUDE_VERSIONS.latestTested);
     expect(document.getElementById("registry")).not.toBeNull();
     expect(source()).toBeUndefined();
   });
@@ -234,6 +235,7 @@ describe("App choosing a Claude Code version", () => {
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       "latest",
       "2.1.8",
+      CLAUDE_VERSIONS.latestTested,
     ]);
     expect(lister).toHaveBeenCalledWith({
       registry: "https://registry.npmjs.org",
@@ -258,7 +260,11 @@ describe("App choosing a Claude Code version", () => {
     await clickSend();
 
     expect(calls).toEqual([
-      { version: "latest", registry: "https://registry.npmjs.org", platform: "linux-x64" },
+      {
+        version: CLAUDE_VERSIONS.latestTested,
+        registry: "https://registry.npmjs.org",
+        platform: "linux-x64",
+      },
     ]);
     expect(status()).toBe("loading: packument");
     expect(document.querySelector("iframe")).toBeNull();
@@ -393,7 +399,32 @@ describe("App choosing a Claude Code version", () => {
     expect(source()).toBeUndefined();
     await clickSend();
 
-    expect(calls.map((call) => call.version)).toEqual(["latest", "2.1.8"]);
+    expect(calls.map((call) => call.version)).toEqual([CLAUDE_VERSIONS.latestTested, "2.1.8"]);
+  });
+
+  it("offers a manual switch to the verified version when loading another version fails", async () => {
+    const loader: CodeLoader = vi
+      .fn<CodeLoader>()
+      .mockRejectedValueOnce(new StageError("smoke", "missing browser shims"))
+      .mockResolvedValueOnce({ ...loadedResult, version: CLAUDE_VERSIONS.latestTested });
+    renderApp({
+      loadCode: loader,
+      initialCode: {
+        version: "latest",
+        registry: "https://registry.npmjs.org",
+        platform: "linux-x64",
+      },
+    });
+
+    await clickSend();
+    expect(document.getElementById("version")?.textContent).toContain("latest");
+    const button = document.getElementById("use-verified-version");
+    expect(button?.textContent).toContain(CLAUDE_VERSIONS.latestTested);
+    if (button === null) throw new Error("missing #use-verified-version");
+
+    await userEvent.click(button);
+    expect(document.getElementById("version")?.textContent).toContain(CLAUDE_VERSIONS.latestTested);
+    expect(document.getElementById("use-verified-version")).toBeNull();
   });
 
   it("does not load for a gateway port the next message would refuse", async () => {

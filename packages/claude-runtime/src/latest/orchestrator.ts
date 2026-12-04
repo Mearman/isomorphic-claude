@@ -134,13 +134,18 @@ async function writeCache(
 async function obtain(
   options: LoadOptions,
   report: (progress: LoadProgress) => void,
-): Promise<{ loaded: Loaded; fromCache: boolean; warning: string | undefined }> {
+): Promise<{
+  loaded: Loaded;
+  fromCache: boolean;
+  warning: string | undefined;
+  missing: readonly string[];
+}> {
   const { steps, cache } = options;
   const release = await stage("packument", report, steps.resolve);
   const { hit, warning } = await readCache(cache, release.version);
   report({ kind: "cache", hit: hit !== undefined, version: release.version });
   if (hit !== undefined) {
-    return { loaded: hit, fromCache: true, warning };
+    return { loaded: hit, fromCache: true, warning, missing: [] };
   }
   const binary = await stage("download", report, async () =>
     steps.download(release, (read, total) => {
@@ -174,6 +179,7 @@ async function obtain(
     loaded: { version: built.version, bundle: built.bundle, assets: built.assets },
     fromCache: false,
     warning,
+    missing: built.missing,
   };
 }
 
@@ -186,8 +192,22 @@ async function obtain(
 export async function loadClaudeCode(options: LoadOptions): Promise<LoadResult> {
   const report = options.onProgress ?? (() => undefined);
   try {
-    const { loaded, fromCache, warning } = await obtain(options, report);
-    await stage("smoke", report, async () => options.steps.smoke(loaded));
+    const { loaded, fromCache, warning, missing } = await obtain(options, report);
+    try {
+      await stage("smoke", report, async () => options.steps.smoke(loaded));
+    } catch (error) {
+      if (missing.length > 0) {
+        const baseMessage = error instanceof StageError ? error.message : messageOf(error);
+        throw new StageError(
+          "smoke",
+          `${baseMessage} (missing browser shims: ${missing.join(", ")})`,
+          {
+            cause: error,
+          },
+        );
+      }
+      throw error;
+    }
     if (!fromCache && options.cache !== undefined) {
       report({ kind: "detail", stage: "smoke", detail: "saving bundle to cache" });
     }

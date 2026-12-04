@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Page } from "playwright-core";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
 import { defaultOptions } from "claude-runtime/host/scenario.ts";
+import { isSemverInRange } from "claude-runtime/latest/versions.ts";
 import {
   assertPrebuiltBundleUsed,
   startHarness,
@@ -629,6 +630,7 @@ export async function runEffects(): Promise<Outcome[]> {
   try {
     const [mock] = harness.mocks;
     if (mock === undefined) throw new Error("the harness started no mock");
+    const activeVersion = harness.claudeCode.version;
     const retries: string[] = [];
     const sharedSessions: string[] = [];
     let previousSession = "";
@@ -688,8 +690,18 @@ export async function runEffects(): Promise<Outcome[]> {
       });
     };
 
+    const runnableEffects = chosen().filter((effect) => {
+      if (isSemverInRange(activeVersion, effect)) return true;
+      const name = `[effect:${effect.covers.join("+")}] the run shows it`;
+      const detail = `skipped on Claude Code ${activeVersion} (requires ${effect.since ?? "*"}-${effect.until ?? "*"})`;
+      console.log(`CASE ok ${name} (${detail})`);
+      outcomes.push({ name, ok: true, detail });
+
+      return false;
+    });
+
     // The cases run in groups, each on a browser of its own, so that no single browser is asked to keep going indefinitely, and a case that signs in first starts a group, because a second `auth login` in one browser never ends; a group is long enough that the load of the Claude Code bundle, which a new browser repeats, stays a small part of the run.
-    const groups = chosen().reduce<EffectCase[][]>((all, effect) => {
+    const groups = runnableEffects.reduce<EffectCase[][]>((all, effect) => {
       const last = all.at(-1);
       if (last === undefined || last.length >= CASES_PER_BROWSER || effect.signedIn === true) {
         all.push([effect]);
@@ -736,9 +748,17 @@ export async function runEffects(): Promise<Outcome[]> {
       await runGroup(group, BROWSER_ATTEMPTS);
     }, Promise.resolve());
 
-    if (chosenLimits().length > 0) {
+    const runnableLimits = chosenLimits().filter((limit) => {
+      if (isSemverInRange(activeVersion, limit)) return true;
+      const detail = `skipped on Claude Code ${activeVersion} (requires ${limit.since ?? "*"}-${limit.until ?? "*"})`;
+      console.log(`CASE ok ${limitName(limit)} (${detail})`);
+      outcomes.push({ name: limitName(limit), ok: true, detail });
+
+      return false;
+    });
+    if (runnableLimits.length > 0) {
       await withPage(harness, async (page) => {
-        await chosenLimits().reduce(async (earlier, limit, index) => {
+        await runnableLimits.reduce(async (earlier, limit, index) => {
           await earlier;
           outcomes.push(await runLimit(page, mock, limit, index > 0));
         }, Promise.resolve());

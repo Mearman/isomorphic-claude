@@ -21,13 +21,13 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** As the page starts: the latest tag. */
-export const Latest: Story = {};
+/** As the page starts: the latest verified release. */
+export const Verified: Story = {};
 
 /** An older version picked: the next message loads that release. */
 export const Older: Story = { args: { code: { ...defaultCode, version: "2.1.8" } } };
 
-/** A registry other than the public one, and a macOS platform package. */
+/** The unverified `latest` tag selected on a custom registry and macOS platform package. */
 export const CustomRegistry: Story = {
   args: {
     code: { version: "latest", registry: "http://127.0.0.1:4873", platform: "darwin-arm64" },

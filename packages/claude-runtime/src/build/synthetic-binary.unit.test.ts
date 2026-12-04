@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BunExtractError, extractBunGraph, extractBunModules } from "./bun-extract.ts";
+import { BUN_TRAILER, BunExtractError, extractBunGraph, extractBunModules } from "./bun-extract.ts";
 import { buildSyntheticBinary } from "./synthetic-binary.ts";
 import type { SyntheticLayout, SyntheticModule } from "./synthetic-binary.ts";
 
@@ -209,6 +209,43 @@ describe("buildSyntheticBinary and extractBunModules", () => {
     it("rejects a fat file whose slice lies outside the file", () => {
       const fat = buildSyntheticBinary({ layout: "macho-fat", modules: MODULES });
       expect(failure(fat.slice(0, 100))).toContain("out of range");
+    });
+
+    it("falls back to the legacy 36-byte module record layout when extracting", () => {
+      const encoder = new TextEncoder();
+      const nameBytes = encoder.encode("/$bunfs/root/legacy.js");
+      const codeBytes = encoder.encode("export const legacy = true;");
+      const trailer = encoder.encode(BUN_TRAILER);
+      const headerPadding = 64;
+      const stringsBytes = nameBytes.length + codeBytes.length;
+      const recordBytes = 36;
+      const byteCount = stringsBytes + recordBytes;
+      const total = headerPadding + byteCount + OFFSETS_BYTES + trailer.length;
+      const binary = new Uint8Array(total);
+      binary.set(encoder.encode("\u007fELF"), 0);
+      binary[4] = 2;
+      binary[5] = 1;
+      const view = new DataView(binary.buffer);
+      binary.set(nameBytes, headerPadding);
+      binary.set(codeBytes, headerPadding + nameBytes.length);
+      const recordAt = headerPadding + stringsBytes;
+      view.setUint32(recordAt, 0, true);
+      view.setUint32(recordAt + 4, nameBytes.length, true);
+      view.setUint32(recordAt + 8, nameBytes.length, true);
+      view.setUint32(recordAt + 12, codeBytes.length, true);
+      binary[recordAt + 33] = 1;
+      binary[recordAt + 34] = 1;
+      const offsetsPos = headerPadding + byteCount;
+      view.setBigUint64(offsetsPos, BigInt(byteCount), true);
+      view.setUint32(offsetsPos + MODULES_OFFSET_FIELD, stringsBytes, true);
+      view.setUint32(offsetsPos + MODULES_LENGTH_FIELD, recordBytes, true);
+      view.setUint32(offsetsPos + ENTRY_FIELD, 0, true);
+      binary.set(trailer, offsetsPos + OFFSETS_BYTES);
+
+      const graph = extractBunGraph(binary);
+      expect(graph.entryPointId).toBe(0);
+      expect(graph.modules.map((m) => m.name)).toEqual(["/$bunfs/root/legacy.js"]);
+      expect(new TextDecoder().decode(graph.modules[0]?.bytes)).toBe("export const legacy = true;");
     });
   });
 });

@@ -10,6 +10,10 @@ export interface BundleFact {
   readonly names: readonly string[];
   /** Undefined when the fact holds in `bundle`; otherwise what was missing or found, in words of this file and the names alone. */
   readonly holds: (bundle: string) => string | undefined;
+  /** Earliest Claude Code semver this fact applies to (inclusive). */
+  readonly since?: string;
+  /** Latest Claude Code semver this fact applies to (inclusive). */
+  readonly until?: string;
 }
 
 /** `text` with every character a regular expression treats specially escaped. */

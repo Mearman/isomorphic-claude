@@ -26,6 +26,10 @@ export interface LimitCase {
   readonly stream?: true;
   /** What the run with the settings shows that the reason says it cannot, or undefined while the reason holds: for a reason that names what never arrives, so that it arriving in both runs still fails the case. */
   readonly contradicts?: (given: Readonly<RunView>) => string | undefined;
+  /** Earliest Claude Code semver that exhibits this limit (inclusive). */
+  readonly since?: string;
+  /** Latest Claude Code semver that exhibits this limit (inclusive). */
+  readonly until?: string;
 }
 
 /** Every manifest name a limit case checks. */

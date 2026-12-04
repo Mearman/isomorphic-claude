@@ -166,6 +166,18 @@ describe("bundleBrowser", () => {
     ).rejects.toThrow("/$bunfs/root/absent.js is not a module embedded in the executable");
   });
 
+  it("records unavailable bun:* modules in missing", async () => {
+    const built = await bundleBrowser({
+      modules: [module("cli", 'import sqlite from "bun:sqlite"; console.log(sqlite);')],
+      shimDir: path.join(work, "shims"),
+      entryPoint: path.join(work, "entry.ts"),
+      packageDir: NODE_SHIMS_ROOT,
+      build,
+    });
+
+    expect(built.missing).toContain("bun:sqlite");
+  });
+
   it("rejects a module name outside the virtual file system", async () => {
     await expect(
       bundleBrowser({
