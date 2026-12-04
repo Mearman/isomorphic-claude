@@ -17,7 +17,7 @@ const DEFAULT_TIMEOUT_MS = DEFAULT_TIMEOUT_MINUTES * SECONDS_PER_MINUTE * MS_PER
 export interface BridgeWorker {
   postMessage: (message: unknown) => void;
   /** Ends the worker. */
-  terminate: () => void;
+  terminate: () => Promise<void> | void;
 }
 
 /** What a sync remote provider needs. */
@@ -30,7 +30,7 @@ export interface BridgeOptions {
 /** A sync provider and the means to end it. */
 export interface SyncRemote {
   readonly provider: SyncProvider;
-  close: () => void;
+  close: () => Promise<void>;
 }
 
 /** The operation names of a capability. */
@@ -118,8 +118,8 @@ export function createSyncRemote(options: Readonly<BridgeOptions>): SyncRemote {
       process: capability("process"),
       net: capability("net"),
     },
-    close: () => {
-      options.worker.terminate();
+    close: async () => {
+      await options.worker.terminate();
     },
   };
 }

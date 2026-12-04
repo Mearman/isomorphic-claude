@@ -25,11 +25,11 @@ export interface ConnectOptions {
   token: string;
   /** How a socket is made. Default the global `WebSocket`. */
   createSocket?: WebSocketFactory;
-  /** How long to wait for the server to accept the token, in milliseconds. Default 10000. */
+  /** How long to wait for the server to accept the token, in milliseconds. Default 30000. */
   handshakeTimeoutMs?: number;
 }
 
-const DEFAULT_HANDSHAKE_TIMEOUT_MS = 10_000;
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 30_000;
 
 /** A socket from the global `WebSocket`. */
 function globalSocket(url: string): WebSocketLike {

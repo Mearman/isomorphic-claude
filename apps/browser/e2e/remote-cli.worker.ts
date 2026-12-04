@@ -168,4 +168,4 @@ parentPort.postMessage({
   calls: [...calls].sort(),
   watch: watchProbe,
 });
-remote.close();
+await remote.close();

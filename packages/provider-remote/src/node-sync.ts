@@ -6,7 +6,7 @@ import { providerError } from "providers-contract/errors.ts";
 import { createSyncRemote } from "./bridge.ts";
 import type { SyncRemote } from "./bridge.ts";
 
-const DEFAULT_READY_TIMEOUT_MS = 15_000;
+const DEFAULT_READY_TIMEOUT_MS = 30_000;
 
 /** What to connect to. */
 export interface NodeSyncOptions {
@@ -24,28 +24,42 @@ export async function startNodeSyncRemote(options: Readonly<NodeSyncOptions>): P
     workerData: { url: options.url, token: options.token },
   });
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      void worker.terminate();
-      reject(providerError("EIO", "connect"));
-    }, DEFAULT_READY_TIMEOUT_MS);
-    worker.on("message", (message: unknown) => {
+    const controller = new AbortController();
+    const stop = (): void => {
+      controller.abort();
+    };
+    const onMessage = (message: unknown): void => {
       if (
         typeof message === "object" &&
         message !== null &&
         Reflect.get(message, "type") === "ready"
       ) {
-        clearTimeout(timer);
+        stop();
         resolve();
       }
-    });
-    worker.once("error", (error) => {
-      clearTimeout(timer);
+    };
+    const onError = (error: unknown): void => {
+      stop();
       reject(error instanceof Error ? error : new Error(String(error)));
-    });
-    worker.once("exit", () => {
-      clearTimeout(timer);
+    };
+    const onExit = (): void => {
+      stop();
       reject(providerError("EACCES", "connect"));
+    };
+    const timer = setTimeout(() => {
+      stop();
+      void worker.terminate();
+      reject(providerError("EIO", "connect"));
+    }, DEFAULT_READY_TIMEOUT_MS);
+    controller.signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      worker.off("message", onMessage);
+      worker.off("error", onError);
+      worker.off("exit", onExit);
     });
+    worker.on("message", onMessage);
+    worker.once("error", onError);
+    worker.once("exit", onExit);
   });
 
   return createSyncRemote({
@@ -53,8 +67,8 @@ export async function startNodeSyncRemote(options: Readonly<NodeSyncOptions>): P
       postMessage: (message) => {
         worker.postMessage(message);
       },
-      terminate: () => {
-        void worker.terminate();
+      terminate: async () => {
+        await worker.terminate();
       },
     },
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),

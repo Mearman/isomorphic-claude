@@ -290,8 +290,13 @@ describe("runProcess", () => {
     assets: {},
   };
 
+  let clockOffset = 0;
+
   beforeEach(() => {
+    clockOffset = 0;
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearInterval", "performance"] });
+    const baseNow = performance.now.bind(performance);
+    vi.spyOn(performance, "now").mockImplementation(() => baseNow() + clockOffset);
     vi.stubGlobal("addEventListener", () => undefined);
   });
 
@@ -346,7 +351,9 @@ describe("runProcess", () => {
 
   it("leaves a process with no time limit running until it exits", async () => {
     const { posted, ended } = await started(scenario);
-    await vi.advanceTimersByTimeAsync(DAY_MS);
+    // Advance the monotonic clock past a full day without firing a million fake-timer ticks.
+    clockOffset = DAY_MS;
+    await vi.advanceTimersByTimeAsync(1000);
 
     expect(outcomes(posted)).toEqual([]);
     globalThis.__EXIT = 0;
