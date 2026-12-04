@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import fs, { Dirent } from "./fs.ts";
+import fs, { Dirent, fdatasync, fdatasyncSync } from "./fs.ts";
 import fsPromises from "./fs-promises.ts";
 
 /** What both file systems are driven through: only the calls the scenarios make, loosely typed so that Node's and the shim's overloads both satisfy it. */
@@ -538,5 +538,32 @@ describe("the directory, copy, link, time and size calls", () => {
     expect(() => {
       fs.linkSync(`${base}/orig`, `${base}/other`);
     }).toThrow("EEXIST");
+  });
+
+  it("supports fdatasyncSync and fdatasync on named and default exports", async () => {
+    const base = shimBase();
+    const target = `${base}/flushed.txt`;
+    fs.writeFileSync(target, "data");
+    const fd = fs.openSync(target, "r");
+    try {
+      expect(() => {
+        fs.fdatasyncSync();
+        fdatasyncSync();
+      }).not.toThrow();
+      const defaultError = await new Promise<Error | null>((resolve) => {
+        fs.fdatasync(fd, (error) => {
+          resolve(error);
+        });
+      });
+      const namedError = await new Promise<Error | null>((resolve) => {
+        fdatasync(fd, (error) => {
+          resolve(error);
+        });
+      });
+      expect(defaultError).toBeNull();
+      expect(namedError).toBeNull();
+    } finally {
+      fs.closeSync(fd);
+    }
   });
 });

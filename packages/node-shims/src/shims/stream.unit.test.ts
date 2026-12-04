@@ -1,5 +1,6 @@
 import nodeStream from "node:stream";
 import { describe, expect, it } from "vitest";
+import { WriteStream as FsWriteStream } from "./fs/handles.ts";
 import * as shim from "./stream.ts";
 
 /** Where a script records what it saw. */
@@ -400,6 +401,41 @@ describe("pipe, pipeline and finished", () => {
     await expect(wait).rejects.toThrow("finished aborted");
 
     await expect(shim.promises.finished({})).resolves.toBeUndefined();
+  });
+
+  it("pipes into EventEmitter writables such as fs.WriteStream without a .pipe method", async () => {
+    const decoder = new TextDecoder();
+    const textOf = (chunk: string | ArrayBuffer | ArrayBufferView): string =>
+      typeof chunk === "string" ? chunk : decoder.decode(chunk);
+    const written: string[] = [];
+    const fileSink = new FsWriteStream((chunk) => {
+      written.push(textOf(chunk));
+    });
+    const source = shim.Readable.from(["alpha-", "beta"]);
+    await shim.promises.pipeline(source, fileSink);
+    expect(written.join("")).toBe("alpha-beta");
+
+    const fromWebWritten: string[] = [];
+    const webSink = new FsWriteStream((chunk) => {
+      fromWebWritten.push(textOf(chunk));
+    });
+    async function* chunks(): AsyncGenerator<Uint8Array> {
+      await Promise.resolve();
+      yield new TextEncoder().encode("zip-");
+      yield new TextEncoder().encode("bytes");
+    }
+    await shim.promises.pipeline(chunks(), webSink);
+    expect(fromWebWritten.join("")).toBe("zip-bytes");
+  });
+
+  it("propagates errors from an AsyncIterable pipeline source", async () => {
+    async function* failing(): AsyncGenerator<string> {
+      await Promise.resolve();
+      yield "part";
+      throw new Error("iterable boom");
+    }
+    const sink = new shim.Writable();
+    await expect(shim.promises.pipeline(failing(), sink)).rejects.toThrow("iterable boom");
   });
 });
 

@@ -831,6 +831,11 @@ export function fsyncSync(): void {
   // Nothing to flush.
 }
 
+/** Accepts and ignores a data flush: nothing is buffered. */
+export function fdatasyncSync(): void {
+  // Nothing to flush.
+}
+
 /** Accepts and ignores a descriptor permission change. */
 export const fchmodSync = (): void => undefined;
 
@@ -914,6 +919,12 @@ export function fchown(...args: readonly unknown[]): void {
 export function fsync(fd: number, done: Callback<undefined>): void;
 export function fsync(...args: readonly unknown[]): void {
   acknowledge(args, "fsync");
+}
+
+/** Accepts and ignores a data flush, then calls back. */
+export function fdatasync(fd: number, done: Callback<undefined>): void;
+export function fdatasync(...args: readonly unknown[]): void {
+  acknowledge(args, "fdatasync");
 }
 
 /** The callback form of `existsSync`: the callback receives only the boolean, as in Node. */
@@ -1295,6 +1306,7 @@ export default {
   writeSync,
   ftruncateSync,
   fsyncSync,
+  fdatasyncSync,
   stat,
   lstat,
   access,
@@ -1331,6 +1343,7 @@ export default {
   fchmod,
   fchown,
   fsync,
+  fdatasync,
   promises,
   createReadStream,
   createWriteStream,

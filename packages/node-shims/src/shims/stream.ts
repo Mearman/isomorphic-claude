@@ -151,11 +151,6 @@ function isCallback(value: unknown): value is StreamCallback {
   return typeof value === "function";
 }
 
-/** Whether `value` has what `pipe` needs from a destination. */
-function isDestination(value: Stream): value is Stream & WritableDestination {
-  return "write" in value && typeof value.write === "function";
-}
-
 /** The part of the stream classes that has a writable side. */
 type Sink = Writable | Duplex;
 
@@ -363,12 +358,16 @@ export class Stream extends EventEmitter {
 }
 
 export class Readable extends Stream {
-  /** An object-mode readable that pushes each value `iterable` yields, then ends. */
+  /** An object-mode readable that pushes each value `iterable` yields, then ends. An iterable that errors destroys it. */
   static from = (iterable: AsyncIterable<unknown> | Iterable<unknown>): Readable => {
     const readable = new Readable({ objectMode: true });
     void (async () => {
-      for await (const chunk of iterable) readable.push(chunk);
-      readable.push(null);
+      try {
+        for await (const chunk of iterable) readable.push(chunk);
+        readable.push(null);
+      } catch (error) {
+        readable.destroy(error instanceof Error ? error : new Error(String(error)));
+      }
     })();
 
     return readable;
@@ -826,12 +825,28 @@ function abortMember(target: object, error?: Error): void {
   if (typeof destroy === "function") Reflect.apply(destroy, target, [error]);
 }
 
-/** Type guard for an object behaving as a {@link Stream} inside `pipeline`. */
-function isStreamObject(value: unknown): value is Stream {
+/** A stream-like stage that can pipe into a destination and emit events. */
+type PipelineSource = Pick<EventEmitter, "on"> & {
+  pipe: <T extends WritableDestination>(dest: T) => T;
+};
+
+/** A stream-like writable destination accepted by `pipeline` (including EventEmitter writables such as `fs.WriteStream`). */
+type PipelineWritable = Pick<EventEmitter, "on"> & WritableDestination;
+
+/** Any stream or EventEmitter-backed stage handled by `pipeline`. */
+export type PipelineMember = Stream | PipelineSource | PipelineWritable;
+
+/** Type guard for an object that can serve as a source or intermediate stage in `pipeline`. */
+function isPipeableMember(value: unknown): value is PipelineSource {
   return (
     value instanceof Stream ||
     (isEventEmitterLike(value) && typeof Reflect.get(value, "pipe") === "function")
   );
+}
+
+/** Type guard for an object that can receive chunks as a destination in `pipeline`. */
+function isWritableMember(value: unknown): value is PipelineWritable {
+  return isEventEmitterLike(value) && typeof Reflect.get(value, "write") === "function";
 }
 
 /** Normalises variadic or array pipeline arguments into a flat list of candidate streams. */
@@ -842,7 +857,7 @@ function unwrapStreamList(items: readonly unknown[]): readonly unknown[] {
 }
 
 /** Pipes each stream into the next (supporting variadic or array streams plus trailing options/callback), then calls the callback once the last finishes or `signal` aborts. Returns the last stream. */
-export function pipeline(...args: readonly unknown[]): Stream {
+export function pipeline(...args: readonly unknown[]): PipelineMember {
   const maybeCallback = args.at(-1);
   const hasCallback = isCallback(maybeCallback);
   const callback: StreamCallback = hasCallback ? maybeCallback : () => undefined;
@@ -851,40 +866,74 @@ export function pipeline(...args: readonly unknown[]): Stream {
   const options = isOptionsObject(maybeOptions) ? maybeOptions : undefined;
   const rawItems = options === undefined ? withoutCallback : withoutCallback.slice(0, -1);
   const flatItems = unwrapStreamList(rawItems);
-  const chain = flatItems.map((item, index): Stream => {
-    if (index === 0 && !(item instanceof Stream) && isAsyncIterable(item)) {
-      return Readable.from(item);
+  const lastIndex = flatItems.length - 1;
+  const chain = flatItems.map((item, index): PipelineMember => {
+    if (index === 0) {
+      if (!(item instanceof Stream) && !isPipeableMember(item) && isAsyncIterable(item)) {
+        return Readable.from(item);
+      }
+      if (isPipeableMember(item)) return item;
+      throw new TypeError("source stream is not readable");
     }
-    if (isStreamObject(item)) return item;
-    if (index > 0) throw new TypeError("dest.write is not a function");
-    throw new TypeError("source stream is not readable");
+    if (index < lastIndex) {
+      if (isWritableMember(item) && isPipeableMember(item)) return item;
+    } else if (isWritableMember(item)) {
+      return item;
+    }
+    throw new TypeError("dest.write is not a function");
   });
+  if (chain.length === 0) {
+    const empty = new PassThrough();
+    callback();
+
+    return empty;
+  }
   const signal = signalOf(options);
+  let settled = false;
   let failure: Error | null = null;
+  const teardown: (() => void)[] = [];
+  const finishPipeline = (error?: Error | null): void => {
+    if (settled) return;
+    settled = true;
+    for (const detach of teardown) detach();
+    callback(error ?? failure);
+  };
+  const onMemberError = (error: Error): void => {
+    failure ??= error;
+    for (const member of chain) abortMember(member);
+    finishPipeline(failure);
+  };
+  for (const member of chain) member.on("error", onMemberError);
   if (signal?.aborted === true) {
     const aborted = abortErrorOf(signal);
     for (const member of chain) abortMember(member, aborted);
-    callback(aborted);
+    finishPipeline(aborted);
 
     return chain.at(-1) ?? new PassThrough();
   }
   const tail = chain.reduce((from, to) => {
-    from.on("error", (error: Error) => {
-      failure = error;
-    });
-    if (!isDestination(to)) throw new TypeError("dest.write is not a function");
+    if (!isPipeableMember(from) || !isWritableMember(to)) {
+      throw new TypeError("dest.write is not a function");
+    }
 
     return from.pipe(to);
   });
   const onAbort = (): void => {
     const aborted = signal === undefined ? undefined : abortErrorOf(signal);
     for (const member of chain) abortMember(member, aborted);
+    finishPipeline(aborted);
   };
-  signal?.addEventListener("abort", onAbort, { once: true });
-  finished(tail, options ?? {}, (error) => {
-    signal?.removeEventListener("abort", onAbort);
-    callback(error ?? failure);
-  });
+  if (signal !== undefined) {
+    signal.addEventListener("abort", onAbort, { once: true });
+    teardown.push(() => {
+      signal.removeEventListener("abort", onAbort);
+    });
+  }
+  teardown.push(
+    finished(tail, options ?? {}, (error) => {
+      finishPipeline(error ?? failure);
+    }),
+  );
 
   return tail;
 }
