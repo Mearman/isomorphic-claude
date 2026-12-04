@@ -6,6 +6,7 @@ import {
   nodeHttpFetch,
   relayedFetch,
   runProcess,
+  splitWebSocket,
 } from "./process-run.ts";
 
 const RELAY = "http://127.0.0.1:5173/relay";
@@ -125,6 +126,80 @@ describe("directBrowserFetch", () => {
       expect(headers.has("anthropic-dangerous-direct-browser-access")).toBe(false);
     }
     expect(seen[1]?.get("authorization")).toBe("Bearer x");
+  });
+});
+
+describe("splitWebSocket", () => {
+  it("routes same-origin WebSocket URLs to the local constructor and other origins to the remote constructor", () => {
+    const calls: string[] = [];
+    class LocalWs {
+      static readonly OPEN = 1;
+
+      readonly url: string;
+
+      constructor(url: string | URL) {
+        this.url = String(url);
+        calls.push(`local:${this.url}`);
+      }
+    }
+    class RemoteWs {
+      static readonly OPEN = 1;
+
+      readonly url: string;
+
+      constructor(url: string | URL, options?: unknown) {
+        this.url = String(url);
+        calls.push(`remote:${this.url}:${JSON.stringify(options ?? null)}`);
+      }
+    }
+    const Split = splitWebSocket(
+      LocalWs as unknown as typeof WebSocket,
+      RemoteWs as unknown as typeof WebSocket,
+      "http://127.0.0.1:5173",
+    );
+
+    expect(Split.OPEN).toBe(1);
+    new Split("ws://127.0.0.1:5173/loopback/45678");
+    new (
+      Split as unknown as new (url: string, options: { headers: Record<string, string> }) => unknown
+    )("ws://127.0.0.1:54321/", { headers: { "x-claude-code-ide-authorization": "tok" } });
+
+    expect(calls).toEqual([
+      "local:ws://127.0.0.1:5173/loopback/45678",
+      'remote:ws://127.0.0.1:54321/:{"headers":{"x-claude-code-ide-authorization":"tok"}}',
+    ]);
+  });
+
+  it("passes malformed URLs to the remote constructor instead of throwing TypeError early", () => {
+    const seen: string[] = [];
+    class LocalWs {
+      static readonly OPEN = 1;
+
+      readonly url: string;
+
+      constructor(url: string | URL) {
+        this.url = String(url);
+        seen.push(`local:${this.url}`);
+      }
+    }
+    class RemoteWs {
+      static readonly OPEN = 1;
+
+      readonly url: string;
+
+      constructor(url: string | URL) {
+        this.url = String(url);
+        seen.push(`remote:${this.url}`);
+      }
+    }
+    const Split = splitWebSocket(
+      LocalWs as unknown as typeof WebSocket,
+      RemoteWs as unknown as typeof WebSocket,
+      "http://127.0.0.1:5173",
+    );
+
+    new Split("ws://[invalid");
+    expect(seen).toEqual(["remote:ws://[invalid"]);
   });
 });
 

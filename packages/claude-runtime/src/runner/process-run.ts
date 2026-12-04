@@ -22,6 +22,7 @@ import {
 } from "../host/protocol.ts";
 import type { AsyncNet } from "providers-contract/provider.ts";
 import { machineFetch } from "node-shims/shims/machine-fetch.ts";
+import { machineWebSocket } from "node-shims/shims/machine-websocket.ts";
 
 declare global {
   /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require`. */
@@ -74,6 +75,42 @@ export function splitFetch(
 
     return new URL(asked, origin).origin === origin ? local(input, init) : remote(input, init);
   };
+}
+
+/** Whether `address` targets the page's own WebSocket origin, returning false if `address` is malformed so `remote` can reject it. */
+function isLocalWebSocketUrl(address: unknown, wsOrigin: string): boolean {
+  try {
+    return new URL(String(address), wsOrigin).origin === wsOrigin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A `WebSocket` constructor that sends connections for `origin` (the page's own: its agent relay and loopback bridge) through `local`, and every other connection (such as an IDE extension on the machine's loopback) through `remote`.
+ * @param local - The realm's own `WebSocket`.
+ * @param remote - The `WebSocket` the machine carries out.
+ * @param origin - The page's HTTP or HTTPS origin.
+ */
+export function splitWebSocket(
+  local: typeof WebSocket,
+  remote: typeof WebSocket,
+  origin: string,
+): typeof WebSocket {
+  const wsOrigin = origin.replace(/^http/u, "ws");
+
+  return new Proxy(remote, {
+    construct(_target, args: readonly unknown[]) {
+      const [address] = args;
+      const target = isLocalWebSocketUrl(address, wsOrigin) ? local : remote;
+      const made: unknown = Reflect.construct(target, args);
+      if (typeof made !== "object" || made === null) {
+        throw new TypeError("WebSocket constructor did not return an object");
+      }
+
+      return made;
+    },
+  });
 }
 
 /**
@@ -265,6 +302,11 @@ export async function runProcess({
       globalThis.location.origin,
     );
     globalThis.__NODE_HTTP_FETCH = globalThis.fetch;
+    globalThis.WebSocket = splitWebSocket(
+      globalThis.WebSocket,
+      machineWebSocket(machineNet),
+      globalThis.location.origin,
+    );
   } else if (scenario.relay !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
     globalThis.__NODE_HTTP_FETCH = nodeHttpFetch(globalThis.fetch);
