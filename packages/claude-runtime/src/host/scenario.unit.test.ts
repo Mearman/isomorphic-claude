@@ -405,6 +405,25 @@ describe("buildScenario", () => {
   it("the default credential is the gateway", () => {
     expect(noCredential).toEqual({ kind: "gateway", value: "" });
   });
+
+  it("omits relay and loopback when hasRelay is false, and refuses the loopback gateway", () => {
+    expect(validateOptions(options({}), { hasRelay: false })).toEqual({
+      ok: false,
+      message:
+        "the loopback gateway needs the local page server; enter an API key or choose signIn",
+    });
+    expect(
+      validateOptions(options({ gateway: "abc" }), {
+        credential: { kind: "apiKey", value: CANARY },
+        hasRelay: false,
+      }).ok,
+    ).toBe(true);
+
+    const direct = buildScenario({ ...real("apiKey"), hasRelay: false });
+    expect(direct.relay).toBeUndefined();
+    expect(direct.loopback).toBeUndefined();
+    expect(direct.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
+  });
 });
 
 describe("codeFromSearch", () => {

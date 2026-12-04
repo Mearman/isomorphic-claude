@@ -72,9 +72,10 @@ describe("gatewayRelay under vite dev", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it("puts the isolation headers on the page", async () => {
+  it("puts the isolation and relay headers on the page", async () => {
     const response = await fetch(`${base}/`);
     for (const name of ISOLATION) expect(response.headers.get(name)).not.toBeNull();
+    expect(response.headers.get("x-claude-relay")).toBe("1");
   });
 
   it("relays /gw/<port> to a loopback gateway with the isolation headers and the path intact", async () => {

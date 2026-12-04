@@ -560,3 +560,22 @@ describe("sessions running at once in one page", () => {
     expect(second.background[0]?.run).not.toBeNull();
   });
 });
+
+describe("static hosting without a local relay", () => {
+  it("defaults to apiKey with an empty model and omits relay and loopback from built scenarios", () => {
+    const state = apply(
+      initialState({ hasRelay: false }),
+      { type: "code-start" },
+      { type: "code-done", result: loadedResult },
+      { type: "credential", patch: { value: "sk-ant-test" } },
+      { type: "send", origin: "https://mearman.github.io" },
+    );
+
+    expect(state.credential.kind).toBe("apiKey");
+    expect(state.options.model).toBe("");
+    expect(state.run?.scenario.relay).toBeUndefined();
+    expect(state.run?.scenario.loopback).toBeUndefined();
+    expect(state.run?.scenario.env["ANTHROPIC_API_KEY"]).toBe("sk-ant-test");
+    expect(state.run?.scenario.env["ANTHROPIC_MODEL"]).toBeUndefined();
+  });
+});

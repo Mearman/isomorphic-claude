@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrameMessage, Scenario, TerminalInput } from "../host/protocol.ts";
-import { connectInput, nodeHttpFetch, relayedFetch, runProcess } from "./process-run.ts";
+import {
+  connectInput,
+  directBrowserFetch,
+  nodeHttpFetch,
+  relayedFetch,
+  runProcess,
+} from "./process-run.ts";
 
 const RELAY = "http://127.0.0.1:5173/relay";
 
@@ -64,6 +70,61 @@ describe("relayedFetch", () => {
       "GET http://127.0.0.1:5173/gw/18081/v1/messages",
       "GET data:text/plain,hi",
     ]);
+  });
+});
+
+describe("directBrowserFetch", () => {
+  it("adds anthropic-dangerous-direct-browser-access on Anthropic hosts while preserving headers and method", async () => {
+    const seen: { url: string; method: string; headers: Headers }[] = [];
+    const fetching = directBrowserFetch(async (input, init) => {
+      const request = new Request(input, init);
+      seen.push({ url: request.url, method: request.method, headers: request.headers });
+
+      return Promise.resolve(new Response("ok"));
+    });
+
+    await fetching("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": "sk-test" },
+      body: "{}",
+    });
+    await fetching(new URL("https://api.anthropic.com/v1/models"));
+    await fetching(
+      new Request("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": "sk-req" },
+        body: "{}",
+      }),
+    );
+
+    expect(seen.map((entry) => `${entry.method} ${entry.url}`)).toEqual([
+      "POST https://api.anthropic.com/v1/messages",
+      "GET https://api.anthropic.com/v1/models",
+      "POST https://api.anthropic.com/v1/messages",
+    ]);
+    expect(seen[0]?.headers.get("anthropic-dangerous-direct-browser-access")).toBe("true");
+    expect(seen[0]?.headers.get("x-api-key")).toBe("sk-test");
+    expect(seen[1]?.headers.get("anthropic-dangerous-direct-browser-access")).toBe("true");
+    expect(seen[2]?.headers.get("anthropic-dangerous-direct-browser-access")).toBe("true");
+    expect(seen[2]?.headers.get("x-api-key")).toBe("sk-req");
+  });
+
+  it("leaves non-Anthropic hosts and non-HTTP URLs untouched", async () => {
+    const seen: Headers[] = [];
+    const fetching = directBrowserFetch(async (input, init) => {
+      seen.push(new Request(input, init).headers);
+
+      return Promise.resolve(new Response("ok"));
+    });
+
+    await fetching("https://registry.npmjs.org/@anthropic-ai/claude-code");
+    await fetching("https://example.test/v1/messages", { headers: { authorization: "Bearer x" } });
+    await fetching("data:text/plain,hi");
+
+    for (const headers of seen) {
+      expect(headers.has("anthropic-dangerous-direct-browser-access")).toBe(false);
+    }
+    expect(seen[1]?.get("authorization")).toBe("Bearer x");
   });
 });
 
@@ -170,8 +231,10 @@ describe("runProcess", () => {
   async function started(
     given: Readonly<Scenario>,
   ): Promise<{ posted: FrameMessage[]; ended: Promise<void> }> {
-    // A run takes over the console's methods for the process it runs.
+    // A run takes over the console's methods and fetch for the process it runs.
     const { log, info, error, warn } = console;
+    const originalFetch = globalThis.fetch;
+    const originalNodeHttpFetch = globalThis.__NODE_HTTP_FETCH;
     const posted: FrameMessage[] = [];
     const ended = runProcess({
       scenario: given,
@@ -186,6 +249,8 @@ describe("runProcess", () => {
       console.info = info;
       console.error = error;
       console.warn = warn;
+      globalThis.fetch = originalFetch;
+      globalThis.__NODE_HTTP_FETCH = originalNodeHttpFetch;
     });
     // The bundle's import settles outside the faked timers.
     await vi.dynamicImportSettled();

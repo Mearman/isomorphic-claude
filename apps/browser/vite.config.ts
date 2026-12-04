@@ -3,25 +3,38 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
+import { transformSync } from "esbuild";
 import { defineConfig, type Plugin } from "vite";
 import { bundlerSources, createShimPack, shimKeyOf } from "claude-runtime/build/shim-pack.ts";
 import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
 import { gatewayRelay } from "./src/server/vite-plugin.ts";
+
+/** Base path the built site is served under: `/` locally, or `/<repo>/` on GitHub Pages via `BASE_PATH`. */
+function normalizeBasePath(raw: string | undefined): string {
+  if (raw === undefined || raw === "") return "/";
+  const leading = raw.startsWith("/") ? raw : `/${raw}`;
+
+  return leading.endsWith("/") ? leading : `${leading}/`;
+}
+
+const BASE_PATH = normalizeBasePath(process.env["BASE_PATH"]);
 
 const PAGE_ROOT = resolve(import.meta.dirname, "src/page");
 /** The packages the page is built from, found through this app's dependencies on them. */
 const RUNTIME_ROOT = dirname(fileURLToPath(import.meta.resolve("claude-runtime/package.json")));
 const RUNNER_HTML = resolve(RUNTIME_ROOT, "src/runner/runner.html");
 const RUNNER_SCRIPT = resolve(RUNTIME_ROOT, "src/runner/runner.ts");
-/** Where the runner frame is served: next to the page, so the page's `/runner.html` finds it. */
+/** Where the runner frame is served: next to the page, so `<base>runner.html` finds it. */
 const RUNNER_URL = "/runner.html";
 const RUNNER_ENTRY = resolve(PAGE_ROOT, "runner.html");
 
 /**
- * Serves `claude-runtime/src/runner/runner.html` as `/runner.html` beside the page. Vite names an HTML entry by its path under the root,
+ * Serves `claude-runtime/src/runner/runner.html` as `<base>runner.html` beside the page. Vite names an HTML entry by its path under the root,
  * which a file outside `src/page` cannot have, so the build reads the file as if it sat in the root and the dev server answers the URL itself.
  */
-function runnerFrame(): Plugin {
+function runnerFrame(base: string): Plugin {
+  const runnerPathname = `${base}runner.html`;
+
   return {
     name: "runner-frame",
     resolveId(id) {
@@ -34,7 +47,8 @@ function runnerFrame(): Plugin {
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (request.url !== RUNNER_URL) {
+        const pathname = (request.url ?? "").split("?", 1)[0];
+        if (pathname !== runnerPathname && pathname !== RUNNER_URL) {
           next();
 
           return;
@@ -43,7 +57,7 @@ function runnerFrame(): Plugin {
           "../runner/runner.ts",
           `/@fs${RUNNER_SCRIPT}`,
         );
-        server.transformIndexHtml(RUNNER_URL, source).then((html) => {
+        server.transformIndexHtml(runnerPathname, source).then((html) => {
           response.setHeader("content-type", "text/html");
           response.end(html);
         }, next);
@@ -76,10 +90,52 @@ function shimPack(): Plugin {
   };
 }
 
+const COI_WORKER_SOURCE = resolve(PAGE_ROOT, "coi-serviceworker.ts");
+const COI_WORKER_FILE = "coi-serviceworker.js";
+
+/**
+ * Compiles `coi-serviceworker.ts` to standalone JS and serves or emits it beside `index.html` as `coi-serviceworker.js` so static hosts such as GitHub Pages can enable cross-origin isolation (`SharedArrayBuffer`).
+ */
+function coiServiceWorker(base: string): Plugin {
+  const pathname = `${base}${COI_WORKER_FILE}`;
+  const compile = (): string =>
+    transformSync(readFileSync(COI_WORKER_SOURCE, "utf8"), {
+      loader: "ts",
+      target: "es2023",
+    }).code;
+
+  return {
+    name: "coi-serviceworker",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const requested = (request.url ?? "").split("?", 1)[0];
+        if (requested !== pathname && requested !== `/${COI_WORKER_FILE}`) {
+          next();
+
+          return;
+        }
+        response.setHeader("content-type", "text/javascript; charset=utf-8");
+        response.end(compile());
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: COI_WORKER_FILE, source: compile() });
+    },
+  };
+}
+
 /** The chat page and the frame that boots one CLI process per run, both built into `dist/page`. */
 export default defineConfig({
+  base: BASE_PATH,
   root: PAGE_ROOT,
-  plugins: [gatewayRelay(), runnerFrame(), shimPack(), vanillaExtractPlugin(), react()],
+  plugins: [
+    gatewayRelay(),
+    runnerFrame(BASE_PATH),
+    coiServiceWorker(BASE_PATH),
+    shimPack(),
+    vanillaExtractPlugin(),
+    react(),
+  ],
   server: { host: "127.0.0.1" },
   build: {
     outDir: resolve(import.meta.dirname, "dist/page"),

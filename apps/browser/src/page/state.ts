@@ -90,6 +90,8 @@ export interface State {
   readonly options: Options;
   /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
   readonly credential: Credential;
+  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; false under static hosting such as GitHub Pages. */
+  readonly hasRelay: boolean;
   /** The credentials the CLI wrote for itself (see `held.ts` in the runtime), by held name, as the last run that ended left them: given to every run and held here only, like the credential, so they are never stored with the session or on a machine and a reload clears them. A run that is stopped before it ends hands back nothing, so what it changed of them is not kept. */
   readonly held: Files;
   /** Which machine the next message's tools work on: the one in memory, or a sandbox agent with its port and token. Held here only, like the credential: it is never stored with the session and a reload clears it. */
@@ -158,11 +160,12 @@ export const DEFAULT_DRAFT = "Read /work/a.txt and tell me its second line.";
 /** How many characters of the first error a final status shows. */
 const ERROR_LIMIT = 160;
 
-/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). */
+/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). When `hasRelay` is false (static hosting with no local page server), the page defaults to an Anthropic API key with no local gateway model override. */
 export function initialState({
   code = defaultCode,
   name = "default",
-}: Readonly<{ code?: CodeChoice; name?: string }> = {}): State {
+  hasRelay = true,
+}: Readonly<{ code?: CodeChoice; name?: string; hasRelay?: boolean }> = {}): State {
   return {
     name,
     turns: [],
@@ -170,8 +173,9 @@ export function initialState({
     sessionId: null,
     status: "idle",
     draft: DEFAULT_DRAFT,
-    options: defaultOptions,
-    credential: noCredential,
+    options: hasRelay ? defaultOptions : { ...defaultOptions, model: "" },
+    credential: hasRelay ? noCredential : { kind: "apiKey", value: "" },
+    hasRelay,
     held: {},
     machine: memoryMachine,
     code,
@@ -304,6 +308,7 @@ function send(state: State, origin: string, session: string | undefined): State 
   const checked = validateOptions(state.options, {
     credential: state.credential,
     exact: state.exact,
+    hasRelay: state.hasRelay,
   });
   if (!checked.ok) return { ...state, status: checked.message };
   const machine = machineOf(state.machine, origin);
@@ -337,6 +342,7 @@ function send(state: State, origin: string, session: string | undefined): State 
           files: state.files,
           sessionId: state.sessionId,
           origin,
+          hasRelay: state.hasRelay,
           exact: state.exact,
           sdkHost: hosted,
           ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),

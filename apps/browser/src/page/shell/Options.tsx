@@ -35,6 +35,8 @@ export interface OptionsProps {
     readonly error?: string;
     readonly onChange: (patch: Partial<CodeChoice>) => void;
   };
+  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  readonly hasRelay?: boolean;
 }
 
 const GATEWAY_SIZE = 6;
@@ -50,6 +52,7 @@ export function Options({
   credential,
   machine,
   code,
+  hasRelay = true,
 }: OptionsProps): ReactElement {
   const remote = machine?.settings.kind === "remote";
 
@@ -131,6 +134,9 @@ export function Options({
           ? "The tools run on the sandbox agent's machine: its own files, shell, git and programs, not the files on the right."
           : "No real shell, git, node or network: the CLI sees only the files on the right."}{" "}
         Each message is a new process that resumes the conversation.
+        {hasRelay
+          ? ""
+          : " Static hosting: requests to Anthropic go directly from this browser with your API key."}
       </span>
     </div>
   );

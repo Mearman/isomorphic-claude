@@ -16,6 +16,7 @@ import {
   isAnthropicHost,
   isLoopbackName,
   isUnder,
+  RELAY_HEADER,
   RELAY_PREFIX,
   RELAY_REDIRECT,
   RELAYED_LOCATION,
@@ -100,9 +101,13 @@ export function refuse(response: ServerResponse): void {
   response.end(REFUSAL);
 }
 
-/** Upstream reply headers without the isolation headers, which the server owns. */
+/** Upstream reply headers without the isolation and relay headers, which the server owns. */
 function withoutIsolation(headers: http.IncomingHttpHeaders): http.OutgoingHttpHeaders {
-  return Object.fromEntries(Object.entries(headers).filter(([name]) => !isIsolationHeader(name)));
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name]) => !isIsolationHeader(name) && name.toLowerCase() !== RELAY_HEADER,
+    ),
+  );
 }
 
 /**
@@ -535,9 +540,9 @@ function isBrowserHeader(name: string): boolean {
   );
 }
 
-/** Reply headers the relay never passes back: the isolation headers, which the server owns, and cookies, which would be set on the page's own origin. */
+/** Reply headers the relay never passes back: the isolation and relay headers, which the server owns, and cookies, which would be set on the page's own origin. */
 function isDroppedReplyHeader(name: string): boolean {
-  return isIsolationHeader(name) || name === "set-cookie";
+  return isIsolationHeader(name) || name === RELAY_HEADER || name === "set-cookie";
 }
 
 /**

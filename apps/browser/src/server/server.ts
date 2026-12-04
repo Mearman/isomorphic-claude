@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
 import { ISOLATION_HEADERS } from "./isolation.ts";
 import {
   DEFAULT_RELAY_POLICY,
@@ -229,6 +230,7 @@ export function createServer(options: Readonly<ServerOptions>): http.Server {
 
   const server = http.createServer((request, response) => {
     for (const [name, value] of Object.entries(ISOLATION_HEADERS)) response.setHeader(name, value);
+    response.setHeader(RELAY_HEADER, "1");
     handle(request, response, options).catch((error: unknown) => {
       if (response.headersSent) {
         response.destroy();

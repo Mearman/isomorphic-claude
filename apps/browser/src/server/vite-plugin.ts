@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import type { Plugin } from "vite";
+import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
 import { ISOLATION_HEADERS } from "./isolation.ts";
 import {
   gatewayTarget,
@@ -33,6 +34,7 @@ export function gatewayRelay(): Plugin {
       return;
     }
     for (const [name, value] of Object.entries(ISOLATION_HEADERS)) response.setHeader(name, value);
+    response.setHeader(RELAY_HEADER, "1");
     if (isRelayUrl(url)) {
       handleRelay(request, response, policy);
 
@@ -51,8 +53,8 @@ export function gatewayRelay(): Plugin {
   return {
     name: "gateway-relay",
     config: () => ({
-      server: { headers: { ...ISOLATION_HEADERS } },
-      preview: { headers: { ...ISOLATION_HEADERS } },
+      server: { headers: { ...ISOLATION_HEADERS, [RELAY_HEADER]: "1" } },
+      preview: { headers: { ...ISOLATION_HEADERS, [RELAY_HEADER]: "1" } },
     }),
     configureServer(server) {
       server.middlewares.use(middleware);

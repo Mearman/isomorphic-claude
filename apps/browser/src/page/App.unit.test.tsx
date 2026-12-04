@@ -708,5 +708,18 @@ describe("App choosing a Claude Code version", () => {
       expect(status()).toBe("enter the key or token, or choose the gateway");
       expect(document.querySelector("iframe")).toBeNull();
     });
+
+    it("starts in direct browser mode when hosted statically without a local relay", async () => {
+      renderApp({ hasRelay: false });
+      expect(document.getElementById("credential-kind")?.textContent).toContain("apiKey");
+      expect(document.getElementById("credential")).not.toBeNull();
+
+      await userEvent.type(document.getElementById("credential") ?? document.body, CANARY);
+      await clickSend();
+
+      expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
+      expect(window.__SCENARIO?.relay).toBeUndefined();
+      expect(window.__SCENARIO?.loopback).toBeUndefined();
+    });
   });
 });

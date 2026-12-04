@@ -6,7 +6,13 @@ import {
   toBase64,
   type BridgeMessage,
 } from "../host/loopback-bridge.ts";
-import { RELAY_REDIRECT, RELAYED_LOCATION, relayAddress } from "../host/relay.ts";
+import {
+  DIRECT_BROWSER_ACCESS_HEADER,
+  isAnthropicHost,
+  RELAY_REDIRECT,
+  RELAYED_LOCATION,
+  relayAddress,
+} from "../host/relay.ts";
 import {
   CLI_EXECUTABLE,
   type FrameMessage,
@@ -88,6 +94,31 @@ export function relayedFetch(fetcher: typeof fetch, relay: string): typeof fetch
     if (address === undefined) return fetcher(input, init);
 
     return fetcher(input instanceof Request ? new Request(address, input) : address, init);
+  };
+}
+
+/**
+ * A `fetch` for static hosting with no page server relay: adds `anthropic-dangerous-direct-browser-access: true` to requests for Anthropic hosts so the browser receives CORS headers, and passes every other request on unchanged.
+ * @param fetcher - The `fetch` that makes the requests.
+ */
+export function directBrowserFetch(fetcher: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const asked = input instanceof Request ? input.url : String(input);
+    let url: URL;
+    try {
+      url = new URL(asked);
+    } catch {
+      return fetcher(input, init);
+    }
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || !isAnthropicHost(url.hostname)) {
+      return fetcher(input, init);
+    }
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    headers.set(DIRECT_BROWSER_ACCESS_HEADER, "true");
+
+    return fetcher(input, { ...init, headers });
   };
 }
 
@@ -237,6 +268,9 @@ export async function runProcess({
   } else if (scenario.relay !== undefined) {
     globalThis.fetch = relayedFetch(globalThis.fetch.bind(globalThis), scenario.relay);
     globalThis.__NODE_HTTP_FETCH = nodeHttpFetch(globalThis.fetch);
+  } else {
+    globalThis.fetch = directBrowserFetch(globalThis.fetch.bind(globalThis));
+    globalThis.__NODE_HTTP_FETCH = globalThis.fetch;
   }
   if (scenario.loopback !== undefined) {
     const base = scenario.loopback;

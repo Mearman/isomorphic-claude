@@ -90,6 +90,7 @@ describe("static files", () => {
     const answer = await call({ port: running.port, path: "/", method: "HEAD" });
     expect(answer.status).toBe(200);
     expect(answer.headers["content-length"]).toBe("13");
+    expect(answer.headers["x-claude-relay"]).toBe("1");
     expect(answer.body).toBe("");
     expectIsolated(answer.headers);
   });

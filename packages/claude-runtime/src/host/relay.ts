@@ -5,6 +5,12 @@
 /** The path under the page's origin at which the server relays to other hosts. */
 export const RELAY_PREFIX = "/relay";
 
+/** The response header the local page server sets to `"1"` on its own responses so the page can tell at load time whether the host relay and loopback gateway are available without making a request that returns a 4xx status. */
+export const RELAY_HEADER = "x-claude-relay";
+
+/** The header Anthropic's API requires on direct cross-origin browser requests before it returns CORS headers. */
+export const DIRECT_BROWSER_ACCESS_HEADER = "anthropic-dangerous-direct-browser-access";
+
 /** The request header with which a client asks the relay for a redirect as a reply of its own: given `manual`, the relay sends a redirect's location back in `RELAYED_LOCATION` and no `location`, so the browser's fetch hands the redirect over unfollowed, as Node's http client must see it. */
 export const RELAY_REDIRECT = "x-relay-redirect";
 

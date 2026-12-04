@@ -40,6 +40,7 @@
   "scripts": {
     "build:bundle": "node src/cli/build-bundle.ts",
     "build:page": "vite build",
+    "build:pages": "node src/cli/build-pages.ts",
     "build:storybook": "storybook build -o storybook-static",
     "dev": "vite",
     "e2e": "node e2e/run.ts",

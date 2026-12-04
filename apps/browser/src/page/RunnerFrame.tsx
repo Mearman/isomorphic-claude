@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { frameMessageSchema, type FrameMessage } from "claude-runtime/host/protocol.ts";
+import { runnerUrl } from "claude-runtime/host/smoke-frame.ts";
 import type { Run } from "./state.ts";
 import type { TerminalInput } from "claude-runtime/host/protocol.ts";
 import type { Channel } from "./terminal-link.ts";
@@ -63,5 +64,5 @@ export function RunnerFrame({ run, onMessage, input }: RunnerFrameProps): ReactE
 
   if (run === null) return null;
 
-  return <iframe key={run.id} ref={frame} src="/runner.html" title="Claude Code process" hidden />;
+  return <iframe key={run.id} ref={frame} src={runnerUrl()} title="Claude Code process" hidden />;
 }

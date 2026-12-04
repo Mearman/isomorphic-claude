@@ -4,8 +4,18 @@ import type { SmokeRun } from "../latest/smoke.ts";
 import { frameMessageSchema } from "./protocol.ts";
 import { buildSmokeScenario } from "./scenario.ts";
 
-/** Where the runner frame is served. */
-const RUNNER_URL = "/runner.html";
+/** The runner frame's HTML file name, served beside the page. */
+const RUNNER_FILE = "runner.html";
+
+/**
+ * The runner frame's URL under `base` (Vite's `BASE_URL` by default): `/runner.html` at the site root, `/isomorphic-claude/runner.html` under a project path, or `./runner.html` when `base` is relative or empty.
+ * @param base - The base URL the page is served under.
+ */
+export function runnerUrl(base: string = import.meta.env.BASE_URL): string {
+  if (base === "") return `./${RUNNER_FILE}`;
+
+  return `${base.endsWith("/") ? base : `${base}/`}${RUNNER_FILE}`;
+}
 
 /**
  * The smoke run of a candidate bundle: boots it in a throwaway runner frame with the given arguments and resolves with the exit code and standard output of the process it ran, or with exit 0 as soon as the process has printed a version.
@@ -77,7 +87,7 @@ export function createSmokeRun(candidate: Loaded): SmokeRun {
       cleanups.push(() => {
         signal.removeEventListener("abort", onAbort);
       });
-      frame.src = RUNNER_URL;
+      frame.src = runnerUrl();
       document.body.append(frame);
     });
 }

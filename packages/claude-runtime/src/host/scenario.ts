@@ -236,8 +236,8 @@ const SHIM_PROGRAMS = [
   "false",
 ];
 
-/** How a run authenticates, from the typed options and credential: a key or token needs a value and no port, Claude Code's own sign-in needs neither, the gateway needs a whole port from 1024 to 65535. */
-function authOf(options: Options, credential: Credential): Auth | string {
+/** How a run authenticates, from the typed options and credential: a key or token needs a value and no port, Claude Code's own sign-in needs neither, the gateway needs a local page server and a whole port from 1024 to 65535. */
+function authOf(options: Options, credential: Credential, hasRelay: boolean): Auth | string {
   if (credential.kind === "signIn") return { kind: "signIn" };
   if (isSecretKind(credential.kind)) {
     const secret = credential.value.trim();
@@ -245,6 +245,9 @@ function authOf(options: Options, credential: Credential): Auth | string {
     return secret === ""
       ? "enter the key or token, or choose the gateway"
       : { kind: credential.kind, secret };
+  }
+  if (!hasRelay) {
+    return "the loopback gateway needs the local page server; enter an API key or choose signIn";
   }
   const port = Number(options.gateway);
   if (!Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT) {
@@ -254,10 +257,11 @@ function authOf(options: Options, credential: Credential): Auth | string {
   return { kind: "gateway", port };
 }
 
-/** What the options are checked with besides the typed fields: the credential (the gateway when not given) and whether the run is in exact mode. */
+/** What the options are checked with besides the typed fields: the credential (the gateway when not given), whether the run is in exact mode, and whether the page's origin hosts the local server's relay (true by default). */
 export interface ValidationContext {
   readonly credential?: Credential;
   readonly exact?: boolean;
+  readonly hasRelay?: boolean;
 }
 
 /** The time limit the field holds: none when it is empty, else a number of minutes above zero. */
@@ -273,9 +277,9 @@ function checkLimit(text: string): { readonly minutes?: number } | string {
 /** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an empty limit means no limit and any other limit must be a number of minutes above zero. In exact mode the flags the page owns in its default mode may be typed too. */
 export function validateOptions(
   options: Options,
-  { credential = noCredential, exact = false }: ValidationContext = {},
+  { credential = noCredential, exact = false, hasRelay = true }: ValidationContext = {},
 ): Validation {
-  const auth = authOf(options, credential);
+  const auth = authOf(options, credential, hasRelay);
   if (typeof auth === "string") return { ok: false, message: auth };
   const flags = checkFlags(options.flags, exact);
   if (typeof flags === "string") return { ok: false, message: flags };
@@ -310,8 +314,10 @@ export interface ScenarioInput {
   readonly sessionId: string | null;
   /** The terminal to run in. With one the CLI starts interactive, `prompt` is its first message (none when empty); without one it prints the answer to `prompt` and ends. */
   readonly terminal?: TerminalSize;
-  /** The page's own origin, which proxies the gateway at `/gw/<port>` and other hosts at `/relay` (see `relay.ts`). */
+  /** The page's own origin, which proxies the gateway at `/gw/<port>` and other hosts at `/relay` (see `relay.ts`) when a local page server is running. */
   readonly origin: string;
+  /** Whether the page's origin hosts the local server's `/relay` and `/loopback` endpoints; defaults to true. When false (static hosting such as GitHub Pages), requests go directly from the browser without a relay or loopback bridge. */
+  readonly hasRelay?: boolean;
   /** Exact mode: the prompt (when there is one) and the typed flags are the CLI's whole argument list, and the shim environment, the typed variables and the credential its whole environment, with none of the page's own options, defaults or resumption. */
   readonly exact?: boolean;
   /** The page hosts the run as an Agent SDK host does: standard input stays open, and the prompt and every later message go to it as stream-json lines in place of an argument. In the default mode the page asks for that input (`--input-format stream-json`) and for its permission requests (`--permission-prompt-tool stdio`); in exact mode the typed flags must. Not with a terminal. */
@@ -418,6 +424,7 @@ export function buildScenario({
   files,
   sessionId,
   origin,
+  hasRelay = true,
   terminal,
   exact = false,
   sdkHost = false,
@@ -453,8 +460,7 @@ export function buildScenario({
     cwd: "/work",
     ...(options.minutes === undefined ? {} : { timeoutMs: options.minutes * MS_PER_MINUTE }),
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
-    relay: `${origin}${RELAY_PREFIX}`,
-    loopback: bridgeBase(origin),
+    ...(hasRelay ? { relay: `${origin}${RELAY_PREFIX}`, loopback: bridgeBase(origin) } : {}),
     ...(hosted ? { stdin: "open" as const } : {}),
   };
 }

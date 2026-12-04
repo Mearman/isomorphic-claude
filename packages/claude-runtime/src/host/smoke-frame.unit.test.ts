@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Loaded } from "../latest/orchestrator.ts";
-import { createSmokeRun } from "./smoke-frame.ts";
+import { createSmokeRun, runnerUrl } from "./smoke-frame.ts";
 
 const candidate: Loaded = { version: "1.0.0", bundle: "export {};", assets: { "/$bunfs/a": "a" } };
 const revoked: string[] = [];
@@ -109,5 +109,15 @@ describe("createSmokeRun", () => {
     await expect(pending).rejects.toThrow("aborted");
     expect(document.querySelector("iframe")).toBeNull();
     expect(revoked).toEqual(["blob:test/candidate"]);
+  });
+});
+
+describe("runnerUrl", () => {
+  it("resolves runner.html against root, sub-path, relative and empty bases", () => {
+    expect(runnerUrl("/")).toBe("/runner.html");
+    expect(runnerUrl("/isomorphic-claude/")).toBe("/isomorphic-claude/runner.html");
+    expect(runnerUrl("/isomorphic-claude")).toBe("/isomorphic-claude/runner.html");
+    expect(runnerUrl("./")).toBe("./runner.html");
+    expect(runnerUrl("")).toBe("./runner.html");
   });
 });

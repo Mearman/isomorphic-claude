@@ -54,6 +54,7 @@
   "scripts": {
     "build:bundle": "pnpm --filter claude-browser run build:bundle",
     "build:page": "pnpm --filter claude-browser run build:page",
+    "build:pages": "pnpm --filter claude-browser run build:pages",
     "build:storybook": "pnpm --filter claude-browser run build:storybook",
     "coverage:docs": "node packages/claude-runtime/src/docs-coverage/check-docs.ts",
     "dev": "pnpm --filter claude-browser run dev",

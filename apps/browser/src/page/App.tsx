@@ -45,6 +45,8 @@ export interface AppProps {
   readonly session?: PageSession;
   /** Opens the stored session called `name`, for a session this tab starts beside the first; without it the tab holds one session. */
   readonly openSession?: (name: string) => Promise<PageSession>;
+  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  readonly hasRelay?: boolean;
 }
 
 /** One run's frame, whose messages carry the number of the run they came from, so the page tells a session shown from one that runs parked. */
@@ -119,12 +121,14 @@ export function App({
   initialCode,
   session: firstSession,
   openSession,
+  hasRelay,
 }: AppProps): ReactElement {
   const [state, dispatch] = useReducer(
     reduce,
     {
       ...(initialCode === undefined ? {} : { code: initialCode }),
       ...(firstSession === undefined ? {} : { name: firstSession.id }),
+      ...(hasRelay === undefined ? {} : { hasRelay }),
     },
     initialState,
   );
@@ -287,7 +291,11 @@ export function App({
     };
     if (
       !needsCode(state) ||
-      !validateOptions(state.options, { credential: state.credential, exact: state.exact }).ok ||
+      !validateOptions(state.options, {
+        credential: state.credential,
+        exact: state.exact,
+        hasRelay: state.hasRelay,
+      }).ok ||
       typeof machineOf(state.machine, origin) === "string"
     ) {
       dispatchSend();
@@ -442,6 +450,7 @@ export function App({
                 dispatch({ type: "code-setting", patch });
               },
             }}
+            hasRelay={state.hasRelay}
           />
           <RawOutput turns={state.turns.slice(state.newestRun)} />
         </>
