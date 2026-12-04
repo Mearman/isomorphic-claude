@@ -1,4 +1,0 @@
-# The organisation's self-hosted runner fleet is one label that actionlint does not know.
-self-hosted-runner:
-  labels:
-    - exadev-runners

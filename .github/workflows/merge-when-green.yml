@@ -23,7 +23,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
       || (github.event_name == 'pull_request_target' && contains(github.event.pull_request.labels.*.name, 'automerge'))
-    runs-on: exadev-runners
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: ExaDev/merge-when-green@4f68380a03498b923dc3438cd4f1877167cf979b # v1.6.6
