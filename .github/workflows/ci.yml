@@ -433,6 +433,52 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Builds the static browser UI and Storybook (apps/browser/dist/pages) for GitHub Pages after CI passes. No Claude Code binary or extracted bundle is built or uploaded: the page loads Claude Code at run time in the visitor's own browser from npm.
+  pages-build:
+    name: Build Pages
+    needs: [actionlint, verify, e2e]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run build:pages
+        env:
+          # A project site is served from /<repository>/; a fork sets this to its own repository name.
+          BASE_PATH: /isomorphic-claude/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: apps/browser/dist/pages
+
+  pages-deploy:
+    name: Deploy Pages
+    needs: [pages-build, release]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write # to publish the uploaded artifact as the Pages site
+      id-token: write # deploy-pages proves the deployment's origin with an OIDC token
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
   # A single stable target aggregating every job that runs on every pull request, so a job can be added, renamed or split without changing the repository's settings. if: always() so it still runs and fails when a needed job failed or was cancelled.
   required-checks:
     name: Required Checks
