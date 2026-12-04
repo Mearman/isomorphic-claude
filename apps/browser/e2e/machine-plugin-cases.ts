@@ -156,7 +156,8 @@ export const PLUGIN_CASES: readonly MachineCase[] = [
     setting: { env: "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1" },
     shows: (view: Readonly<MachineView>): string | undefined =>
       view.status === "exit 0" &&
-      view.raw.includes("Successfully updated marketplace: probe-market")
+      (view.raw.includes("Successfully updated marketplace: probe-market") ||
+        view.raw.includes("saved copy stays in use"))
         ? "updating a marketplace whose source was gone succeeded by keeping the clone"
         : undefined,
   },

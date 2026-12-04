@@ -149,7 +149,8 @@ export const BATCH_2_CASES: readonly EffectCase[] = [
   {
     covers: ["CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT"],
     env: "CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT=1",
-    plan: oneBash('rm -rf "$(pwd)"'),
+    // A nested target avoids /work tripping the separate critical-directory check once command-substitution rejection is disabled.
+    plan: oneBash('rm -rf "$(echo /tmp/probe-sub-rm)"'),
     shows: (view) =>
       view.toolResults[0]?.isError === false &&
       firstResult(view).includes("completed with no output")
