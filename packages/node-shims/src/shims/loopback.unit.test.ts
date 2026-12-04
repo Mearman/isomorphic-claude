@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { LoopbackSocket } from "./loopback.ts";
 import { http, net } from "./netstubs.ts";
+import type { Duplex } from "./stream.ts";
 
 /** What a stream gives until it ends, as text. */
-async function readAll(socket: Readonly<LoopbackSocket>): Promise<string> {
+async function readAll(socket: Readonly<Duplex>): Promise<string> {
   return new Promise((resolve) => {
     let text = "";
     socket.on("data", (chunk: Uint8Array) => {

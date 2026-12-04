@@ -12,10 +12,13 @@ import {
 import {
   type ConnectionListener,
   type ConnectTarget,
+  listenerFor,
   LoopbackServer,
   LoopbackSocket,
 } from "./loopback.ts";
 import { ClientRequest, STATUS_CODES, getFor, requestFor } from "./http-client.ts";
+import { tlsOptionsOf } from "./machine-fetch.ts";
+import { type MachineSocket, openMachineSocket } from "./machine-socket.ts";
 import { currentProvider, hostInfo } from "./provider.ts";
 
 const DEFAULT_ADDRESS = "127.0.0.1";
@@ -73,6 +76,43 @@ class Socket extends LoopbackSocket {
   connect(...args: readonly unknown[]): this {
     return this.connectTo(connectTarget(args), connectCallback(args));
   }
+}
+
+/** Converts a parsed `connect` target to the provider contract's `NetTarget`. */
+function toNetTarget(target: Readonly<ConnectTarget>) {
+  return target.path !== undefined
+    ? ({ kind: "unix", path: target.path } as const)
+    : ({
+        kind: "tcp",
+        host: target.host === undefined || target.host === "" ? DEFAULT_ADDRESS : target.host,
+        port: target.port ?? 0,
+      } as const);
+}
+
+/** Connects over the process's in-realm loopback when a server listens there, else over the provider's `net` capability when the host has network access, else fails as a refused loopback connection. */
+function connectSocket(...args: readonly unknown[]): Socket | MachineSocket {
+  const target = connectTarget(args);
+  const done = connectCallback(args);
+  if (listenerFor(target) === undefined && hostInfo().network) {
+    return openMachineSocket(currentProvider().async.net, toNetTarget(target), undefined, done);
+  }
+
+  return new Socket().connectTo(target, done);
+}
+
+/** Opens a TLS connection through the provider's `net` capability when the host has network access, else throws as an unavailable browser built-in. */
+function connectTls(...args: readonly unknown[]): MachineSocket {
+  if (!hostInfo().network) {
+    throw new Error("tls.connect is not available in the browser shim (use fetch)");
+  }
+  const target = connectTarget(args);
+  const done = connectCallback(args);
+  const optionsObject = args.find(
+    (argument): argument is object => typeof argument === "object" && argument !== null,
+  );
+  const tlsOptions = tlsOptionsOf(optionsObject) ?? {};
+
+  return openMachineSocket(currentProvider().async.net, toNetTarget(target), tlsOptions, done);
 }
 
 type BlockRule =
@@ -164,8 +204,8 @@ class Agent extends EventEmitter {
     this.options = options;
   }
 
-  createConnection(...args: readonly unknown[]): Socket {
-    return new Socket().connect(...args);
+  createConnection(...args: readonly unknown[]): Socket | MachineSocket {
+    return connectSocket(...args);
   }
 
   /** The key Node files a connection under: host, port and local address, joined with colons. */
@@ -243,8 +283,8 @@ export const net = {
   SocketAddress,
   Socket,
   Server: LoopbackServer,
-  connect: (...args: readonly unknown[]): Socket => new Socket().connect(...args),
-  createConnection: (...args: readonly unknown[]): Socket => new Socket().connect(...args),
+  connect: (...args: readonly unknown[]): Socket | MachineSocket => connectSocket(...args),
+  createConnection: (...args: readonly unknown[]): Socket | MachineSocket => connectSocket(...args),
   createServer: (
     options?: Readonly<Record<string, unknown>> | ConnectionListener,
     onConnection?: ConnectionListener,
@@ -271,7 +311,7 @@ function caCertificates(store: "default" | "system" | "bundled" | "extra"): stri
 }
 
 export const tls = {
-  connect: unavailable("tls.connect"),
+  connect: (...args: readonly unknown[]): MachineSocket => connectTls(...args),
   createServer: unavailable("tls.createServer"),
   /** The set the runtime ships, read when asked, since the machine is chosen after the shims load. */
   get rootCertificates(): readonly string[] {

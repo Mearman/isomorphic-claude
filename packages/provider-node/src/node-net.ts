@@ -226,8 +226,10 @@ export function createNodeNet(maxConnections: number = DEFAULT_MAX_CONNECTIONS):
 
   const close = ({ id }: RequestOf<"net", "close">): undefined => {
     const found = entry(id, "close");
-    if (found.kind === "connection") found.socket.destroy();
-    else found.request.destroy();
+    if (found.kind === "connection") {
+      if (!found.writable && found.error === null) found.socket.destroySoon();
+      else found.socket.destroy();
+    } else found.request.destroy();
     table.delete(id);
 
     return undefined;

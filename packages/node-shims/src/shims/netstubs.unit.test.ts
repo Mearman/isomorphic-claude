@@ -1,7 +1,15 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import net_ from "node:net";
+import { tmpdir } from "node:os";
+import nodePath from "node:path";
+import tls_ from "node:tls";
 import { describe, expect, it } from "vitest";
 import { crc32 as nodeCrc32 } from "node:zlib";
+import { createNodeProvider } from "provider-node/node-provider.ts";
 import { dns, http, http2, https, net, registry, tls, v8, zlib } from "./netstubs.ts";
+import { currentProvider, installProvider } from "./provider.ts";
+import type { Duplex } from "./stream.ts";
 
 /** What a failed connect attempt reports on its first "error" event. */
 interface Failure {
@@ -286,5 +294,136 @@ describe("http.Agent", () => {
       createConnection({ host: "127.0.0.1", port: 1 }).on("error", resolve);
     });
     expect(failure.code).toBe("ECONNREFUSED");
+  });
+});
+
+/** Collects UTF-8 output written to a readable/duplex socket until it ends. */
+async function readSocketText(socket: Readonly<Duplex>): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    socket.on("error", reject);
+    socket.on("data", (chunk: Uint8Array) => {
+      chunks.push(Buffer.from(chunk));
+    });
+    socket.on("end", () => {
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+  });
+}
+
+describe("net.connect through a provider with network access", () => {
+  it("reaches a real TCP listener on loopback when hostInfo().network is true", async () => {
+    const server = net_.createServer((conn) => {
+      conn.on("data", (chunk: Buffer) => {
+        conn.end(Buffer.concat([Buffer.from("reply:"), chunk]));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("server has no port");
+    const root = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "netstubs-machine-")));
+    const nodeProvider = createNodeProvider({ root, allowNetwork: true });
+    const previous = currentProvider();
+    installProvider({ sync: nodeProvider.sync, async: nodeProvider.async });
+    try {
+      const socket = net.connect(address.port, "127.0.0.1");
+      socket.end("ping");
+      expect(await readSocketText(socket)).toBe("reply:ping");
+    } finally {
+      installProvider(previous);
+      nodeProvider.endConnection();
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("connects via http.Agent.createConnection and tls.connect when network access is allowed, and refuses tls.connect without it", async () => {
+    expect(() => tls.connect({ port: 443, host: "example.test" })).toThrow(
+      /tls\.connect is not available/u,
+    );
+
+    const root = realpathSync(mkdtempSync(nodePath.join(tmpdir(), "netstubs-tls-")));
+    const openssl = (...args: readonly string[]): void => {
+      const result = spawnSync("openssl", args, { cwd: root, encoding: "utf8" });
+      if (result.status !== 0) throw new Error(`openssl ${args[0] ?? ""}: ${result.stderr}`);
+    };
+    writeFileSync(nodePath.join(root, "server.ext"), "subjectAltName=IP:127.0.0.1\n");
+    openssl(
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      "cert.key",
+      "-out",
+      "cert.pem",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+    );
+    const cert = readFileSync(nodePath.join(root, "cert.pem"), "utf8");
+    const key = readFileSync(nodePath.join(root, "cert.key"), "utf8");
+
+    const tcpServer = net_.createServer((conn) => {
+      conn.on("data", (chunk: Buffer) => {
+        conn.end(Buffer.concat([Buffer.from("agent:"), chunk]));
+      });
+    });
+    const tlsServer = tls_.createServer({ cert, key }, (conn) => {
+      conn.on("data", (chunk: Buffer) => {
+        conn.end(Buffer.concat([Buffer.from("tls:"), chunk]));
+      });
+    });
+    await Promise.all([
+      new Promise<void>((resolve) => {
+        tcpServer.listen(0, "127.0.0.1", resolve);
+      }),
+      new Promise<void>((resolve) => {
+        tlsServer.listen(0, "127.0.0.1", resolve);
+      }),
+    ]);
+    const tcpAddr = tcpServer.address();
+    const tlsAddr = tlsServer.address();
+    if (
+      tcpAddr === null ||
+      typeof tcpAddr === "string" ||
+      tlsAddr === null ||
+      typeof tlsAddr === "string"
+    ) {
+      throw new Error("server has no port");
+    }
+
+    const nodeProvider = createNodeProvider({ root, allowNetwork: true });
+    const previous = currentProvider();
+    installProvider({ sync: nodeProvider.sync, async: nodeProvider.async });
+
+    try {
+      const agentSocket = new http.Agent().createConnection({
+        host: "127.0.0.1",
+        port: tcpAddr.port,
+      });
+      agentSocket.end("hi");
+      const tlsSocket = tls.connect({
+        host: "127.0.0.1",
+        port: tlsAddr.port,
+        ca: cert,
+      });
+      tlsSocket.end("secret");
+
+      expect(await readSocketText(agentSocket)).toBe("agent:hi");
+      expect(await readSocketText(tlsSocket)).toBe("tls:secret");
+    } finally {
+      installProvider(previous);
+      nodeProvider.endConnection();
+      tcpServer.close();
+      tlsServer.close();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
