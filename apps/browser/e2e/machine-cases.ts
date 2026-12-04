@@ -1,11 +1,12 @@
 /**
  * The settings the machine script shows taking effect, or checks as limits, on a sandbox agent chosen on the page: each acts only where the CLI has a real shell, git, ripgrep and programs, which the machine in memory does not have. A case runs on a fresh machine without its setting and on another with it.
  */
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { otlpRecordsOf } from "./effect-cases/otlp.ts";
+import { IDE_CASES } from "./machine-ide-cases.ts";
 import { TERMINAL_CASES } from "./machine-terminal-cases.ts";
 import { PLUGIN_CASES } from "./machine-plugin-cases.ts";
 import { bash, machineText, PRINT_RUN, script, steps } from "./machine-support.ts";
@@ -67,6 +68,10 @@ export interface MachineConditions extends MachineSettings {
   readonly terminal?: { readonly steps: readonly TerminalStep[]; readonly stopAt?: RegExp };
   /** Runs in the page's exact mode: the flags and variables are the whole argument list and environment besides the credential, with none of the page's own options or switches. */
   readonly exact?: true;
+  /** The prompt typed for a non-terminal run; defaults to `"probe the machine"`. Pass `""` in exact mode to run a subcommand (`mcp add`, `plugin marketplace update`) with no extra positional argument. */
+  readonly prompt?: string;
+  /** Matches an expected `console.error` printed by a CLI subcommand when its baseline run intentionally fails (for example, failing to acquire a lock or refresh a removed marketplace). */
+  readonly expectedConsoleError?: RegExp;
   /** Runs under Claude Code's own sign-in, which sets no credential, so the run may name the variables the credential control otherwise owns, such as the address its requests go to. */
   readonly signIn?: true;
   /** Starts the agent with `--allow-net`, so the CLI's requests leave from the machine. */
@@ -270,6 +275,40 @@ function reached(view: Readonly<MachineView>): string {
   return `${String(turns(view).length)} model turns; servers saw ${JSON.stringify(view.serverLog.slice(0, 6))}`;
 }
 
+/** How often the simulated competing holder refreshes the config lock directory's mtime so proper-lockfile does not treat it as stale, and how long it holds the lock (longer than startup plus the CLI's default ~17 s wait, shorter than the 60 s budget the case sets). */
+const CONFIG_LOCK_TOUCH_MS = 500;
+const CONFIG_LOCK_HOLD_MS = 40_000;
+
+/** Holds `{root}/.claude.json.lock` as a competing process would, keeping its mtime fresh for `CONFIG_LOCK_HOLD_MS` and then releasing it. */
+const heldConfigLock: NonNullable<MachineConditions["servers"]> = async ({ dirs }) => {
+  const lock = path.join(dirs.root, ".claude.json.lock");
+  writeFileSync(path.join(dirs.root, ".claude.json"), "{}");
+  mkdirSync(lock, { recursive: true });
+  const touch = setInterval(() => {
+    try {
+      const now = new Date();
+      utimesSync(lock, now, now);
+    } catch {
+      // Lock already released.
+    }
+  }, CONFIG_LOCK_TOUCH_MS);
+  const release = setTimeout(() => {
+    clearInterval(touch);
+    rmSync(lock, { recursive: true, force: true });
+  }, CONFIG_LOCK_HOLD_MS);
+
+  return Promise.resolve({
+    values: {},
+    log: () => [],
+    close: async () => {
+      clearInterval(touch);
+      clearTimeout(release);
+      rmSync(lock, { recursive: true, force: true });
+      await Promise.resolve();
+    },
+  });
+};
+
 /** The CLI's default cap on consecutive Stop hook blocks, past which it ends the turn anyway. */
 const DEFAULT_STOP_BLOCK_CAP = 8;
 
@@ -394,6 +433,24 @@ export const MACHINE_CASES: readonly MachineCase[] = [
     shows: (view: Readonly<MachineView>): string | undefined =>
       turns(view).length > 0 && !view.serverLog.some((line) => line.includes("/v1/messages"))
         ? `the model request went around the proxy: ${reached(view)}`
+        : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_CONFIG_LOCK_WAIT_MS"],
+    // Another holder keeps .claude.json.lock alive for 40 s, longer than startup plus the CLI's default wait (~17 s); extending the wait budget lets `claude mcp add` wait it out and write the configuration.
+    given: {
+      exact: true,
+      prompt: "",
+      flags: "mcp add --transport http probe http://127.0.0.1:9/mcp",
+      servers: heldConfigLock,
+      expectedConsoleError: /MCP server "probe" was not saved/u,
+    },
+    setting: { env: "CLAUDE_CODE_CONFIG_LOCK_WAIT_MS=60000" },
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      view.status === "exit 0" &&
+      machineText(path.join(view.dirs.root, ".claude.json")).includes("http://127.0.0.1:9/mcp")
+        ? "claude mcp add waited out the held lock and saved the server"
         : undefined,
   },
   {
@@ -695,6 +752,7 @@ export const MACHINE_CASES: readonly MachineCase[] = [
   },
   // The interactive cases run last: each ends on a reloaded page.
   ...TERMINAL_CASES,
+  ...IDE_CASES,
 ];
 
 /** The names a machine effect case shows. */

@@ -37,6 +37,8 @@ const DIALOGS: readonly Dialog[] = [
   { shows: /Bypass Permissions mode/u, keys: ["ArrowDown", "Enter"] },
   // A machine whose managed settings directory the run cannot read: the third answer continues without them.
   { shows: /Settings Error/u, keys: ["ArrowDown", "ArrowDown", "Enter"] },
+  // Under TERM_PROGRAM=vscode the CLI offers to configure terminal keybindings before the prompt; Escape skips it.
+  { shows: /Use Claude Code's terminal setup/u, keys: ["Escape"] },
 ];
 
 /** One thing a person does at the terminal, after the run has reached its prompt. */

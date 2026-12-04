@@ -250,7 +250,7 @@ async function runOnMachine<T>(
         await page.click("#interactive");
       }
     }
-    const run = await runWith(page, mock.port, "probe the machine", {
+    const run = await runWith(page, mock.port, conditions.prompt ?? "probe the machine", {
       flags: words("flags", " "),
       env: words("env", "\n"),
       loaded: loaded || setup !== undefined,
@@ -460,7 +460,14 @@ export async function runMachine(): Promise<Outcome[]> {
       // One case at a time: the page holds one run at once.
       await chosen().reduce<Promise<void>>(async (previous, machineCase) => {
         await previous;
+        const errorsBefore = errors.length;
         const outcome = await runCase(page, machineCase);
+        const expectedError = machineCase.given?.expectedConsoleError;
+        if (expectedError !== undefined) {
+          for (let index = errors.length - 1; index >= errorsBefore; index -= 1) {
+            if (expectedError.test(errors[index] ?? "")) errors.splice(index, 1);
+          }
+        }
         check(outcome.name, outcome.ok, outcome.detail);
       }, Promise.resolve());
 

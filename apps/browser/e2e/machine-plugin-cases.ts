@@ -1,7 +1,7 @@
 /**
  * The machine cases of the plugin settings: each acts while the CLI clones a marketplace with the machine's real git and installs a plugin from it, which the machine in memory cannot.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import type { MachineCase, MachineConditions, MachineDirs, MachineView } from "./machine-cases.ts";
@@ -139,34 +139,26 @@ export const PLUGIN_CASES: readonly MachineCase[] = [
         : undefined,
   },
   {
-    kind: "limit",
-    names: ["CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE"],
-    // A first run clones the marketplace and then removes the repository it came from. A print run does not refresh a clone it already holds, so it neither fails to refresh nor discards the clone, with the variable or without it.
+    kind: "effect",
+    covers: ["CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE"],
+    // A first run clones the marketplace and then removes the repository it came from. Updating it fails without the setting and keeps the existing clone with exit 0 when set.
     given: {
       exact: true,
-      flags: PRINT_RUN,
+      prompt: "",
+      flags: "plugin marketplace update probe-market",
       prepare: marketplace,
-      env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
+      expectedConsoleError: /Failed to update marketplace\(s\)/u,
       setup: {
         env: "CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1",
         plan: steps(bash("rm -rf ../market")),
       },
     },
     setting: { env: "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE=1" },
-    observe: ({ dirs }: Readonly<MachineView>): string =>
-      existsSync(
-        path.join(
-          dirs.root,
-          ".claude",
-          "plugins",
-          "marketplaces",
-          "probe-market",
-          ".claude-plugin",
-          "marketplace.json",
-        ),
-      )
-        ? "the marketplace clone was kept although its source was gone"
-        : "the marketplace clone was discarded",
+    shows: (view: Readonly<MachineView>): string | undefined =>
+      view.status === "exit 0" &&
+      view.raw.includes("Successfully updated marketplace: probe-market")
+        ? "updating a marketplace whose source was gone succeeded by keeping the clone"
+        : undefined,
   },
   {
     kind: "limit",
