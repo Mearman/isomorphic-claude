@@ -18,6 +18,15 @@ const DEFAULT_PATH = "/usr/bin:/bin";
 /** The status a process that could not be started reports, as a shell does for a program it cannot run. */
 const NOT_RUNNABLE_STATUS = 127;
 
+/** Signals whose purpose is ending a process group, re-sent once the leader exits in case a child was forked mid-signal. */
+const TERMINATING_SIGNALS = new Set<SignalName>([
+  "SIGHUP",
+  "SIGINT",
+  "SIGQUIT",
+  "SIGKILL",
+  "SIGTERM",
+]);
+
 /** One output channel of a process, or the received bytes of a connection: the bytes from `base` on that its reader has not yet acknowledged, up to the retention limit. */
 export class Channel {
   /** The offset, counted from the start of the process's output, of the first byte kept. */
@@ -79,6 +88,7 @@ interface Entry {
   readonly stdout: Channel;
   readonly stderr: Channel;
   exit: ProcessExit | null;
+  leaderExited: boolean;
   inputOpen: boolean;
 }
 
@@ -123,6 +133,7 @@ export interface ProcessTable {
 /** A new, empty table. */
 export function createProcessTable(options: Readonly<ProcessTableOptions>): ProcessTable {
   const entries = new Map<string, Entry>();
+  const groupSignals = new WeakMap<Entry, SignalName>();
   let counter = 0;
   const entryOf = (id: string, syscall: string): Entry => {
     const entry = entries.get(id);
@@ -134,6 +145,7 @@ export function createProcessTable(options: Readonly<ProcessTableOptions>): Proc
   const send = (entry: Readonly<Entry>, signal: SignalName): void => {
     const { pid } = entry.child;
     if (pid === undefined) return;
+    if (TERMINATING_SIGNALS.has(signal) && !entry.leaderExited) groupSignals.set(entry, signal);
     try {
       process.kill(-pid, signal);
     } catch {
@@ -165,6 +177,7 @@ export function createProcessTable(options: Readonly<ProcessTableOptions>): Proc
         stdout: new Channel(),
         stderr: new Channel(),
         exit: null,
+        leaderExited: false,
         inputOpen: true,
       };
       child.stdout.on("data", (chunk: Buffer) => {
@@ -179,6 +192,16 @@ export function createProcessTable(options: Readonly<ProcessTableOptions>): Proc
       child.on("error", (error) => {
         entry.stderr.append(Buffer.from(`${error.message}\n`));
         entry.exit ??= { status: NOT_RUNNABLE_STATUS, signal: null };
+      });
+      child.on("exit", () => {
+        entry.leaderExited = true;
+        const signal = groupSignals.get(entry);
+        if (signal === undefined || child.pid === undefined) return;
+        try {
+          process.kill(-child.pid, signal);
+        } catch {
+          // Every process in the group has already gone.
+        }
       });
       child.on("close", (status, signal) => {
         entry.exit ??= { status, signal };

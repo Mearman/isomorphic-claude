@@ -84,6 +84,32 @@ describe("the node provider's background processes", () => {
     provider.endConnection();
   });
 
+  it("signal does not orphan a child forked as output arrives", async () => {
+    const root = temporaryDirectory();
+    const provider = createNodeProvider({ root, allowExec: true });
+    try {
+      await Array.from({ length: 15 }).reduce<Promise<void>>(async (previous) => {
+        await previous;
+        const { id } = provider.sync.exec.start({
+          command: { kind: "shell", line: "echo first; sleep 30" },
+          cwd: root,
+          env,
+          endStdin: true,
+        });
+        await firstLine(provider, id);
+        provider.sync.exec.signal({ id, signal: "SIGKILL" });
+        const exited = await pollUntil(
+          () => provider.sync.exec.read({ id, cursor: { stdout: 0, stderr: 0 } }),
+          (result) => result.exit !== null && result.end,
+        );
+        expect(exited.exit).toEqual({ status: null, signal: "SIGKILL" });
+        provider.sync.exec.release({ id });
+      }, Promise.resolve());
+    } finally {
+      provider.endConnection();
+    }
+  });
+
   it("endConnection kills what still runs and forgets every process", async () => {
     const root = temporaryDirectory();
     const provider = createNodeProvider({ root, allowExec: true });
