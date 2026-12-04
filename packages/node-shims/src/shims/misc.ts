@@ -83,16 +83,50 @@ export class AsyncLocalStorage<T> {
   }
 }
 
-/** Node's `AsyncResource`: runs a function directly, since there is no async context to restore. */
-class AsyncResource {
+/** Node's `AsyncResource`: runs functions directly, since there is no async context to restore. */
+class AsyncResourceClass {
   runInAsyncScope<R>(
     fn: (...args: readonly never[]) => R,
-    thisArg: unknown,
+    thisArg?: unknown,
     ...args: readonly never[]
   ): R {
     return Reflect.apply(fn, thisArg, args);
   }
+
+  bind<R, A extends readonly unknown[]>(
+    fn: (...args: A) => R,
+    thisArg?: unknown,
+  ): (...args: A) => R {
+    return function bound(this: unknown, ...args: A): R {
+      return Reflect.apply(fn, thisArg === undefined ? this : thisArg, args);
+    };
+  }
+
+  emitDestroy(): this {
+    return this;
+  }
+
+  asyncId(): number {
+    return 0;
+  }
+
+  triggerAsyncId(): number {
+    return 0;
+  }
+
+  static bind<R, A extends readonly unknown[]>(
+    fn: (...args: A) => R,
+    _type?: string,
+    thisArg?: unknown,
+  ): (...args: A) => R {
+    return new AsyncResourceClass().bind(fn, thisArg);
+  }
 }
+
+/** `AsyncResource` wrapped in a `Proxy` so both `new AsyncResource(...)` and ES5-style `AsyncResource.call(this, ...)` work. */
+const AsyncResource = new Proxy(AsyncResourceClass, {
+  apply: (_target, thisArg: unknown) => thisArg,
+});
 
 /** `async_hooks`: the store above and hooks that never fire. */
 export const async_hooks = {

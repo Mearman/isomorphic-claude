@@ -47,7 +47,7 @@ describe("AsyncLocalStorage", () => {
 });
 
 describe("async_hooks", () => {
-  it("runs an AsyncResource's function directly with its this", () => {
+  it("runs an AsyncResource's function directly with its this and supports ES5-style call", () => {
     const resource = new shim.async_hooks.AsyncResource();
     const target = { n: 5 };
     expect(
@@ -55,6 +55,21 @@ describe("async_hooks", () => {
         return this.n;
       }, target),
     ).toBe(5);
+    const bound = shim.async_hooks.AsyncResource.bind(
+      function (this: Readonly<{ n: number }>, delta: number) {
+        return this.n + delta;
+      },
+      "bound",
+      target,
+    );
+    expect(bound(2)).toBe(7);
+    expect(resource.emitDestroy()).toBe(resource);
+    expect(resource.asyncId()).toBe(0);
+    expect(resource.triggerAsyncId()).toBe(0);
+    const es5Target: Record<string, unknown> = {};
+    expect(() => {
+      Reflect.apply(shim.async_hooks.AsyncResource, es5Target, ["es5"]);
+    }).not.toThrow();
     expect(shim.async_hooks.executionAsyncId()).toBe(0);
     const hook = shim.async_hooks.createHook();
     hook.enable();
