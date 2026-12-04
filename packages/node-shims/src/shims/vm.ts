@@ -14,6 +14,19 @@ type RunOptions = string | { readonly filename?: string; readonly timeout?: numb
 /** The file name a context gives code with no name, as Node's does. */
 const ANONYMOUS = "evalmachine.<anonymous>";
 
+const DONT_CONTEXTIFY = Symbol("vm_context_no_contextify");
+const USE_MAIN_CONTEXT_DEFAULT_LOADER = Symbol("vm_dynamic_import_main_context_default");
+
+/** Constants matching Node's `node:vm.constants`. */
+const constants: {
+  readonly DONT_CONTEXTIFY: typeof DONT_CONTEXTIFY;
+  readonly USE_MAIN_CONTEXT_DEFAULT_LOADER: typeof USE_MAIN_CONTEXT_DEFAULT_LOADER;
+} = Object.freeze({
+  __proto__: null,
+  DONT_CONTEXTIFY,
+  USE_MAIN_CONTEXT_DEFAULT_LOADER,
+});
+
 /** Every object made a context, with its realm. */
 const realms = new WeakMap<object, GuestRealm>();
 
@@ -41,8 +54,17 @@ function realmOf(context: unknown): GuestRealm {
   return realm;
 }
 
-/** `vm.createContext`: makes `context` (a new empty object when none is given) a context and returns it; an object that already is one is returned as it is. */
-function createContext(context: object = {}): object {
+/** `vm.createContext`: makes `context` (a new empty object when none is given) a context and returns it; when given `constants.DONT_CONTEXTIFY`, creates an isolated context without wrapping a sandbox object and returns its global proxy; an object that already is one is returned as it is. */
+function createContext(context: object | symbol = {}): object {
+  if (context === DONT_CONTEXTIFY) {
+    const realm = new GuestRealm({});
+    globals.set(realm.global, realm);
+
+    return realm.global;
+  }
+  if (typeof context !== "object") {
+    throw new TypeError('The "contextObject" argument must be an object');
+  }
   if (realms.has(context) || globals.has(context)) return context;
   const realm = new GuestRealm(context);
   realms.set(context, realm);
@@ -70,7 +92,7 @@ class Script {
     return realmOf(context).evaluate(this.code, evaluateOptions(options ?? this.options));
   }
 
-  runInNewContext(context?: object, options?: RunOptions): unknown {
+  runInNewContext(context?: object | symbol, options?: RunOptions): unknown {
     return realmOf(createContext(context)).evaluate(
       this.code,
       evaluateOptions(options ?? this.options),
@@ -80,13 +102,14 @@ class Script {
 
 /** The `vm` module: see the file comment for what a context isolates. */
 export const vm = {
+  constants,
   createContext,
   /** Whether `value` is a context or a context's global object. */
   isContext: (value: unknown): boolean =>
     typeof value === "object" && value !== null && (realms.has(value) || globals.has(value)),
   runInContext: (code: string, context: object, options?: RunOptions): unknown =>
     realmOf(context).evaluate(code, evaluateOptions(options)),
-  runInNewContext: (code: string, context?: object, options?: RunOptions): unknown =>
+  runInNewContext: (code: string, context?: object | symbol, options?: RunOptions): unknown =>
     realmOf(createContext(context)).evaluate(code, evaluateOptions(options)),
   runInThisContext: (code: string): unknown => (0, eval)(code),
   Script,

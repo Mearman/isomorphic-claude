@@ -52,13 +52,21 @@ function runtime(): QuickJSRuntime {
 /** The realms whose guest code may have run, so their new globals are exported after a pump. */
 const liveRealms = new Set<WeakRef<GuestRealm>>();
 
+/** Each host-side guest proxy mapped back to the guest realm and object id that own it. */
+const guestOrigins = new WeakMap<
+  object,
+  { readonly realm: GuestRealm; readonly id: number; readonly weak: boolean }
+>();
+
 /** Disposes a collected realm's QuickJS context: nothing of the realm is reachable, so no proxy can call into it again. */
 const collected = new FinalizationRegistry<{
   readonly context: QuickJSContext;
   readonly kernel: QuickJSHandle;
+  readonly passThrough: QuickJSHandle;
   readonly self: WeakRef<GuestRealm>;
-}>(({ context, kernel, self }) => {
+}>(({ context, kernel, passThrough, self }) => {
   liveRealms.delete(self);
+  passThrough.dispose();
   kernel.dispose();
   context.dispose();
 });
@@ -120,6 +128,8 @@ export class GuestRealm {
 
   private readonly kernel: QuickJSHandle;
 
+  private readonly passThrough: QuickJSHandle;
+
   private readonly hostIds = new WeakMap<object, number>();
 
   private readonly hostById = new Map<number, object>();
@@ -179,6 +189,9 @@ export class GuestRealm {
       ),
     );
     this.kernel = this.unwrap(this.context.callFunction(factory, this.context.undefined, hostCall));
+    this.passThrough = this.unwrap(
+      this.context.evalCode("(x) => x", "vm-pass", { type: "global" }),
+    );
     factory.dispose();
     hostCall.dispose();
     this.sandboxId = this.hostId(sandbox);
@@ -186,7 +199,12 @@ export class GuestRealm {
     if (!isObject(global)) throw new TypeError("vm: the guest has no global object");
     this.global = global;
     liveRealms.add(self);
-    collected.register(this, { context: this.context, kernel: this.kernel, self });
+    collected.register(this, {
+      context: this.context,
+      kernel: this.kernel,
+      passThrough: this.passThrough,
+      self,
+    });
   }
 
   /** Evaluates `code` as a script in the guest's global scope and returns its completion value. */
@@ -330,6 +348,10 @@ export class GuestRealm {
     if (!isObject(value)) return context.null;
     const guest = this.proxyIds.get(value);
     if (guest !== undefined) return this.callKernel("object", [context.newNumber(guest)]);
+    const origin = guestOrigins.get(value);
+    if (origin?.weak === true) {
+      return this.adoptHandle(origin.realm.rawObject(origin.id));
+    }
     const kind = Array.isArray(value) ? "a" : typeof value === "function" ? "f" : "o";
 
     return this.callKernel("proxy", [
@@ -409,6 +431,22 @@ export class GuestRealm {
     return this.guestProxy(Number(rest), kind);
   }
 
+  /** A fresh handle in the guest's own context pointing to its guest object `id`. */
+  private rawObject(id: number): QuickJSHandle {
+    return this.callKernel("object", [this.context.newNumber(id)]);
+  }
+
+  /** Transfers a handle from another realm in the shared QuickJS runtime into one owned by this context. */
+  private adoptHandle(foreignHandle: QuickJSHandle): QuickJSHandle {
+    try {
+      return this.unwrap(
+        this.context.callFunction(this.passThrough, this.context.undefined, foreignHandle),
+      );
+    } finally {
+      foreignHandle.dispose();
+    }
+  }
+
   /** The host proxy of the guest object `id`. */
   private guestProxy(id: number, kind: string): object {
     const live = this.proxies.get(id)?.deref();
@@ -419,6 +457,7 @@ export class GuestRealm {
     );
     this.proxies.set(id, new WeakRef(made));
     this.proxyIds.set(made, id);
+    guestOrigins.set(made, { realm: this, id, weak: kind === "m" });
     this.released.register(made, id);
 
     return made;

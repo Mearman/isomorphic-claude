@@ -3,6 +3,7 @@
  */
 import assert from "assert";
 import * as buffer from "./buffer.ts";
+import { bunJsc } from "./bun-jsc.ts";
 import * as childProcess from "./child_process.ts";
 import * as crypto from "./crypto.ts";
 import events from "./events.ts";
@@ -56,6 +57,7 @@ export interface NodeModules {
   "util/types": typeof promises.utilTypes;
   url: Merged<typeof url, typeof url.default>;
   process: typeof globalThis.process;
+  "bun:jsc": typeof bunJsc;
 }
 
 /** The name of a built-in module that has a shim. */
@@ -123,6 +125,7 @@ const modules: NodeModules = {
   "util/types": promises.utilTypes,
   url: { ...url, ...url.default },
   process: globalThis.process,
+  "bun:jsc": bunJsc,
 };
 
 const recorder = globalThis.__SHIM_RECORDER;

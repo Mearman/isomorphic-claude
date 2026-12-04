@@ -77,6 +77,7 @@ export const SHIM_ALIASES: Readonly<Record<string, string>> = {
   http2: "netstubs.ts#http2",
   v8: "netstubs.ts#v8",
   vm: "vm.ts#vm",
+  "bun:jsc": "bun-jsc.ts#bunJsc",
 };
 
 /** Built-in modules provided by npm packages: the specifier to resolve from `packageDir` (a trailing slash keeps esbuild from treating it as the built-in). */
@@ -340,13 +341,13 @@ function createPlugin(
       return undefined;
     }
     const name = args.path.replace(/^node:/, "");
+    if (name in SHIM_ALIASES) {
+      return { path: name, namespace: SHIM_NAMESPACE };
+    }
     if (args.path.startsWith("bun:")) {
       missing.add(args.path);
 
       return { path: args.path, namespace: BUN_STUB_NAMESPACE };
-    }
-    if (name in SHIM_ALIASES) {
-      return { path: name, namespace: SHIM_NAMESPACE };
     }
     const polyfill = NPM_ALIASES[name];
     const request = polyfill ?? args.path;

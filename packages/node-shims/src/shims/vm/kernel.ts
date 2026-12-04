@@ -52,7 +52,7 @@ export const WELL_KNOWN_SYMBOLS = [
 /**
  * Makes the guest kernel.
  *
- * A description is `n` for null, `h<id>` for a proxy of the host object `id`, `a<id>`, `f<id>` or `o<id>` for the guest array, function or other object the host now holds as `id`, `w<name>` for a well-known symbol, `r<key>` for a symbol of the global registry, `t<id>` for a symbol the host made (tagged `t<id>|<description>` when the host sends it), and `s<id>|<description>` for a symbol the guest made.
+ * A description is `n` for null, `h<id>` for a proxy of the host object `id`, `a<id>`, `f<id>`, `m<id>` or `o<id>` for the guest array, function, WeakMap/WeakSet or other object the host now holds as `id`, `w<name>` for a well-known symbol, `r<key>` for a symbol of the global registry, `t<id>` for a symbol the host made (tagged `t<id>|<description>` when the host sends it), and `s<id>|<description>` for a symbol the guest made.
  * @param hostCall - Calls the host.
  * @param makeHandler - The membrane's handler factory, evaluated in the guest.
  * @param wellKnown - The names of the well-known symbols.
@@ -77,9 +77,35 @@ export function guestKernel(
     ReferenceError: SafeReferenceError,
     Array: SafeArray,
     Object: SafeObject,
+    WeakMap: SafeWeakMap,
+    WeakSet: SafeWeakSet,
   } = globalThis;
   const isArray = SafeArray.isArray.bind(SafeArray);
   const sameValue = SafeObject.is.bind(SafeObject);
+  const weakMapHas: unknown = reflect.get(SafeWeakMap.prototype, "has");
+  const weakSetHas: unknown = reflect.get(SafeWeakSet.prototype, "has");
+  const isWeakCollection = (value: object): boolean => {
+    if (typeof weakMapHas === "function") {
+      try {
+        reflect.apply(weakMapHas, value, [value]);
+
+        return true;
+      } catch {
+        // Fall through to WeakSet check.
+      }
+    }
+    if (typeof weakSetHas === "function") {
+      try {
+        reflect.apply(weakSetHas, value, [value]);
+
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  };
   const membraneRealm = {
     reflect,
     TypeError: SafeTypeError,
@@ -195,7 +221,13 @@ export function guestKernel(
         guestIds.set(value, id);
       }
       guestById.set(id, value);
-      const kind = isArray(value) ? "a" : typeof value === "function" ? "f" : "o";
+      const kind = isWeakCollection(value)
+        ? "m"
+        : isArray(value)
+          ? "a"
+          : typeof value === "function"
+            ? "f"
+            : "o";
 
       return `${kind}${SafeString(id)}`;
     },

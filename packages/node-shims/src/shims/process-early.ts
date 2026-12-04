@@ -2,6 +2,8 @@
  * Runs before every other module: the npm polyfills read `process` while they initialise, before the full shim in process.ts exists. Importing this module installs a minimal `process` on the global object unless one is already there.
  */
 
+import { BUN_VERSION } from "../bun/bun-version.ts";
+
 /** The global object, as far as this module uses it. */
 interface EarlyHost {
   process?: unknown;
@@ -17,7 +19,7 @@ export const earlyProcess = {
   env: {},
   argv: [],
   version: `v${NODE_VERSION}`,
-  versions: { node: NODE_VERSION },
+  versions: { bun: BUN_VERSION, node: NODE_VERSION },
   platform: "linux",
   browser: false,
   nextTick: <A extends readonly unknown[]>(callback: (...args: A) => unknown, ...args: A): void => {

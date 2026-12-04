@@ -12,13 +12,11 @@ import { gunzipSync, gzipSync } from "fflate";
 import semver from "semver";
 import sliceAnsi from "slice-ansi";
 import stringWidth from "string-width";
+import { BUN_VERSION } from "./bun-version.ts";
 import { CellSegmenter } from "./cell-segmenter.ts";
 import stripAnsi from "strip-ansi";
 import wrapAnsi from "wrap-ansi";
 import YAML from "yaml";
-
-/** The version of Bun the shim claims to be. */
-export const BUN_VERSION = "1.4.4";
 
 const DEFAULT_YAML_INDENT = 2;
 

@@ -37,6 +37,7 @@ const NAMES = {
   "util/types": true,
   url: true,
   process: true,
+  "bun:jsc": true,
 } satisfies Record<NodeModuleName, true>;
 
 describe("the registry of built-in modules", () => {
@@ -101,6 +102,21 @@ describe("the registry of built-in modules", () => {
     expect(() => {
       Object.setPrototypeOf(Inheriting.prototype, modules?.stream.prototype ?? null);
     }).not.toThrow();
+  });
+
+  it("serves the bun:jsc hooks as safe browser no-ops", () => {
+    const jsc = globalThis.__NODE_MODULES?.["bun:jsc"];
+    expect(jsc?.noInline).toBeTypeOf("function");
+    expect(jsc?.fullGC).toBeTypeOf("function");
+    expect(jsc?.drainMicrotasks).toBeTypeOf("function");
+    expect(jsc?.bytecodeOrderStats).toBeTypeOf("function");
+    expect(jsc?.heapStats()).toEqual({ objectTypeCounts: {} });
+    expect(jsc?.estimateShallowMemoryUsageOf()).toBe(0);
+    const stats = jsc?.bytecodeOrderStats();
+    expect(stats).toBeUndefined();
+    jsc?.noInline();
+    jsc?.fullGC();
+    jsc?.drainMicrotasks();
   });
 
   it("serves the network stubs by name through __NODE_STUB", () => {

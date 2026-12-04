@@ -1,6 +1,7 @@
 /**
  * The `process` object for the browser. The host page sets `globalThis.__PROCESS_INIT = { argv, env, cwd, tty }` before the bundle loads. Creating the object is separate from installing it: `createProcess` has no effect on the page, `installProcess` (run by `process-global.ts`) makes it the global `process` and patches the other globals the CLI expects.
  */
+import { BUN_VERSION } from "../bun/bun-version.ts";
 import { bunRequestInit } from "./bun-fetch.ts";
 import { Buffer } from "buffer";
 import { toBuffer } from "./bytes.ts";
@@ -284,7 +285,7 @@ export class ShimProcess extends EventEmitter {
 
   version = `v${NODE_VERSION}`;
 
-  versions = { node: NODE_VERSION, v8: "13.6.0" };
+  versions = { bun: BUN_VERSION, node: NODE_VERSION, v8: "13.6.0" };
 
   get arch(): string {
     return hostInfo().arch;

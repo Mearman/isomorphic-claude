@@ -222,4 +222,39 @@ describe("vm contexts", () => {
     expect(Object.isFrozen(given)).toBe(true);
     expect(vm.runInContext("given.a", context)).toBe(1);
   });
+
+  it("lets WeakMap instances from one context be read and written via WeakMap.prototype in another, as Node does", () => {
+    const holder = vm.createContext({ __proto__: null });
+    const shared = vm.runInContext("new WeakMap()", holder);
+    const first = vm.createContext({});
+    const second = vm.createContext({});
+    const write: unknown = vm.runInContext(
+      "(wm) => { const key = {}; WeakMap.prototype.set.call(wm, key, 42); return WeakMap.prototype.get.call(wm, key); }",
+      first,
+    );
+    if (typeof write !== "function") throw new Error("expected function from first context");
+    expect(Reflect.apply(write, undefined, [shared])).toBe(42);
+    const check: unknown = vm.runInContext(
+      "(wm) => { const key = {}; WeakMap.prototype.set.call(wm, key, 7); return WeakMap.prototype.get.call(wm, key); }",
+      second,
+    );
+    if (typeof check !== "function") throw new Error("expected function from second context");
+    expect(Reflect.apply(check, undefined, [shared])).toBe(7);
+  });
+
+  it("creates an isolated global without contextifying a sandbox object when given DONT_CONTEXTIFY, as Node does", () => {
+    const context = vm.createContext(vm.constants.DONT_CONTEXTIFY);
+    expect(vm.isContext(context)).toBe(true);
+    expect(vm.runInContext("this", context)).toBe(context);
+    Object.defineProperty(context, "injected", {
+      value: 9,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+    expect(vm.runInContext("injected * 2", context)).toBe(18);
+    const second = vm.createContext(vm.constants.DONT_CONTEXTIFY);
+    expect(second).not.toBe(context);
+    expect(vm.runInContext("typeof injected", second)).toBe("undefined");
+  });
 });

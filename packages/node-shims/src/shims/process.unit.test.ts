@@ -59,6 +59,7 @@ describe("createProcess", () => {
     expect(process.platform).toBe("linux");
     expect(process.version).toBe("v24.19.0");
     expect(process.versions.node).toBe("24.19.0");
+    expect(process.versions.bun).toBe("1.4.4");
     expect(process.pid).toBe(1);
     expect(process.umask()).toBe(0o022);
     expect(Object.keys(process.memoryUsage()).sort()).toEqual(

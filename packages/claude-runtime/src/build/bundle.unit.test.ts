@@ -45,10 +45,12 @@ globalThis.__outcome = {
 
 let work = "";
 let result: BundleResult;
+let runCount = 0;
 
 /** Runs the bundle in this process and returns what the program stored. */
 async function run(code: string, assets: BundleResult["assets"]): Promise<Record<string, unknown>> {
-  const file = path.join(work, "out.mjs");
+  runCount += 1;
+  const file = path.join(work, `out-${String(runCount)}.mjs`);
   writeFileSync(file, code);
   Reflect.set(globalThis, "__ASSETS", assets);
   // The bundle targets Chrome 140, whose binary-loader output calls Uint8Array.fromBase64; the Node running the tests may predate it.
@@ -176,6 +178,30 @@ describe("bundleBrowser", () => {
     });
 
     expect(built.missing).toContain("bun:sqlite");
+  });
+
+  it("resolves shimmed bun:jsc imports through SHIM_ALIASES without recording them missing", async () => {
+    const shimDir = path.join(work, "shims-bun-jsc");
+    mkdirSync(shimDir, { recursive: true });
+    writeFileSync(
+      path.join(shimDir, "bun-jsc.ts"),
+      "export const bunJsc = { noInline: () => undefined };\n",
+    );
+    const entry = path.join(work, "entry-bun-jsc.ts");
+    writeFileSync(entry, 'import "/$bunfs/root/cli";\n');
+    const built = await bundleBrowser({
+      modules: [
+        module("cli", 'import jsc from "bun:jsc"; globalThis.__jsc = typeof jsc.noInline;'),
+      ],
+      shimDir,
+      entryPoint: entry,
+      packageDir: NODE_SHIMS_ROOT,
+      build,
+    });
+
+    expect(built.missing).toEqual([]);
+    await run(built.code, built.assets);
+    expect(Reflect.get(globalThis, "__jsc")).toBe("function");
   });
 
   it("rejects a module name outside the virtual file system", async () => {
