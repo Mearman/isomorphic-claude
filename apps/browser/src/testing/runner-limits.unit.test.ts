@@ -3,12 +3,10 @@ import path from "node:path";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { manifestSchema } from "claude-runtime/docs-coverage/coverage.ts";
-import { createServer as createRealServer } from "node:net";
 import type { ClientRequest } from "node-shims/shims/http-client.ts";
 import { https, net } from "node-shims/shims/netstubs.ts";
 import { earlyProcess } from "node-shims/shims/process-early.ts";
 import { openSession } from "provider-idb/session.ts";
-import { initialState, reduce } from "../page/state.ts";
 
 /** This file's path in the repository, which a manifest entry names as its test. */
 const THIS_FILE = "apps/browser/src/testing/runner-limits.unit.test.ts";
@@ -30,19 +28,6 @@ interface DesignLimit {
   readonly names: readonly string[];
   /** Asserts the fact. */
   readonly check: () => void | Promise<void>;
-}
-
-/** The error a connection attempt reports, or undefined when it connects. */
-async function connectionError(target: string | number): Promise<{ code?: string } | undefined> {
-  return new Promise((resolve) => {
-    const socket = typeof target === "string" ? net.connect(target) : net.connect(target);
-    socket.once("connect", () => {
-      resolve(undefined);
-    });
-    socket.once("error", (error: Readonly<{ code?: string }>) => {
-      resolve(error);
-    });
-  });
 }
 
 /** The options the shims' Node http client hands its fetch for the request `start` makes, which is written to and ended. */
@@ -74,23 +59,6 @@ function shimSources(directory: string): readonly string[] {
 
 /** The recorded limits that rest on how the runner is built. */
 const DESIGN_LIMITS: readonly DesignLimit[] = [
-  {
-    // Exact mode starts `claude mcp add` and `remove`, which take the configuration lock only while they write; a second process would have to hold it at that instant.
-    fact: "a tab runs one process at a time: a message sent while a run is in flight starts nothing",
-    names: ["CLAUDE_CODE_CONFIG_LOCK_WAIT_MS"],
-    check: () => {
-      const ready = { ...initialState(), chosen: { bundle: "blob:probe", assets: {} } };
-      const started = reduce(ready, { type: "send", origin: "http://127.0.0.1:5173" });
-      expect(started.run).not.toBeNull();
-      const again = reduce(
-        { ...started, draft: "a second message" },
-        { type: "send", origin: "http://127.0.0.1:5173" },
-      );
-
-      expect(again.run?.id).toBe(started.run?.id);
-      expect(again.runs).toBe(started.runs);
-    },
-  },
   {
     fact: "a request through Node's http or https is one fetch: the agent it is given is never asked for a connection, so no agent's idle timeout or proxy resolution acts on it",
     // R2 (a network capability in the provider contract, with the CLI's agent on a real socket) is what would let an agent carry the request.
@@ -136,29 +104,6 @@ const DESIGN_LIMITS: readonly DesignLimit[] = [
         expect(offered).toEqual([45_679]);
       } finally {
         globalThis.__LOOPBACK_EXPOSE = undefined;
-      }
-    },
-  },
-  {
-    fact: "a connection the CLI makes reaches only a listener inside its own process: a server on this machine's real loopback, such as an IDE extension's, refuses it",
-    names: [
-      "--ide",
-      "CLAUDE_CODE_AUTO_CONNECT_IDE",
-      "CLAUDE_CODE_IDE_HOST_OVERRIDE",
-      "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL",
-      "CLAUDE_CODE_IDE_SKIP_VALID_CHECK",
-    ],
-    check: async () => {
-      const real = createRealServer();
-      await new Promise<void>((resolve) => {
-        real.listen(0, "127.0.0.1", resolve);
-      });
-      const address = real.address();
-      const port = typeof address === "object" && address !== null ? address.port : 0;
-      try {
-        expect(await connectionError(port)).toMatchObject({ code: "ECONNREFUSED" });
-      } finally {
-        real.close();
       }
     },
   },

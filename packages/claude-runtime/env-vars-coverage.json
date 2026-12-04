@@ -426,9 +426,10 @@
       "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
     },
     "CLAUDE_CODE_AUTO_CONNECT_IDE": {
-      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_AUTO_MODE_MODEL": {
       "reason": "the runner cannot honour it, found on trying: auto mode reports its safety check unavailable; no classifier request is made",
@@ -492,9 +493,10 @@
       "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_CONFIG_LOCK_WAIT_MS": {
-      "reason": "It bounds how long `claude mcp add` or `remove` waits for the configuration lock while another process holds it. Exact mode starts those subcommands, but the lock is held only while one process writes the configuration, and a tab runs one process at a time (a message sent during a run starts nothing), so no other process holds the lock while a run waits and the wait never begins.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_CONNECT_TIMEOUT_MS": {
       "reason": "the runner cannot honour it, found on trying: documented as removed and a no-op",
@@ -1010,19 +1012,21 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_IDE_HOST_OVERRIDE": {
-      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL": {
-      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
+      "reason": "the CLI invokes only `code --help` identically with the variable and without it, found on trying in an interactive run on a sandbox machine inside a VS Code terminal with `code` on PATH and no extension lock file: it never invokes `--install-extension`, so there is no automatic extension install for it to skip",
       "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_IDE_SKIP_VALID_CHECK": {
-      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": {
       "evidence": "observed",
@@ -1222,8 +1226,9 @@
       "test": "apps/browser/e2e/machine-cases.ts"
     },
     "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
-      "reason": "the CLI does not refresh a marketplace clone it already holds in a print run, found on trying on a sandbox machine with real git: after the repository the clone came from was removed, the run kept the clone with the variable and without it, so there is no failed refresh for it to act on",
-      "status": "unsupported",
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "passthrough",
       "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
@@ -2348,9 +2353,10 @@
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "--ide": {
-      "reason": "The IDE link is a WebSocket the CLI opens to an IDE extension on this machine, found by its lock file; in the page a connection the CLI makes reaches only a listener inside its own process, so a real server on the machine's loopback refuses it, and the in-memory machine has no IDE lock files.",
-      "status": "unsupported",
-      "test": "apps/browser/src/testing/runner-limits.unit.test.ts"
+      "evidence": "observed",
+      "note": "on a sandbox agent chosen as the page's machine, a run with it shows what a run without it does not",
+      "status": "settable",
+      "test": "apps/browser/e2e/machine.e2e.ts"
     },
     "--include-hook-events": {
       "evidence": "observed",
