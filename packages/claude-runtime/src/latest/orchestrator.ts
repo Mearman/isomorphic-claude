@@ -41,6 +41,7 @@ export type LoadProgress =
       readonly read: number;
       readonly total: number | undefined;
     }
+  | { readonly kind: "detail"; readonly stage: LatestStage; readonly detail: string }
   | { readonly kind: "cache"; readonly hit: boolean; readonly version: string }
   | { readonly kind: "failed"; readonly reason: LoadFailure };
 
@@ -58,6 +59,7 @@ export interface LoadSteps {
     binary: Uint8Array,
     release: Release,
     onStage: (stage: BuildStage) => void,
+    onDetail?: (detail: string) => void,
   ) => Promise<BrowserBuild>;
   /** Smoke tests a bundle; rejects when it should not be used. */
   readonly smoke: (candidate: Loaded) => Promise<unknown>;
@@ -145,13 +147,22 @@ async function obtain(
       report({ kind: "download", read, total });
     }),
   );
+  let buildStage: BuildStage = "extract";
   const built = await steps
-    .build(binary, release, (name) => {
-      if (name === "bundle") {
-        report({ kind: "stage", stage: "extract", phase: "done" });
-      }
-      report({ kind: "stage", stage: name, phase: "start" });
-    })
+    .build(
+      binary,
+      release,
+      (name) => {
+        buildStage = name;
+        if (name === "bundle") {
+          report({ kind: "stage", stage: "extract", phase: "done" });
+        }
+        report({ kind: "stage", stage: name, phase: "start" });
+      },
+      (detail) => {
+        report({ kind: "detail", stage: buildStage, detail });
+      },
+    )
     .catch((error: unknown) => {
       throw error instanceof StageError
         ? error
@@ -177,6 +188,9 @@ export async function loadClaudeCode(options: LoadOptions): Promise<LoadResult> 
   try {
     const { loaded, fromCache, warning } = await obtain(options, report);
     await stage("smoke", report, async () => options.steps.smoke(loaded));
+    if (!fromCache && options.cache !== undefined) {
+      report({ kind: "detail", stage: "smoke", detail: "saving bundle to cache" });
+    }
     const writeWarning = fromCache ? undefined : await writeCache(options.cache, loaded);
     const cacheWarning = writeWarning ?? warning;
 

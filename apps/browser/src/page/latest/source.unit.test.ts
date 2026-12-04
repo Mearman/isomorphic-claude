@@ -50,6 +50,56 @@ describe("describeLoading", () => {
   it("shows the download as a stage before any byte has arrived", () => {
     expect(describeLoading({ stage: "download", read: 0, total: 9 })).toBe("loading: download");
   });
+
+  it("shows a detail when present and appends elapsed seconds from two seconds onwards", () => {
+    expect(describeLoading({ stage: "bundle", read: 0, total: undefined }, 1)).toBe(
+      "loading: bundle",
+    );
+    expect(describeLoading({ stage: "bundle", read: 0, total: undefined }, 2)).toBe(
+      "loading: bundle (2s)",
+    );
+    expect(
+      describeLoading({
+        stage: "bundle",
+        read: 0,
+        total: undefined,
+        detail: "compiling esbuild-wasm",
+      }),
+    ).toBe("loading: bundle (compiling esbuild-wasm)");
+    expect(
+      describeLoading(
+        {
+          stage: "bundle",
+          read: 0,
+          total: undefined,
+          detail: "compiling esbuild-wasm",
+        },
+        4,
+      ),
+    ).toBe("loading: bundle (compiling esbuild-wasm, 4s)");
+    expect(
+      describeLoading(
+        {
+          stage: "download",
+          read: 5_000_000,
+          total: 10_000_000,
+          detail: "ignored",
+        },
+        5,
+      ),
+    ).toBe("loading: download 5.0 of 10.0 MB");
+    expect(
+      describeLoading(
+        {
+          stage: "download",
+          read: 0,
+          total: undefined,
+          detail: "connecting",
+        },
+        3,
+      ),
+    ).toBe("loading: download (connecting, 3s)");
+  });
 });
 
 describe("applyProgress", () => {
@@ -83,6 +133,39 @@ describe("applyProgress", () => {
       stage: "download",
       read: 4,
       total: undefined,
+    });
+  });
+
+  it("records a detail and clears it when a new stage or download begins", () => {
+    const extracting: Loading = { stage: "extract", read: 1, total: 2 };
+    const detailed = applyProgress(extracting, {
+      kind: "detail",
+      stage: "extract",
+      detail: "parsing binary (1.0 MB)",
+    });
+
+    expect(detailed).toEqual({
+      stage: "extract",
+      read: 1,
+      total: 2,
+      detail: "parsing binary (1.0 MB)",
+    });
+    expect(
+      applyProgress(detailed, {
+        kind: "detail",
+        stage: "extract",
+        detail: "parsing binary (1.0 MB)",
+      }),
+    ).toBe(detailed);
+    expect(applyProgress(detailed, start("bundle"))).toEqual({
+      stage: "bundle",
+      read: 1,
+      total: 2,
+    });
+    expect(applyProgress(detailed, { kind: "download", read: 3, total: 4 })).toEqual({
+      stage: "download",
+      read: 3,
+      total: 4,
     });
   });
 

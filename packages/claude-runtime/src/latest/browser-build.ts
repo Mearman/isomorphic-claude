@@ -22,6 +22,8 @@ export interface BrowserBuildOptions {
   readonly expectedVersion?: string;
   /** Called as each stage starts. */
   readonly onStage?: (stage: BuildStage) => void;
+  /** Called with sub-step details during extraction and bundling. */
+  readonly onDetail?: (detail: string) => void;
 }
 
 /** What `buildInBrowser` produces. */
@@ -37,6 +39,8 @@ export interface BrowserBuild {
 }
 
 const DECLARED_VERSION = /\bVERSION:"(\d+\.\d+\.\d+)"/;
+const BYTES_PER_MEGABYTE = 1_000_000;
+const MEGABYTE_DIGITS = 1;
 
 /** The version the entry module declares as `VERSION:"x.y.z"`. */
 function declaredVersion(graph: BunGraph): string | undefined {
@@ -55,12 +59,19 @@ function declaredVersion(graph: BunGraph): string | undefined {
  */
 export async function buildInBrowser(options: BrowserBuildOptions): Promise<BrowserBuild> {
   options.onStage?.("extract");
+  const sizeMb = (options.binary.byteLength / BYTES_PER_MEGABYTE).toFixed(MEGABYTE_DIGITS);
+  options.onDetail?.(`parsing binary (${sizeMb} MB)`);
+  // Yield one macrotask so the page can paint the extract stage before synchronous parsing blocks the thread.
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
   let graph: BunGraph;
   try {
     graph = extractBunGraph(options.binary);
   } catch (error) {
     throw new StageError("extract", messageOf(error), { cause: error });
   }
+  options.onDetail?.(`extracted ${String(graph.modules.length)} modules`);
   const version = declaredVersion(graph) ?? options.expectedVersion;
   if (version === undefined) {
     throw new StageError("extract", "the executable declares no version and none was expected");
@@ -71,6 +82,7 @@ export async function buildInBrowser(options: BrowserBuildOptions): Promise<Brow
       modules: graph.modules,
       ...options.layout,
       build: options.esbuild,
+      ...(options.onDetail === undefined ? {} : { onProgress: options.onDetail }),
     });
 
     return {

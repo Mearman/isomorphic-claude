@@ -162,4 +162,48 @@ describe("loadClaudeCode", () => {
       cacheWarning: "the cache could not be written: quota exceeded",
     });
   });
+
+  it("forwards build details under the current stage and reports saving to cache", async () => {
+    const cache = createMemoryCache();
+    const progress: LoadProgress[] = [];
+    const s = steps({
+      build: async (_binary, release, onStage, onDetail) => {
+        onStage("extract");
+        onDetail?.("parsing binary (0.1 MB)");
+        onStage("bundle");
+        onDetail?.("linking bundle");
+
+        return Promise.resolve({
+          bundle: "latest-bundle",
+          assets: {},
+          version: release.version,
+          missing: [],
+        });
+      },
+    });
+
+    await loadClaudeCode({
+      steps: s,
+      cache,
+      onProgress: (p) => {
+        progress.push(p);
+      },
+    });
+
+    expect(progress.filter((p) => p.kind === "detail")).toEqual([
+      { kind: "detail", stage: "extract", detail: "parsing binary (0.1 MB)" },
+      { kind: "detail", stage: "bundle", detail: "linking bundle" },
+      { kind: "detail", stage: "smoke", detail: "saving bundle to cache" },
+    ]);
+
+    const cachedProgress: LoadProgress[] = [];
+    await loadClaudeCode({
+      steps: steps(),
+      cache,
+      onProgress: (p) => {
+        cachedProgress.push(p);
+      },
+    });
+    expect(cachedProgress.filter((p) => p.kind === "detail")).toEqual([]);
+  });
 });

@@ -130,6 +130,29 @@ describe("bundleBrowser", () => {
     );
   });
 
+  it("reports module loading and linking progress when onProgress is provided", async () => {
+    const details: string[] = [];
+    await bundleBrowser({
+      modules: [
+        module(
+          "cli",
+          'import os from "node:os"; import { h } from "./h.js"; globalThis.__x = os.platform() + h();',
+        ),
+        module("h.js", "export const h = () => 'ok';"),
+      ],
+      shimDir: path.join(work, "shims"),
+      entryPoint: path.join(work, "entry.ts"),
+      packageDir: NODE_SHIMS_ROOT,
+      build,
+      onProgress: (detail) => {
+        details.push(detail);
+      },
+    });
+
+    expect(details[0]).toMatch(/^transforming modules \(\d+\/2 embedded, \d+ shims\)$/u);
+    expect(details.at(-1)).toBe("linking bundle");
+  });
+
   it("rejects an import of a module the graph does not hold", async () => {
     const entry = path.join(work, "entry.ts");
     await expect(

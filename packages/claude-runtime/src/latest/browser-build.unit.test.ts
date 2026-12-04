@@ -42,6 +42,30 @@ describe("buildInBrowser", () => {
     expect(stages).toEqual(["extract", "bundle"]);
   });
 
+  it("reports extract and bundle details through onDetail", async () => {
+    const events: string[] = [];
+    await buildInBrowser({
+      binary: binary('const b = { VERSION:"4.5.6" }; globalThis.__built = b.VERSION;'),
+      esbuild: build,
+      layout: fixture.layout,
+      onStage: (stage) => {
+        events.push(`stage:${stage}`);
+      },
+      onDetail: (detail) => {
+        events.push(`detail:${detail}`);
+      },
+    });
+
+    expect(events[0]).toBe("stage:extract");
+    expect(events[1]).toMatch(/^detail:parsing binary \(\d+\.\d MB\)$/u);
+    expect(events[2]).toBe("detail:extracted 1 modules");
+    expect(events[3]).toBe("stage:bundle");
+    expect(events.some((e) => e.startsWith("detail:transforming modules (1/1 embedded,"))).toBe(
+      true,
+    );
+    expect(events.at(-1)).toBe("detail:linking bundle");
+  });
+
   it("falls back to the expected version when the entry declares none", async () => {
     const built = await buildInBrowser({
       binary: binary("globalThis.__x = 1;"),

@@ -28,6 +28,8 @@ export interface BundleOptions {
   readonly packageDir: string;
   /** esbuild's `build`; the tests and the CLI pass the native one, a page passes esbuild-wasm's. */
   readonly build: EsbuildBuild;
+  /** Called with human-readable sub-step progress while bundling. */
+  readonly onProgress?: (detail: string) => void;
 }
 
 /** What `bundleBrowser` produces. */
@@ -165,6 +167,9 @@ const NATIVE = "native";
 const TEXT_ASSET = /\.(?:txt|md)$/;
 const BINARY_ASSET = /\.(?:zst|node|asset)$/;
 const EXTENSIONS = ["", ".js", ".mjs", ".json", "/index.js"] as const;
+const PROGRESS_EVERY_MODULES = 25;
+const PROGRESS_INTERVAL_MS = 150;
+const LINK_IDLE_MS = 300;
 
 /** The code that precedes the bundle: `require` for the program's non-literal and `/$bunfs/` requires, backed by globals the page provides. */
 export const BUNDLE_BANNER =
@@ -229,11 +234,88 @@ function shimSource(shimDir: string, name: string, alias: string): string {
   return `const ns = ${required}; const d = ns.default && typeof ns.default === "object" ? ns.default : {}; const merged = Object.assign({}, ns, d); const record = globalThis.__SHIM_RECORDER; const wrap = globalThis.__SHIM_RECORD_MODULE; module.exports = record && wrap ? wrap(${JSON.stringify(name)}, merged, record, new Map(${nested})) : merged;`;
 }
 
+/** Reports throttled module loading progress and switches to linking when module loads go quiet or finish. */
+interface BundleProgress {
+  readonly embeddedLoaded: () => void;
+  readonly shimLoaded: () => void;
+  readonly finish: () => void;
+  readonly cleanup: () => void;
+}
+
+/** Creates a progress tracker for one `bundleBrowser` invocation. */
+function createBundleProgress(
+  embeddedTotal: number,
+  onProgress?: (detail: string) => void,
+): BundleProgress {
+  if (onProgress === undefined) {
+    return {
+      embeddedLoaded: () => undefined,
+      shimLoaded: () => undefined,
+      finish: () => undefined,
+      cleanup: () => undefined,
+    };
+  }
+  let embedded = 0;
+  let shims = 0;
+  let lastReportAt = 0;
+  let lastDetail = "";
+  let linkTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const emit = (detail: string): void => {
+    if (detail === lastDetail) return;
+    lastDetail = detail;
+    onProgress(detail);
+  };
+  const cleanup = (): void => {
+    if (linkTimer !== undefined) {
+      clearTimeout(linkTimer);
+      linkTimer = undefined;
+    }
+  };
+  const report = (force: boolean): void => {
+    const totalLoaded = embedded + shims;
+    const now = Date.now();
+    if (
+      force ||
+      totalLoaded === 1 ||
+      totalLoaded % PROGRESS_EVERY_MODULES === 0 ||
+      now - lastReportAt >= PROGRESS_INTERVAL_MS
+    ) {
+      lastReportAt = now;
+      emit(
+        `transforming modules (${String(embedded)}/${String(embeddedTotal)} embedded, ${String(shims)} shims)`,
+      );
+    }
+    cleanup();
+    linkTimer = setTimeout(() => {
+      linkTimer = undefined;
+      emit("linking bundle");
+    }, LINK_IDLE_MS);
+  };
+
+  return {
+    embeddedLoaded: () => {
+      embedded += 1;
+      report(embedded === 1 || embedded >= embeddedTotal);
+    },
+    shimLoaded: () => {
+      shims += 1;
+      report(false);
+    },
+    finish: () => {
+      cleanup();
+      if (embedded > 0 || shims > 0) emit("linking bundle");
+    },
+    cleanup,
+  };
+}
+
 /** The plugin that serves the module graph and maps Node's built-in modules to the shims. */
 function createPlugin(
   modules: ReadonlyMap<string, BunModule>,
   options: Pick<BundleOptions, "shimDir" | "packageDir">,
   missing: Set<string>,
+  progress: BundleProgress,
 ): Plugin {
   const decoder = new TextDecoder();
   const shimPrefix = `${options.shimDir}/`;
@@ -298,20 +380,26 @@ function createPlugin(
       build.onResolve({ filter: /^[^./]/ }, async (args) => resolveBare(build, args));
       build.onLoad({ filter: /.*/, namespace: SHIM_NAMESPACE }, (args) => {
         const alias = SHIM_ALIASES[args.path];
+        if (alias === undefined) {
+          return { errors: [{ text: `no shim for ${args.path}` }] };
+        }
+        progress.shimLoaded();
 
-        return alias === undefined
-          ? { errors: [{ text: `no shim for ${args.path}` }] }
-          : {
-              loader: "js",
-              resolveDir: options.shimDir,
-              contents: shimSource(options.shimDir, args.path, alias),
-            };
+        return {
+          loader: "js",
+          resolveDir: options.shimDir,
+          contents: shimSource(options.shimDir, args.path, alias),
+        };
       });
-      build.onLoad({ filter: /.*/, namespace: MISC_NAMESPACE }, (args) => ({
-        loader: "js",
-        resolveDir: options.shimDir,
-        contents: `import * as m from ${JSON.stringify(`${options.shimDir}/misc.ts`)}; module.exports = m[${JSON.stringify(MISC_EXPORT[args.path] ?? args.path)}];`,
-      }));
+      build.onLoad({ filter: /.*/, namespace: MISC_NAMESPACE }, (args) => {
+        progress.shimLoaded();
+
+        return {
+          loader: "js",
+          resolveDir: options.shimDir,
+          contents: `import * as m from ${JSON.stringify(`${options.shimDir}/misc.ts`)}; module.exports = m[${JSON.stringify(MISC_EXPORT[args.path] ?? args.path)}];`,
+        };
+      });
       build.onLoad({ filter: /.*/, namespace: MISSING_NAMESPACE }, (args) => ({
         loader: "js",
         contents: missingModuleSource(args.path),
@@ -325,6 +413,7 @@ function createPlugin(
         if (embedded === undefined) {
           return { errors: [{ text: `${args.path} is not a module embedded in the executable` }] };
         }
+        progress.embeddedLoaded();
         if (TEXT_ASSET.test(args.path)) {
           return { loader: "text", contents: decoder.decode(embedded.bytes) };
         }
@@ -336,6 +425,9 @@ function createPlugin(
           loader: "js",
           contents: rewriteBunSource(decoder.decode(embedded.bytes), dirname(args.path)),
         };
+      });
+      build.onEnd(() => {
+        progress.finish();
       });
     },
   };
@@ -361,23 +453,29 @@ export async function bundleBrowser(options: BundleOptions): Promise<BundleResul
     }
   }
   const missing = new Set<string>();
-  const result = await options.build({
-    entryPoints: [options.entryPoint],
-    outfile: "cli.browser.mjs",
-    write: false,
-    bundle: true,
-    format: "esm",
-    platform: "browser",
-    target: "chrome140",
-    logLevel: "silent",
-    minify: false,
-    sourcemap: false,
-    conditions: ["browser", "import"],
-    mainFields: ["browser", "module", "main"],
-    plugins: [createPlugin(modules, options, missing)],
-    define: { "import.meta.main": "false" },
-    banner: { js: BUNDLE_BANNER },
-  });
+  const progress = createBundleProgress(modules.size, options.onProgress);
+  let result: BuildResult;
+  try {
+    result = await options.build({
+      entryPoints: [options.entryPoint],
+      outfile: "cli.browser.mjs",
+      write: false,
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      target: "chrome140",
+      logLevel: "silent",
+      minify: false,
+      sourcemap: false,
+      conditions: ["browser", "import"],
+      mainFields: ["browser", "module", "main"],
+      plugins: [createPlugin(modules, options, missing, progress)],
+      define: { "import.meta.main": "false" },
+      banner: { js: BUNDLE_BANNER },
+    });
+  } finally {
+    progress.cleanup();
+  }
   const output = result.outputFiles?.[0];
   if (output === undefined) {
     throw new Error("esbuild produced no output file");

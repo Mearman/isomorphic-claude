@@ -30,6 +30,8 @@ export interface Loading {
   readonly read: number;
   /** The download's size, when the registry says it. */
   readonly total: number | undefined;
+  /** A sub-step description inside `stage`, cleared when another stage starts. */
+  readonly detail?: string;
 }
 
 /** What the loader is doing before it has reported anything. */
@@ -37,6 +39,7 @@ export const LOADING_START: Loading = { stage: "packument", read: 0, total: unde
 
 const BYTES_PER_MEGABYTE = 1_000_000;
 const MEGABYTE_DIGITS = 1;
+const MIN_ELAPSED_SECONDS = 2;
 
 /** A byte count in megabytes, to one decimal place. */
 function megabytes(bytes: number): string {
@@ -46,13 +49,24 @@ function megabytes(bytes: number): string {
 /**
  * The status line while the loader works.
  * @param loading - How far it has got.
- * @returns For the download, the bytes read and the total when known; otherwise the stage's name.
+ * @param elapsedSeconds - Seconds spent in the current stage, shown once at least two have passed.
+ * @returns For the download once bytes arrive, the megabytes read and total; otherwise the stage name with any detail and elapsed time.
  */
-export function describeLoading(loading: Loading): string {
-  if (loading.stage !== "download" || loading.read === 0) return `loading: ${loading.stage}`;
-  const total = loading.total === undefined ? "" : ` of ${megabytes(loading.total)}`;
+export function describeLoading(loading: Loading, elapsedSeconds?: number): string {
+  if (loading.stage === "download" && loading.read > 0) {
+    const total = loading.total === undefined ? "" : ` of ${megabytes(loading.total)}`;
 
-  return `loading: download ${megabytes(loading.read)}${total} MB`;
+    return `loading: download ${megabytes(loading.read)}${total} MB`;
+  }
+  const elapsed =
+    elapsedSeconds !== undefined && elapsedSeconds >= MIN_ELAPSED_SECONDS
+      ? `${String(elapsedSeconds)}s`
+      : undefined;
+  const parts = [loading.detail, elapsed].filter((part): part is string => part !== undefined);
+
+  return parts.length === 0
+    ? `loading: ${loading.stage}`
+    : `loading: ${loading.stage} (${parts.join(", ")})`;
 }
 
 /**
@@ -69,6 +83,15 @@ export function applyProgress(loading: Loading, progress: LoadProgress): Loading
         : loading;
     case "download":
       return { stage: "download", read: progress.read, total: progress.total };
+    case "detail":
+      return loading.stage === progress.stage && loading.detail === progress.detail
+        ? loading
+        : {
+            stage: progress.stage,
+            read: loading.read,
+            total: loading.total,
+            detail: progress.detail,
+          };
     case "cache":
     case "failed":
       return loading;

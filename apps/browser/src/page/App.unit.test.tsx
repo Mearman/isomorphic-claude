@@ -279,6 +279,40 @@ describe("App choosing a Claude Code version", () => {
     });
   });
 
+  it("shows loading sub-stage details and elapsed seconds per stage", async () => {
+    vi.useFakeTimers();
+    try {
+      const { loader, progress, settle } = controlledLoader();
+      renderApp({ loadCode: loader });
+      act(() => {
+        screen.getByRole("button", { name: "Send" }).click();
+      });
+
+      expect(status()).toBe("loading: packument");
+
+      progress({ kind: "stage", stage: "bundle", phase: "start" });
+      progress({ kind: "detail", stage: "bundle", detail: "compiling esbuild-wasm" });
+      expect(status()).toBe("loading: bundle (compiling esbuild-wasm)");
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(status()).toBe("loading: bundle (compiling esbuild-wasm, 3s)");
+
+      progress({ kind: "stage", stage: "smoke", phase: "start" });
+      expect(status()).toBe("loading: smoke");
+
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(status()).toBe("loading: smoke (2s)");
+
+      await settle(loadedResult);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("loads the version, registry and platform that were picked and typed", async () => {
     const { loader, calls } = controlledLoader();
     renderApp({

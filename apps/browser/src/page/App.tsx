@@ -28,7 +28,8 @@ import { PageFrame } from "./shell/PageFrame.tsx";
 import { RawOutput } from "./shell/RawOutput.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
-import { StageError } from "claude-runtime/latest/errors.ts";
+import { StageError, type LatestStage } from "claude-runtime/latest/errors.ts";
+import { describeLoading } from "./latest/source.ts";
 import { hostOf, initialState, needsCode, reduce } from "./state.ts";
 import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
 import { machineOf } from "claude-runtime/host/machine.ts";
@@ -74,6 +75,9 @@ const BASE_36 = 36;
 
 /** How long the registry and platform must stand still before the releases are listed again, so typing a registry does not ask for each prefix. */
 const LIST_DEBOUNCE_MS = 500;
+
+/** How often the loading status refreshes the elapsed seconds counter. */
+const LOADING_TICK_MS = 1000;
 
 /** The releases a registry lists for a platform, read again when either changes, and why they could not be read. */
 function useReleases(
@@ -140,6 +144,29 @@ export function App({
   // Each load has a number; a load that was stopped, or replaced by a later one, finishes unheard.
   const loadNumber = useRef(0);
   const running = state.run !== null || state.loading !== null;
+  const loadingStage = state.loading?.stage ?? null;
+  const [elapsed, setElapsed] = useState<{
+    readonly stage: LatestStage;
+    readonly seconds: number;
+  } | null>(null);
+  useEffect(() => {
+    if (loadingStage === null) return undefined;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsed({
+        stage: loadingStage,
+        seconds: Math.floor((Date.now() - startedAt) / LOADING_TICK_MS),
+      });
+    }, LOADING_TICK_MS);
+
+    return () => {
+      clearInterval(timer);
+    };
+  }, [loadingStage]);
+  const loadingSeconds =
+    loadingStage !== null && elapsed?.stage === loadingStage ? elapsed.seconds : 0;
+  const displayStatus =
+    state.loading === null ? state.status : describeLoading(state.loading, loadingSeconds);
   const releases = useReleases(listReleases, state.code.registry, state.code.platform);
   // What the stored session holds as far as this tab knows, so only a change is written.
   const stored = useRef<string | null>(null);
@@ -334,7 +361,7 @@ export function App({
 
   return (
     <PageFrame
-      header={<Header status={state.status} running={running} source={state.source} />}
+      header={<Header status={displayStatus} running={running} source={state.source} />}
       transcript={
         // With the Terminal toggle off and no run going, the conversation shows, an interactive run's turns included.
         terminal === undefined || (!running && !state.interactive) ? (
@@ -349,7 +376,7 @@ export function App({
           {openSession === undefined ? null : (
             <Sessions
               sessions={[
-                { name: state.name, status: state.status, shown: true },
+                { name: state.name, status: displayStatus, shown: true },
                 ...state.background.map((parked) => ({
                   name: parked.name,
                   status: parked.status,

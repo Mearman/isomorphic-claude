@@ -71,7 +71,7 @@ export function createPageLoader(): CodeLoader {
         platform: request.platform,
         version: request.version,
       },
-      esbuild: async (options) => (await pageEsbuild())(options),
+      esbuild: async (options, onDetail) => (await pageEsbuild(onDetail))(options),
       layout: packLayout(),
       run: createSmokeRun,
     });

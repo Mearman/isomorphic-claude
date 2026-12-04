@@ -14,8 +14,11 @@ import type { SmokeRun } from "./smoke.ts";
 export interface LatestStepsOptions {
   /** The registry, platform and `fetch`, as `fetchRelease` takes them. */
   readonly registry: FetchReleaseOptions;
-  /** esbuild's `build`, as `buildInBrowser` takes it. */
-  readonly esbuild: BrowserBuildOptions["esbuild"];
+  /** esbuild's `build`, as `buildInBrowser` takes it, with an optional `onDetail` callback for lazy startup progress. */
+  readonly esbuild: (
+    options: Parameters<BrowserBuildOptions["esbuild"]>[0],
+    onDetail?: (detail: string) => void,
+  ) => ReturnType<BrowserBuildOptions["esbuild"]>;
   /** Where the shims, entry and polyfills are, as `buildInBrowser` takes them. */
   readonly layout: BrowserBuildOptions["layout"];
   /** Makes the `SmokeRun` that boots a candidate bundle in a throwaway frame: the run needs the candidate's text, which `smokeTest` itself does not carry. */
@@ -34,13 +37,17 @@ export function createLatestSteps(options: LatestStepsOptions): LoadSteps {
     resolve: async () => fetchRelease(options.registry),
     download: async (release, onProgress) =>
       downloadExecutable({ fetch: options.registry.fetch, release, onProgress }),
-    build: async (binary, release, onStage) =>
+    build: async (binary, release, onStage, onDetail) =>
       buildInBrowser({
         binary,
-        esbuild: options.esbuild,
+        esbuild: async (buildOptions) =>
+          onDetail === undefined
+            ? options.esbuild(buildOptions)
+            : options.esbuild(buildOptions, onDetail),
         layout: options.layout,
         expectedVersion: release.version,
         onStage,
+        ...(onDetail === undefined ? {} : { onDetail }),
       }),
     smoke: async (candidate) =>
       smokeTest({
