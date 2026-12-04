@@ -47,6 +47,37 @@ export const source = style({
   selectors: { '&[data-kind="fallback"]': { color: vars.color.danger } },
 });
 
+export const appVersion = style({
+  border: `1px solid ${vars.color.border}`,
+  borderRadius: vars.size.radius,
+  color: vars.color.muted,
+  font: `12px ${vars.font.mono}`,
+  padding: "1px 6px",
+  textDecoration: "none",
+  selectors: {
+    "&:hover, &:focus-visible": {
+      borderColor: vars.color.accent,
+      color: vars.color.accent,
+      textDecoration: "underline",
+    },
+  },
+});
+
+export const updateNotice = style({
+  alignItems: "center",
+  color: vars.color.accent,
+  display: "inline-flex",
+  font: `12px ${vars.font.mono}`,
+  gap: "8px",
+  marginLeft: "auto",
+});
+
+export const updateLink = style({
+  color: "inherit",
+  font: "inherit",
+  textDecoration: "underline",
+});
+
 export const side = style({ minHeight: 0, overflow: "auto" });
 export const sideTitle = style({
   color: vars.color.muted,

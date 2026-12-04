@@ -12,7 +12,9 @@ import type { CodeLoader, ReleaseLister } from "./latest/loader.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
 import type { TerminalInput } from "claude-runtime/host/protocol.ts";
 import type { PageSession } from "./persistence.ts";
-import type { Run } from "./state.ts";
+import { DEFAULT_DRAFT, hostOf, initialState, needsCode, reduce, type Run } from "./state.ts";
+import { buildKeyOf, type AppVersionInfo } from "./app-version.ts";
+import { applyAppUpdate, useAutoUpdate, type UpdateChecker } from "./auto-update.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 import { Sessions } from "./shell/Sessions.tsx";
 import { Toggle } from "./controls/Toggle.tsx";
@@ -30,7 +32,6 @@ import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
 import { StageError, type LatestStage } from "claude-runtime/latest/errors.ts";
 import { describeLoading } from "./latest/source.ts";
-import { hostOf, initialState, needsCode, reduce } from "./state.ts";
 import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
 import { machineOf } from "claude-runtime/host/machine.ts";
 
@@ -48,6 +49,14 @@ export interface AppProps {
   readonly openSession?: (name: string) => Promise<PageSession>;
   /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
   readonly hasRelay?: boolean;
+  /** Running build and release metadata embedded in the page, shown in the header. */
+  readonly appVersion?: AppVersionInfo;
+  /** Checks whether a newer build has been deployed; omitted when update polling is off. */
+  readonly checkForUpdate?: UpdateChecker;
+  /** Applies an update (reloading the page); defaults to updating any service worker and reloading. */
+  readonly applyUpdate?: (target: Readonly<AppVersionInfo>) => void;
+  /** Interval in milliseconds between automatic update checks. */
+  readonly updateIntervalMs?: number;
 }
 
 /** One run's frame, whose messages carry the number of the run they came from, so the page tells a session shown from one that runs parked. */
@@ -126,6 +135,10 @@ export function App({
   session: firstSession,
   openSession,
   hasRelay,
+  appVersion,
+  checkForUpdate,
+  applyUpdate,
+  updateIntervalMs,
 }: AppProps): ReactElement {
   const [state, dispatch] = useReducer(
     reduce,
@@ -187,6 +200,34 @@ export function App({
   const signature = JSON.stringify([state.turns, state.sessionId]);
   // Until the stored session has been read once, a message or a new conversation would be lost: nothing is saved over a conversation this tab has not seen, and the read would bring it back.
   const [restored, setRestored] = useState(firstSession === undefined);
+  const triggerUpdate = useCallback(
+    (target: Readonly<AppVersionInfo>) => {
+      if (applyUpdate !== undefined) {
+        applyUpdate(target);
+
+        return;
+      }
+      void applyAppUpdate({ targetKey: buildKeyOf(target) });
+    },
+    [applyUpdate],
+  );
+  const hasAnyRun = running || state.background.some((parked) => parked.run !== null);
+  const draftUntouched = state.draft.trim() === "" || state.draft === DEFAULT_DRAFT;
+  const safeToAutoReload =
+    restored &&
+    !hasAnyRun &&
+    draftUntouched &&
+    state.credential.value === "" &&
+    state.turns.length === 0 &&
+    state.terminalRun === null &&
+    state.background.length === 0;
+  const availableUpdate = useAutoUpdate({
+    current: appVersion,
+    check: checkForUpdate,
+    safeToAutoReload,
+    apply: triggerUpdate,
+    ...(updateIntervalMs === undefined ? {} : { intervalMs: updateIntervalMs }),
+  });
   const reload = useCallback(() => {
     if (session === undefined) return;
     const started = clock.current;
@@ -361,7 +402,18 @@ export function App({
 
   return (
     <PageFrame
-      header={<Header status={displayStatus} running={running} source={state.source} />}
+      header={
+        <Header
+          status={displayStatus}
+          running={running}
+          source={state.source}
+          appVersion={appVersion ?? null}
+          availableUpdate={availableUpdate}
+          onApplyUpdate={() => {
+            if (availableUpdate !== null) triggerUpdate(availableUpdate);
+          }}
+        />
+      }
       transcript={
         // With the Terminal toggle off and no run going, the conversation shows, an interactive run's turns included.
         terminal === undefined || (!running && !state.interactive) ? (

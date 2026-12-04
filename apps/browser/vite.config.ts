@@ -7,6 +7,8 @@ import { transformSync } from "esbuild";
 import { defineConfig, type Plugin } from "vite";
 import { bundlerSources, createShimPack, shimKeyOf } from "claude-runtime/build/shim-pack.ts";
 import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
+import { resolveAppVersion } from "./src/cli/app-version.ts";
+import { APP_VERSION_FILE } from "./src/page/app-version.ts";
 import { gatewayRelay } from "./src/server/vite-plugin.ts";
 
 /** Base path the built site is served under: `/` locally, or `/<repo>/` on GitHub Pages via `BASE_PATH`. */
@@ -124,6 +126,45 @@ function coiServiceWorker(base: string): Plugin {
   };
 }
 
+const APP_VERSION_ID = "virtual:app-version";
+
+/**
+ * Exposes `virtual:app-version` to the page bundle and serves/emits `app-version.json` beside `index.html` for live version-check polling.
+ */
+function appVersion(base: string): Plugin {
+  const info = resolveAppVersion();
+  const serialized = `${JSON.stringify(info, null, 2)}\n`;
+  const pathname = `${base}${APP_VERSION_FILE}`;
+
+  return {
+    name: "app-version",
+    resolveId(id) {
+      return id === APP_VERSION_ID ? `${VIRTUAL_PREFIX}${APP_VERSION_ID}` : undefined;
+    },
+    load(id) {
+      if (id !== `${VIRTUAL_PREFIX}${APP_VERSION_ID}`) return undefined;
+
+      return `export default ${JSON.stringify(info)};`;
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const requested = (request.url ?? "").split("?", 1)[0];
+        if (requested !== pathname && requested !== `/${APP_VERSION_FILE}`) {
+          next();
+
+          return;
+        }
+        response.setHeader("content-type", "application/json; charset=utf-8");
+        response.setHeader("cache-control", "no-store");
+        response.end(serialized);
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: APP_VERSION_FILE, source: serialized });
+    },
+  };
+}
+
 /** The chat page and the frame that boots one CLI process per run, both built into `dist/page`. */
 export default defineConfig({
   base: BASE_PATH,
@@ -132,6 +173,7 @@ export default defineConfig({
     gatewayRelay(),
     runnerFrame(BASE_PATH),
     coiServiceWorker(BASE_PATH),
+    appVersion(BASE_PATH),
     shimPack(),
     vanillaExtractPlugin(),
     react(),

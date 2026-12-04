@@ -49,3 +49,42 @@ export const RunningVersion: Story = {
 export const RunningFromCache: Story = {
   args: { status: "exit 0", source: { version: "2.2.0", fromCache: true } },
 };
+
+/** The header showing the deployed release tag, link, and relative-age hover tooltip. */
+export const WithAppVersion: Story = {
+  args: {
+    status: "idle",
+    appVersion: {
+      version: "v1.1.0",
+      tag: "v1.1.0",
+      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.1.0",
+      releasedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
+      commit: "4e25d2b",
+      builtAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    },
+  },
+};
+
+/** A newer release was deployed while the tab held in-progress state, so a reload prompt shows. */
+export const WithUpdateAvailable: Story = {
+  args: {
+    status: "running",
+    running: true,
+    appVersion: {
+      version: "v1.0.0",
+      tag: "v1.0.0",
+      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.0.0",
+      releasedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      commit: "7c543c9",
+      builtAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    },
+    availableUpdate: {
+      version: "v1.1.0",
+      tag: "v1.1.0",
+      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.1.0",
+      releasedAt: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+      commit: "4e25d2b",
+      builtAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
+    },
+  },
+};

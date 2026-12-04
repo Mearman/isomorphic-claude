@@ -2,7 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
 import "@mantine/core/styles.css";
+import rawAppVersion from "virtual:app-version";
 import { App } from "./App.tsx";
+import { appVersionSchema, buildKeyOf } from "./app-version.ts";
+import { applyAppUpdate, createUpdateChecker } from "./auto-update.ts";
 import { codeFromSearch } from "claude-runtime/host/scenario.ts";
 import { openSession } from "provider-idb/session.ts";
 import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
@@ -21,6 +24,8 @@ if (!(await ensureCrossOriginIsolation())) {
     openSession(sessionName).then(createPageSession),
     detectRelay(),
   ]);
+  const appVersion = appVersionSchema.parse(rawAppVersion);
+  const checkForUpdate = createUpdateChecker({ current: appVersion });
   createRoot(root).render(
     <StrictMode>
       <MantineProvider
@@ -35,6 +40,11 @@ if (!(await ensureCrossOriginIsolation())) {
           session={session}
           openSession={async (name) => createPageSession(await openSession(name))}
           hasRelay={hasRelay}
+          appVersion={appVersion}
+          checkForUpdate={checkForUpdate}
+          applyUpdate={(target) => {
+            void applyAppUpdate({ targetKey: buildKeyOf(target) });
+          }}
         />
       </MantineProvider>
     </StrictMode>,

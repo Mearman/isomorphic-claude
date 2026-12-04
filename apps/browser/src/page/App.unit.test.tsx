@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import { StageError } from "claude-runtime/latest/errors.ts";
 import { App, type AppProps } from "./App.tsx";
+import type { AppVersionInfo } from "./app-version.ts";
 import type { PageSession } from "./persistence.ts";
 import type { CodeLoader, CodeRequest, ReleaseLister } from "./latest/loader.ts";
 import { assistant, done, init, lines } from "./stream.fixtures.ts";
@@ -755,6 +756,76 @@ describe("App choosing a Claude Code version", () => {
       expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
       expect(window.__SCENARIO?.relay).toBeUndefined();
       expect(window.__SCENARIO?.loopback).toBeUndefined();
+    });
+  });
+
+  describe("app version and auto-update", () => {
+    const currentVersion: AppVersionInfo = {
+      version: "v1.0.0",
+      tag: "v1.0.0",
+      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.0.0",
+      releasedAt: "2026-12-04T10:00:00Z",
+      commit: "7c543c9",
+      builtAt: "2026-12-04T10:01:00Z",
+    };
+
+    const nextVersion: AppVersionInfo = {
+      version: "v1.1.0",
+      tag: "v1.1.0",
+      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.1.0",
+      releasedAt: "2026-12-04T11:30:00Z",
+      commit: "4e25d2b",
+      builtAt: "2026-12-04T11:31:00Z",
+    };
+
+    it("shows the app version in the header and auto-reloads on a clean idle tab when updated", async () => {
+      const checkForUpdate = vi.fn(async () => Promise.resolve(nextVersion));
+      const applyUpdate = vi.fn(() => undefined);
+
+      renderApp({
+        appVersion: currentVersion,
+        checkForUpdate,
+        applyUpdate,
+      });
+
+      expect(document.getElementById("app-version")?.textContent).toBe("v1.0.0");
+
+      await act(async () => {
+        await pause(0);
+      });
+
+      expect(checkForUpdate).toHaveBeenCalledTimes(1);
+      expect(applyUpdate).toHaveBeenCalledWith(nextVersion);
+    });
+
+    it("shows the update notice instead of auto-reloading when the user has typed a draft or secret", async () => {
+      const applyUpdate = vi.fn(() => undefined);
+      let resolveCheck!: (value: AppVersionInfo | null) => void;
+      const checkForUpdate = vi.fn(
+        async () =>
+          new Promise<AppVersionInfo | null>((resolve) => {
+            resolveCheck = resolve;
+          }),
+      );
+
+      renderApp({
+        hasRelay: false,
+        appVersion: currentVersion,
+        checkForUpdate,
+        applyUpdate,
+      });
+
+      await userEvent.type(document.getElementById("credential") ?? document.body, "secret-canary");
+      resolveCheck(nextVersion);
+      await act(async () => {
+        await pause(0);
+      });
+
+      expect(applyUpdate).not.toHaveBeenCalled();
+      expect(document.getElementById("app-update")?.textContent).toContain("v1.1.0");
+
+      await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+      expect(applyUpdate).toHaveBeenCalledWith(nextVersion);
     });
   });
 });

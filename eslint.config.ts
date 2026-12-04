@@ -112,6 +112,7 @@ export default defineConfig([
       "packages/node-shims/src/bun/**/*.ts",
       "apps/browser/vite.config.ts",
       "apps/browser/src/cli/**/*.ts",
+      "apps/browser/src/page/auto-update.ts",
       "apps/browser/src/page/isolation.ts",
       "apps/sandbox-agent/src/main.ts",
       "apps/browser/e2e/remote.e2e.ts",

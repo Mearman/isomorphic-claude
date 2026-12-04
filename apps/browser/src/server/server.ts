@@ -140,7 +140,9 @@ function route(url: string, options: Readonly<ServerOptions>): Resolved | undefi
   const [first, ...rest] = segments;
   if (segments.length === 1 && first === "")
     return { dir: options.pageDir, segments: ["index.html"] };
-  if (segments.length === 1 && first === "runner.html") return { dir: options.pageDir, segments };
+  if (segments.length === 1 && (first === "runner.html" || first === "app-version.json")) {
+    return { dir: options.pageDir, segments };
+  }
   if (first === "assets" && rest.length > 0 && rest.every((segment) => segment !== "")) {
     return { dir: options.pageDir, segments };
   }
