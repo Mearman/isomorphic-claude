@@ -1,6 +1,6 @@
 name: Upstream Canary
 
-# Checks newly published npm releases of Claude Code without breaking main or live visitors: when a new release passes bundling, bundle facts, smoke, calls, and docs coverage, opens a PR updating packages/claude-runtime/claude-versions.json so full CI vets it; when it fails, opens or updates a compatibility issue and leaves latestTested untouched.
+# Checks newly published npm releases of Claude Code without breaking main or live visitors: when a new release passes bundling, bundle facts, smoke, calls, and docs coverage in an unprivileged canary job, pushes a promotion PR labelled `automerge` using MERGE_DEPLOY_KEY so full CI (`Required Checks`) vets it and `merge-when-green` fast-forwards it onto main; when it fails, opens or updates a compatibility issue and leaves latestTested untouched.
 on:
   schedule:
     - cron: "17 5 * * *"
@@ -22,6 +22,7 @@ jobs:
     outputs:
       current: ${{ steps.check.outputs.current }}
       target: ${{ steps.check.outputs.target }}
+      is_newer: ${{ steps.check.outputs.is_newer }}
       should_run: ${{ steps.check.outputs.should_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,13 +33,20 @@ jobs:
         run: |
           current=$(jq -r .latestTested packages/claude-runtime/claude-versions.json)
           target=$(npm view "@anthropic-ai/claude-code@${REQUESTED}" version)
+          is_newer=false
+          if [[ "$target" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if awk -v a="$target" -v b="$current" 'BEGIN { split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i]+0 != y[i]+0) exit !(x[i]+0 > y[i]+0); } exit 1 }'; then
+              is_newer=true
+            fi
+          fi
           should_run=false
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$target" != "$current" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$is_newer" = "true" ]; then
             should_run=true
           fi
           {
             echo "current=$current"
             echo "target=$target"
+            echo "is_newer=$is_newer"
             echo "should_run=$should_run"
           } >> "$GITHUB_OUTPUT"
 
@@ -116,9 +124,13 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.canary.result == 'success' && needs.resolve.outputs.is_newer == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.MERGE_DEPLOY_KEY }}
       - name: Promote verified version via pull request
-        if: needs.canary.result == 'success' && needs.resolve.outputs.target != needs.resolve.outputs.current
+        if: needs.canary.result == 'success' && needs.resolve.outputs.is_newer == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -126,21 +138,49 @@ jobs:
           CURRENT: ${{ needs.resolve.outputs.current }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          if ! [[ "$TARGET" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "unexpected target version: $TARGET"
+            exit 1
+          fi
           branch="chore/claude-code-${TARGET}"
+          main_sha=$(git rev-parse HEAD)
+          git fetch origin "${branch}:refs/remotes/origin/${branch}" 2>/dev/null || true
+          existing=$(gh pr list --repo "$GH_REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            parent_sha=$(git rev-parse "origin/${branch}^" 2>/dev/null || true)
+            if [ "$parent_sha" = "$main_sha" ]; then
+              echo "PR #${existing} on ${branch} is already based on ${main_sha:0:7}; skipping push."
+              exit 0
+            fi
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          jq --arg v "$TARGET" '.latestTested = $v' packages/claude-runtime/claude-versions.json > claude-versions.tmp
+          jq --sort-keys --arg v "$TARGET" '.latestTested = $v' packages/claude-runtime/claude-versions.json > claude-versions.tmp
           mv claude-versions.tmp packages/claude-runtime/claude-versions.json
+          title="fix(compat): promote verified Claude Code version to ${TARGET}"
           git add packages/claude-runtime/claude-versions.json
-          git commit -m "ci: promote verified Claude Code version to ${TARGET}"
-          git push --force-with-lease origin "HEAD:${branch}"
-          existing=$(gh pr list --repo "$GH_REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          git commit -m "$title"
+          git push -u --force-with-lease origin "HEAD:${branch}"
+          issue_title="Upstream Claude Code compatibility canary"
+          canary_issue=$(gh issue list --repo "$GH_REPO" --state open --search "in:title \"${issue_title}\"" --json number,title --jq ".[] | select(.title == \"${issue_title}\") | .number" | head -n1)
           body="Upstream canary passed bundle build, \`e2e:bundle-facts\`, \`e2e\`, \`e2e:calls\`, and \`coverage:docs\` for Claude Code \`${TARGET}\` (updating \`latestTested\` from \`${CURRENT}\`). Run: ${RUN_URL}"
+          if [ -n "$canary_issue" ]; then
+            body="${body}"$'\n\n'"Closes #${canary_issue}"
+          fi
           if [ -z "$existing" ]; then
-            gh pr create --repo "$GH_REPO" --base main --head "$branch" --title "ci: promote verified Claude Code version to ${TARGET}" --body "$body"
+            pr_url=$(gh pr create --repo "$GH_REPO" --base main --head "$branch" --label automerge --title "$title" --body "$body")
+            pr_number="${pr_url##*/}"
+            # Creating a PR with GITHUB_TOKEN suppresses pull_request workflows; pushing an updated head via MERGE_DEPLOY_KEY fires pull_request: synchronize so CI Required Checks runs automatically.
+            next_ts=$(($(git show -s --format=%ct HEAD) + 1))
+            GIT_COMMITTER_DATE="@${next_ts}" git commit --amend --no-edit
+            git push --force-with-lease origin "HEAD:${branch}"
+            older_prs=$(gh pr list --repo "$GH_REPO" --state open --search "head:chore/claude-code-" --json number,headRefName --jq ".[] | select(.headRefName != \"${branch}\" and (.headRefName | startswith(\"chore/claude-code-\"))) | .number")
+            for old_pr in $older_prs; do
+              gh pr close "$old_pr" --repo "$GH_REPO" --delete-branch --comment "Superseded by #${pr_number} for Claude Code \`${TARGET}\`."
+            done
           else
-            gh pr comment "$existing" --repo "$GH_REPO" --body "Canary re-verified \`${TARGET}\`: ${RUN_URL}"
+            gh pr comment "$existing" --repo "$GH_REPO" --body "Rebased onto \`main\` (${main_sha:0:7}) and re-verified \`${TARGET}\`: ${RUN_URL}"
           fi
       - name: Report upstream canary failure
         if: needs.canary.result == 'failure'
