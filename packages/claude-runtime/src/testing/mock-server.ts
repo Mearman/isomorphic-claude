@@ -66,6 +66,8 @@ export interface MockOptions {
   oauthToken?: string;
   /** Paths, without their query, whose requests the mock holds unanswered until it is closed, so a client's own deadline for them is what ends the wait. Unset: every path is answered. */
   holdPaths?: readonly string[];
+  /** Paths, without their query, whose requests get 200 headers and an initial chunk and then go silent until the mock closes, so a client's own silence timeout ends the download. */
+  stallPaths?: readonly string[];
   /** Feature flags the mock serves at `/api/eval/<client key>`, where Claude Code downloads its feature flags, by name with the value each takes. Unset: that path gets the same empty JSON reply as any other, and every flag keeps its built-in default. */
   features?: Readonly<Record<string, unknown>>;
 }
@@ -117,6 +119,8 @@ export interface StepContext {
 export interface Step {
   tool: string;
   input: Record<string, unknown>;
+  /** An optional thinking block emitted ahead of the tool call, so later turns replay it in the conversation. */
+  thinking?: { readonly text: string; readonly signature: string };
 }
 
 /** What the mock records of each request it receives, for a test to assert on. */
@@ -612,6 +616,15 @@ export async function startMockMessages(
         {
           ...common,
           blocks: [
+            ...(step.thinking === undefined
+              ? []
+              : [
+                  {
+                    type: "thinking" as const,
+                    thinking: step.thinking.text,
+                    signature: step.thinking.signature,
+                  },
+                ]),
             {
               type: "tool_use",
               id: `toolu_mock${String(done)}`,
@@ -748,6 +761,13 @@ export async function startMockMessages(
     const pathOnly = url.split("?")[0] ?? url;
     if (options.holdPaths?.includes(pathOnly) === true) {
       // The reply is never sent: the held request stays open until the server is closed.
+      return;
+    }
+    if (options.stallPaths?.includes(pathOnly) === true) {
+      // Sends headers and an initial chunk, then leaves the body open and silent until closed.
+      response.writeHead(OK, { "content-type": "text/html; charset=utf-8", ...CORS });
+      response.write("<html><body>");
+
       return;
     }
     const service = serviceAnswer(url, options.features);

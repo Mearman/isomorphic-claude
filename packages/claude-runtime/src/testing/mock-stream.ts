@@ -8,6 +8,7 @@ export const OUTPUT_TOKENS = 5;
 /** A block of a scripted reply. */
 export type ReplyBlock =
   | { type: "text"; text: string }
+  | { type: "thinking"; thinking: string; signature: string }
   | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> };
 
 /** A scripted reply: the message id, its blocks and why it stopped. */
@@ -69,6 +70,33 @@ export function streamEvents(id: string, model: string, reply: Reply): readonly 
             type: "content_block_delta",
             index,
             delta: { type: "text_delta", text: block.text },
+          },
+        ],
+      );
+    } else if (block.type === "thinking") {
+      events.push(
+        [
+          "content_block_start",
+          {
+            type: "content_block_start",
+            index,
+            content_block: { type: "thinking", thinking: "" },
+          },
+        ],
+        [
+          "content_block_delta",
+          {
+            type: "content_block_delta",
+            index,
+            delta: { type: "thinking_delta", thinking: block.thinking },
+          },
+        ],
+        [
+          "content_block_delta",
+          {
+            type: "content_block_delta",
+            index,
+            delta: { type: "signature_delta", signature: block.signature },
           },
         ],
       );

@@ -435,6 +435,7 @@ async function runCase(
     effect.credential === undefined &&
     effect.oauthToken === undefined &&
     effect.holdPaths === undefined &&
+    effect.stallPaths === undefined &&
     effect.features === undefined &&
     setup?.onCaseMock === undefined
       ? undefined
@@ -452,6 +453,7 @@ async function runCase(
           ...(effect.pluginZip === undefined ? {} : { pluginZip: effect.pluginZip }),
           ...(effect.oauthToken === undefined ? {} : { oauthToken: effect.oauthToken }),
           ...(effect.holdPaths === undefined ? {} : { holdPaths: effect.holdPaths }),
+          ...(effect.stallPaths === undefined ? {} : { stallPaths: effect.stallPaths }),
           ...(effect.features === undefined ? {} : { features: effect.features }),
         });
   try {

@@ -73,6 +73,36 @@ export const MOCK_REPLY_CASES: readonly EffectCase[] = [
         : undefined,
   },
   {
+    covers: ["CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE"],
+    // Turn 1 emits a thinking block ahead of a tool call; turn 2 fails with an unrecognised 400 on the gateway. Without the variable Claude Code retries turn 2 with earlier thinking blocks stripped; with it set to 1 every turn-2 request keeps the thinking block.
+    flags: "--model claude-sonnet-4-5",
+    env: "CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE=1",
+    plan: ({ results }) =>
+      results.length === 0
+        ? {
+            tool: "Bash",
+            input: { command: "echo hi", description: "probe" },
+            thinking: { text: "considering the command", signature: "mock-thinking-signature" },
+          }
+        : undefined,
+    fault: (_attempt, request) =>
+      request.toolCount > 0 && request.shape.includes("tool_result")
+        ? {
+            status: 400,
+            error: { type: "invalid_request_error", message: "unrecognised gateway error" },
+          }
+        : undefined,
+    shows: (view: Readonly<RunView>): string | undefined => {
+      const followUps = turns(view).filter((request) => request.shape.includes("tool_result"));
+
+      return view.status === "exit 1" &&
+        followUps.length > 0 &&
+        followUps.every((request) => request.shape.includes("thinking"))
+        ? `all ${String(followUps.length)} turn-2 request(s) kept the thinking block without a stripped-thinking probe`
+        : undefined;
+    },
+  },
+  {
     covers: ["CLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES"],
     // The stream fails, and every whole-reply request that follows is held past the API timeout: by default the CLI tries again once, and at 0 it gives up after the first.
     env: "API_TIMEOUT_MS=3000\nCLAUDE_CODE_MAX_RETRIES=2\nCLAUDE_CODE_NONSTREAMING_TIMEOUT_RETRIES=0",

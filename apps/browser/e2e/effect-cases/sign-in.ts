@@ -250,4 +250,19 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
         : undefined;
     },
   },
+  {
+    covers: ["CLAUDE_CODE_ATTRIBUTION_PROJECT"],
+    signedIn: true,
+    signIn: true,
+    exact: true,
+    flags: "-p --output-format stream-json --verbose",
+    env: "CLAUDE_CODE_ATTRIBUTION_PROJECT=4b1d7e2a-9c3f-4e8a-b6d1-2f5a7c9e0b13",
+    // Signed in to a claude.ai account on the Anthropic API with attribution enabled, the model request carries the named Project UUID encoded as cc_project in its attribution header.
+    shows: (view: Readonly<RunView>): string | undefined =>
+      bearing(view, SIGNED_IN_TOKEN).some((request) =>
+        request.body.system.includes("cc_project=claude_proj_01AGywKHzK4dLWfJb3YPgiup"),
+      )
+        ? "the signed-in model request carried the named attribution project"
+        : undefined,
+  },
 ];

@@ -410,6 +410,11 @@
       "status": "passthrough",
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
+    "CLAUDE_CODE_ATTRIBUTION_PROJECT": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
+    },
     "CLAUDE_CODE_AUTOMOUNT_ROOTS": {
       "evidence": "observed",
       "status": "passthrough",
@@ -742,6 +747,11 @@
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
     },
     "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
+    },
+    "CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE": {
       "evidence": "observed",
       "status": "passthrough",
       "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
@@ -1612,6 +1622,11 @@
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
     },
     "CLAUDE_CODE_WEBFETCH_DEADLINE_MS": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/node-http.ts"
+    },
+    "CLAUDE_CODE_WEBFETCH_SILENCE_MS": {
       "evidence": "observed",
       "status": "passthrough",
       "test": "apps/browser/e2e/effect-cases/node-http.ts"

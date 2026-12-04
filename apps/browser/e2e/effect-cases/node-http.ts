@@ -7,6 +7,9 @@ const FETCHING = "-p --output-format stream-json --verbose --allowedTools WebFet
 /** The path of the download that the mock holds unanswered. */
 const HELD = "/held";
 
+/** The path of the download that sends headers and an initial chunk, then goes silent. */
+const STALLED = "/stalled";
+
 /** A plan whose one tool call has WebFetch download `path` from the download host, which the page server relays to the mock. */
 function fetchOnce(path: string): (context: Readonly<StepContext>) => Step | undefined {
   return (context) =>
@@ -39,6 +42,20 @@ export const NODE_HTTP_CASES: readonly EffectCase[] = [
     shows: (view) =>
       firstResult(view).includes("within the 3s deadline")
         ? "the held download ended at the 3 s deadline"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_WEBFETCH_SILENCE_MS"],
+    firstParty: true,
+    exact: true,
+    flags: FETCHING,
+    env: "CLAUDE_CODE_WEBFETCH_SILENCE_MS=3000",
+    stallPaths: [STALLED],
+    plan: fetchOnce(STALLED),
+    // Without the variable a silent stream waits out the default silence limit instead of failing after 3 s with no data.
+    shows: (view) =>
+      firstResult(view).includes("No data for 3s")
+        ? "the stalled download ended after 3 s of silence"
         : undefined,
   },
   {

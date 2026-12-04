@@ -118,6 +118,8 @@ export interface EffectCase {
   readonly pluginZip?: Readonly<Record<string, string>>;
   /** Makes the mock hold every request for these paths unanswered, so a download the CLI makes from `{mock}` or `DOWNLOAD_HOST` ends only by the CLI's own deadline. */
   readonly holdPaths?: readonly string[];
+  /** Makes the mock send 200 headers and an initial chunk for these paths, then stay silent until closed, so a download ends by the CLI's silence timeout. */
+  readonly stallPaths?: readonly string[];
   /** Feature flags the mock serves where Claude Code downloads them on a first-party run, by name with the value each takes. */
   readonly features?: Readonly<Record<string, unknown>>;
   /** Signs in to a claude.ai account first, on the same page, with `claude auth login` given a refresh token, which the mock's token endpoint takes (see `SIGN_IN_LOGIN`), so the run under Claude Code's own sign-in (`signIn`) is signed in as an account. */
