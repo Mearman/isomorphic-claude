@@ -1,13 +1,5 @@
-import { globalStyle, keyframes, style } from "@vanilla-extract/css";
+import { keyframes, style } from "@vanilla-extract/css";
 import { vars } from "../tokens.css.ts";
-
-globalStyle("*", { boxSizing: "border-box" });
-globalStyle("body", {
-  background: vars.color.background,
-  color: vars.color.text,
-  font: vars.font.ui,
-  margin: 0,
-});
 
 const SMALL_SCREEN = "(max-width: 800px)";
 

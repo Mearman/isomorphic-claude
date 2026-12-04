@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HostState, PermissionAnswer } from "../sdk-host.ts";
+import { renderWithMantine } from "../testing/render.tsx";
 import { HostPanel } from "./HostPanel.tsx";
 
 afterEach(cleanup);
@@ -20,7 +21,7 @@ describe("HostPanel", () => {
   it("answers a waiting request as the person chooses and ends the input on request", async () => {
     const onAnswer = vi.fn<(requestId: string, answer: PermissionAnswer) => void>();
     const onEndInput = vi.fn<() => void>();
-    render(<HostPanel host={host} onAnswer={onAnswer} onEndInput={onEndInput} />);
+    renderWithMantine(<HostPanel host={host} onAnswer={onAnswer} onEndInput={onEndInput} />);
     await userEvent.click(screen.getByRole("button", { name: "Deny" }));
     await userEvent.click(screen.getByRole("button", { name: "End input" }));
 
@@ -32,7 +33,7 @@ describe("HostPanel", () => {
 
   it("shows an MCP server's request for input and declines it on request", async () => {
     const onInput = vi.fn<(requestId: string, answer: "decline" | "cancel") => void>();
-    render(
+    renderWithMantine(
       <HostPanel
         host={{
           ...host,
@@ -51,7 +52,7 @@ describe("HostPanel", () => {
   });
 
   it("offers no end once the input has ended", () => {
-    render(
+    renderWithMantine(
       <HostPanel
         host={{ ...host, pending: [], ended: true }}
         onAnswer={vi.fn<(requestId: string, answer: PermissionAnswer) => void>()}

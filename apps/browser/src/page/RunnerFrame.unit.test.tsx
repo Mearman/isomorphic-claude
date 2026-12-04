@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 import { STARTING_FILES } from "claude-runtime/host/scenario.ts";
 import type { Run } from "./state.ts";
+import { renderWithMantine } from "./testing/render.tsx";
 
 const created: string[] = [];
 const revoked: string[] = [];
@@ -29,7 +30,7 @@ const scenario = { args: ["-p", "hi"], env: {}, files: STARTING_FILES, cwd: "/wo
 
 describe("RunnerFrame", () => {
   it("draws nothing without a run", () => {
-    render(<RunnerFrame run={null} onMessage={vi.fn<() => void>()} />);
+    renderWithMantine(<RunnerFrame run={null} onMessage={vi.fn<() => void>()} />);
 
     expect(document.querySelector("iframe")).toBeNull();
   });
@@ -43,7 +44,9 @@ describe("RunnerFrame", () => {
       cuts: [],
       seen: 0,
     };
-    const { rerender } = render(<RunnerFrame run={run} onMessage={vi.fn<() => void>()} />);
+    const { rerender } = renderWithMantine(
+      <RunnerFrame run={run} onMessage={vi.fn<() => void>()} />,
+    );
     const madeBefore = created.length;
     rerender(<RunnerFrame run={{ ...run, seen: 10 }} onMessage={vi.fn<() => void>()} />);
 
@@ -60,7 +63,9 @@ describe("RunnerFrame", () => {
       cuts: [],
       seen: 0,
     };
-    const { rerender } = render(<RunnerFrame run={run} onMessage={vi.fn<() => void>()} />);
+    const { rerender } = renderWithMantine(
+      <RunnerFrame run={run} onMessage={vi.fn<() => void>()} />,
+    );
 
     expect(window.__SCENARIO).toEqual({
       ...scenario,

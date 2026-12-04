@@ -11,10 +11,24 @@ const button = style({
   color: vars.color.text,
   cursor: "pointer",
   font: "inherit",
+  fontWeight: 400,
+  height: "auto",
+  lineHeight: "normal",
+  minHeight: "unset",
   padding: "6px 14px",
   selectors: {
-    "&[data-disabled]": { cursor: "default", opacity: 0.45 },
-    "&[data-focus-visible]": focusRing,
+    "&:hover:not(:disabled, [data-disabled])": {
+      background: vars.color.userFill,
+      color: vars.color.text,
+    },
+    "&:disabled, &[data-disabled]": {
+      background: "transparent",
+      borderColor: vars.color.border,
+      color: vars.color.text,
+      cursor: "default",
+      opacity: 0.45,
+    },
+    "&:focus-visible": focusRing,
   },
 });
 
@@ -23,23 +37,62 @@ export const buttonVariant = styleVariants({
   plain: [button],
   primary: [
     button,
-    { background: vars.color.accent, borderColor: vars.color.accent, color: vars.color.onAccent },
+    {
+      background: vars.color.accent,
+      borderColor: vars.color.accent,
+      color: vars.color.onAccent,
+      selectors: {
+        "&:hover:not(:disabled, [data-disabled])": {
+          background: "var(--mantine-primary-color-filled-hover)",
+          borderColor: "var(--mantine-primary-color-filled-hover)",
+          color: vars.color.onAccent,
+        },
+        "&:disabled, &[data-disabled]": {
+          background: vars.color.accent,
+          borderColor: vars.color.accent,
+          color: vars.color.onAccent,
+          cursor: "default",
+          opacity: 0.45,
+        },
+      },
+    },
   ],
 });
 
-/** A label above or beside the control it names. */
+/** Allows long button labels to wrap cleanly instead of clipping at a single line. */
+export const buttonLabel = style({
+  height: "auto",
+  overflow: "visible",
+  whiteSpace: "normal",
+});
+
+/** A label beside the control it names. */
 export const field = style({ alignItems: "center", display: "flex", gap: "4px" });
 export const fieldStack = style({ display: "flex", flex: 1, minWidth: 0 });
-export const fieldLabel = style({ color: vars.color.muted, fontSize: vars.font.small });
+export const fieldLabel = style({
+  color: vars.color.muted,
+  fontSize: vars.font.small,
+  fontWeight: 400,
+  lineHeight: "normal",
+  whiteSpace: "nowrap",
+});
 export const input = style({
   background: vars.color.panel,
   border: `1px solid ${vars.color.border}`,
   borderRadius: "5px",
-  color: "inherit",
+  color: vars.color.text,
   font: "inherit",
   fontSize: vars.font.small,
+  height: "auto",
+  lineHeight: "normal",
+  minHeight: "unset",
   padding: "2px 6px",
-  selectors: { "&[data-focused]": { borderColor: vars.color.accent, outline: "none" } },
+  width: "auto",
+  selectors: {
+    "&:focus": { borderColor: vars.color.accent, outline: "none" },
+    "&[data-error]": { borderColor: vars.color.danger, color: vars.color.danger },
+    "&:disabled, &[data-disabled]": { opacity: 0.6 },
+  },
 });
 
 /** A box that grows with its text and has no border of its own. */
@@ -49,11 +102,16 @@ export const textArea = style({
   color: "inherit",
   flex: 1,
   font: "inherit",
+  height: "auto",
+  lineHeight: "inherit",
   maxHeight: "40vh",
   minHeight: "24px",
+  minWidth: 0,
   outline: 0,
+  padding: 0,
   resize: "none",
-  selectors: { "&[data-focused]": { outline: "none" } },
+  width: "auto",
+  selectors: { "&:focus": { outline: "none" } },
   // The box grows with its text, as the earlier page's script did.
   fieldSizing: "content",
 });
@@ -66,7 +124,10 @@ export const disclosureTrigger = style({
   font: "inherit",
   padding: "2px",
   textAlign: "left",
-  selectors: { "&[data-focus-visible]": focusRing },
+  selectors: {
+    "&:focus-visible": focusRing,
+    "&:disabled, &[data-disabled]": { cursor: "default", opacity: 0.45 },
+  },
 });
 
 /** A button that stays pressed: the look of one that is off, and of one that is on. */
@@ -78,16 +139,39 @@ export const toggle = style({
   cursor: "pointer",
   font: "inherit",
   fontSize: vars.font.small,
+  fontWeight: 400,
+  height: "auto",
+  lineHeight: "normal",
+  minWidth: "unset",
   padding: "2px 10px",
   selectors: {
-    "&[data-selected]": {
+    "&:hover:not(:disabled, [data-disabled], [data-active])": {
+      background: vars.color.userFill,
+    },
+    "&[data-active]": {
       background: vars.color.accent,
       borderColor: vars.color.accent,
       color: vars.color.onAccent,
     },
-    "&[data-disabled]": { cursor: "default", opacity: 0.45 },
-    "&[data-focus-visible]": focusRing,
+    "&[data-active]:hover:not(:disabled, [data-disabled])": {
+      background: "var(--mantine-primary-color-filled-hover)",
+      borderColor: "var(--mantine-primary-color-filled-hover)",
+      color: vars.color.onAccent,
+    },
+    "&:disabled, &[data-disabled]": {
+      background: "transparent",
+      borderColor: vars.color.border,
+      color: vars.color.text,
+      cursor: "default",
+      opacity: 0.45,
+    },
+    "&:focus-visible": focusRing,
   },
+});
+
+/** Removes Mantine's default fixed input height around a compact Choice trigger. */
+export const choiceWrapper = style({
+  lineHeight: "normal",
 });
 
 /** The box that shows the chosen value of a list and opens the list. */
@@ -95,12 +179,21 @@ export const choiceTrigger = style({
   background: vars.color.panel,
   border: `1px solid ${vars.color.border}`,
   borderRadius: "5px",
-  color: "inherit",
+  color: vars.color.text,
   cursor: "pointer",
   font: "inherit",
   fontSize: vars.font.small,
-  padding: "2px 6px",
-  selectors: { "&[data-focus-visible]": focusRing },
+  height: "auto",
+  lineHeight: "normal",
+  minHeight: "unset",
+  paddingBlock: "2px",
+  paddingInlineEnd: "22px",
+  paddingInlineStart: "6px",
+  width: "auto",
+  selectors: {
+    "&:focus-visible": focusRing,
+    "&[data-expanded]": { borderColor: vars.color.accent },
+  },
 });
 
 /** The list of values that opens from a choice. */
@@ -108,18 +201,26 @@ export const choicePopover = style({
   background: vars.color.panel,
   border: `1px solid ${vars.color.border}`,
   borderRadius: "5px",
-  minWidth: "var(--trigger-width)",
+  padding: "2px",
 });
 
-export const choiceList = style({ fontSize: vars.font.small, outline: "none", padding: "2px" });
+export const choiceList = style({ fontSize: vars.font.small, outline: "none" });
 
 export const choiceItem = style({
   borderRadius: "4px",
+  color: vars.color.text,
   cursor: "pointer",
   outline: "none",
   padding: "2px 8px",
   selectors: {
-    "&[data-focused]": { background: vars.color.userFill },
-    "&[data-selected]": { color: vars.color.accent, fontWeight: 600 },
+    "&:hover, &[data-combobox-selected]": {
+      background: vars.color.userFill,
+      color: vars.color.text,
+    },
+    "&[data-combobox-active]": { color: vars.color.accent, fontWeight: 600 },
+    "&[data-combobox-active][data-combobox-selected]": {
+      background: vars.color.userFill,
+      color: vars.color.accent,
+    },
   },
 });

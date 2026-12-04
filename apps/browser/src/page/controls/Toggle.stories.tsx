@@ -6,7 +6,7 @@ import { Toggle } from "./Toggle.tsx";
 const meta = {
   title: "Controls/Toggle",
   component: Toggle,
-  args: { children: "Latest", onChange: fn<(isSelected: boolean) => void>() },
+  args: { children: "Latest", onActiveChange: fn<(active: boolean) => void>() },
 } satisfies Meta<typeof Toggle>;
 
 export default meta;
@@ -17,7 +17,7 @@ type Story = StoryObj<typeof meta>;
 export const Off: Story = {};
 
 /** On, which fills it with the accent colour. */
-export const On: Story = { args: { isSelected: true } };
+export const On: Story = { args: { active: true } };
 
 /** Off and not available. */
-export const Disabled: Story = { args: { isDisabled: true } };
+export const Disabled: Story = { args: { disabled: true } };

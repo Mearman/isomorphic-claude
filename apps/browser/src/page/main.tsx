@@ -1,11 +1,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { MantineProvider } from "@mantine/core";
+import "@mantine/core/styles.css";
 import { App } from "./App.tsx";
 import { codeFromSearch } from "claude-runtime/host/scenario.ts";
 import { openSession } from "provider-idb/session.ts";
 import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
 import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
+import { resolveThemeVariables, theme } from "./theme.ts";
 import "./shell/layout.css.ts";
 import "./tokens.css.ts";
 
@@ -20,14 +23,20 @@ if (!(await ensureCrossOriginIsolation())) {
   ]);
   createRoot(root).render(
     <StrictMode>
-      <App
-        loadCode={createPageLoader()}
-        listReleases={createPageLister()}
-        initialCode={codeFromSearch(window.location.search)}
-        session={session}
-        openSession={async (name) => createPageSession(await openSession(name))}
-        hasRelay={hasRelay}
-      />
+      <MantineProvider
+        theme={theme}
+        cssVariablesResolver={resolveThemeVariables}
+        defaultColorScheme="auto"
+      >
+        <App
+          loadCode={createPageLoader()}
+          listReleases={createPageLister()}
+          initialCode={codeFromSearch(window.location.search)}
+          session={session}
+          openSession={async (name) => createPageSession(await openSession(name))}
+          hasRelay={hasRelay}
+        />
+      </MantineProvider>
     </StrictMode>,
   );
 }

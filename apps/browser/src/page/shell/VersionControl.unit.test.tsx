@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultCode, type CodeChoice } from "claude-runtime/host/scenario.ts";
+import { renderWithMantine } from "../testing/render.tsx";
 import { VersionControl } from "./VersionControl.tsx";
 
 afterEach(cleanup);
@@ -19,7 +20,7 @@ function renderControl({
   onChange: ReturnType<typeof vi.fn<(patch: Partial<CodeChoice>) => void>>;
 } {
   const onChange = vi.fn<(patch: Partial<CodeChoice>) => void>();
-  render(<VersionControl code={code} releases={releases} onChange={onChange} />);
+  renderWithMantine(<VersionControl code={code} releases={releases} onChange={onChange} />);
 
   return { onChange };
 }

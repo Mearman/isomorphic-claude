@@ -29,14 +29,14 @@ export function Sessions({ sessions, onNew, onSwitch }: SessionsProps): ReactEle
           key={entry.name}
           data-session={entry.name}
           aria-pressed={entry.shown}
-          onPress={() => {
+          onClick={() => {
             onSwitch(index);
           }}
         >
           {entry.name} · {entry.status}
         </Button>
       ))}
-      <Button id="new-session" onPress={onNew}>
+      <Button id="new-session" onClick={onNew}>
         New session
       </Button>
     </nav>

@@ -26,7 +26,7 @@ export function Stop({ running, onStop, escape = true }: StopProps): ReactElemen
   }, [running, onStop, escape]);
 
   return running ? (
-    <Button id="stop" onPress={onStop}>
+    <Button id="stop" onClick={onStop}>
       Stop
     </Button>
   ) : null;

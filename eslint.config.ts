@@ -4,7 +4,7 @@ import exadev from "@exadev/eslint-config";
 
 /** What a lowercase interactive element in the page says to its author: the component library supplies these. */
 const RAW_CONTROL =
-  "Use a React Aria Components control (Button, TextField, TextArea, Disclosure, ToggleButton) styled from a .css.ts file; the page has no raw interactive element.";
+  "Use a control from apps/browser/src/page/controls/ backed by @mantine/core (Button, Choice, Disclosure, Field, TextAreaField, Toggle) styled from a .css.ts file; the page has no raw interactive element.";
 
 /** What nothing under packages/ may import: an app that consumes them. */
 const APP_BOUNDARY = {
@@ -146,6 +146,18 @@ export default defineConfig([
     files: ["apps/browser/src/page/**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser } },
     rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^\\.\\.?/.*\\.css$",
+              message:
+                "Style from a .css.ts file; hand-written stylesheets are forbidden in the page.",
+            },
+          ],
+        },
+      ],
       "no-restricted-syntax": [
         "error",
         {

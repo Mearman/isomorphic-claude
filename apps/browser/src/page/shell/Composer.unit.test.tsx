@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderWithMantine } from "../testing/render.tsx";
 import { Composer } from "./Composer.tsx";
 
 afterEach(cleanup);
@@ -16,7 +17,7 @@ function setup(running = false): {
     reset: vi.fn<() => void>(),
     draft: vi.fn<(value: string) => void>(),
   };
-  render(
+  renderWithMantine(
     <Composer
       draft="hello"
       running={running}

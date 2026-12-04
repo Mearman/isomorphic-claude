@@ -26,14 +26,14 @@ export function HostPanel({ host, onAnswer, onInput, onEndInput }: HostPanelProp
             {request.toolName} {JSON.stringify(request.input).slice(0, INPUT_LIMIT)}
           </span>
           <Button
-            onPress={() => {
+            onClick={() => {
               onAnswer(request.requestId, "allow");
             }}
           >
             Allow
           </Button>
           <Button
-            onPress={() => {
+            onClick={() => {
               onAnswer(request.requestId, "deny");
             }}
           >
@@ -49,8 +49,8 @@ export function HostPanel({ host, onAnswer, onInput, onEndInput }: HostPanelProp
           {(["decline", "cancel"] as const).map((answer) => (
             <Button
               key={answer}
-              isDisabled={onInput === undefined}
-              onPress={() => {
+              disabled={onInput === undefined}
+              onClick={() => {
                 onInput?.(request.requestId, answer);
               }}
             >
@@ -66,7 +66,7 @@ export function HostPanel({ host, onAnswer, onInput, onEndInput }: HostPanelProp
           ))}
         </ul>
       )}
-      <Button id="end-input" isDisabled={host.ended} onPress={onEndInput}>
+      <Button id="end-input" disabled={host.ended} onClick={onEndInput}>
         End input
       </Button>
     </section>

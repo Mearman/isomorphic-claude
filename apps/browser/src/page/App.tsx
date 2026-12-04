@@ -380,9 +380,9 @@ export function App({
             <>
               <Toggle
                 id="interactive"
-                isDisabled={running}
-                isSelected={state.interactive}
-                onChange={(value) => {
+                disabled={running}
+                active={state.interactive}
+                onActiveChange={(value) => {
                   dispatch({ type: "interactive", value });
                 }}
               >
@@ -390,9 +390,9 @@ export function App({
               </Toggle>
               <Toggle
                 id="exact"
-                isDisabled={running}
-                isSelected={state.exact}
-                onChange={(value) => {
+                disabled={running}
+                active={state.exact}
+                onActiveChange={(value) => {
                   dispatch({ type: "exact", value });
                 }}
               >
@@ -400,9 +400,9 @@ export function App({
               </Toggle>
               <Toggle
                 id="sdk-host"
-                isDisabled={running}
-                isSelected={state.sdkHost}
-                onChange={(value) => {
+                disabled={running}
+                active={state.sdkHost}
+                onActiveChange={(value) => {
                   dispatch({ type: "sdk-host", value });
                 }}
               >

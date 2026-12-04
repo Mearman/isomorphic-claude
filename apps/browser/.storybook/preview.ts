@@ -1,18 +1,29 @@
+import { createElement } from "react";
+import { MantineProvider } from "@mantine/core";
+import "@mantine/core/styles.css";
 import type { Decorator, Preview } from "@storybook/react-vite";
+import { resolveThemeVariables, theme } from "../src/page/theme.ts";
 import "../src/page/shell/layout.css.ts";
 import "../src/page/tokens.css.ts";
 
 /** The themes the toolbar offers: `system` follows the browser's colour scheme, as the page does. */
 const THEMES = ["system", "light", "dark"] as const;
 
-/** Sets the page's theme on the document, where its token variables live, and removes the override for `system`. */
+/** Wraps each story in `MantineProvider`, forwarding light/dark overrides or letting `system` track the browser scheme. */
 const withTheme: Decorator = (Story, context) => {
-  const theme: unknown = context.globals["theme"];
-  const root = document.documentElement;
-  if (theme === "light" || theme === "dark") root.dataset["theme"] = theme;
-  else delete root.dataset["theme"];
+  const selected: unknown = context.globals["theme"];
+  const forceColorScheme = selected === "light" || selected === "dark" ? selected : undefined;
 
-  return Story();
+  return createElement(
+    MantineProvider,
+    {
+      theme,
+      cssVariablesResolver: resolveThemeVariables,
+      defaultColorScheme: "auto",
+      ...(forceColorScheme === undefined ? {} : { forceColorScheme }),
+    },
+    Story(),
+  );
 };
 
 const preview: Preview = {

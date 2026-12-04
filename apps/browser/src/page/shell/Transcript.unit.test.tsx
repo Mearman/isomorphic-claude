@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Turn } from "../state.ts";
@@ -13,6 +13,7 @@ import {
   toolResult,
   toolUse,
 } from "../stream.fixtures.ts";
+import { renderWithMantine } from "../testing/render.tsx";
 import { Transcript } from "./Transcript.tsx";
 
 afterEach(cleanup);
@@ -23,7 +24,7 @@ function turn(stdout: string, extra: Partial<Turn> = {}): Turn {
 
 describe("Transcript", () => {
   it("shows the prompt, the assistant text and the result line", () => {
-    render(
+    renderWithMantine(
       <Transcript
         running={false}
         turns={[turn(lines(init, assistant({ type: "text", text: "Hello there" }), done))]}
@@ -37,7 +38,7 @@ describe("Transcript", () => {
   });
 
   it("shows a tool call as a closed card that opens to its result", async () => {
-    render(
+    renderWithMantine(
       <Transcript
         running={false}
         turns={[
@@ -59,7 +60,7 @@ describe("Transcript", () => {
   });
 
   it("shows a tool call that failed with its error", async () => {
-    render(
+    renderWithMantine(
       <Transcript
         running={false}
         turns={[
@@ -78,7 +79,7 @@ describe("Transcript", () => {
   });
 
   it("shows a tool call without an answer as running", async () => {
-    render(
+    renderWithMantine(
       <Transcript
         running
         turns={[turn(lines(assistant(toolUse("t1", "Bash", { command: "ls" }))))]}
@@ -91,7 +92,7 @@ describe("Transcript", () => {
 
   it("shows streamed text only while the newest turn runs", () => {
     const streaming = lines(messageStart, delta("Hel"), delta("lo"));
-    const view = render(<Transcript running turns={[turn(streaming)]} />);
+    const view = renderWithMantine(<Transcript running turns={[turn(streaming)]} />);
     expect(screen.getByText("Hello")).toBeTruthy();
 
     view.rerender(<Transcript running={false} turns={[turn(streaming)]} />);
@@ -99,7 +100,7 @@ describe("Transcript", () => {
   });
 
   it("shows a failed result, a stopped mark and output that is not JSON", () => {
-    render(
+    renderWithMantine(
       <Transcript
         running={false}
         turns={[

@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { PressEvent } from "react-aria-components";
 import { fn } from "storybook/test";
 import { Button } from "./Button.tsx";
 
@@ -7,7 +6,7 @@ import { Button } from "./Button.tsx";
 const meta = {
   title: "Controls/Button",
   component: Button,
-  args: { children: "Send", onPress: fn<(event: PressEvent) => void>() },
+  args: { children: "Send", onClick: fn<() => void>() },
 } satisfies Meta<typeof Button>;
 
 export default meta;
@@ -21,10 +20,10 @@ export const Plain: Story = {};
 export const Primary: Story = { args: { variant: "primary" } };
 
 /** A plain button that cannot be pressed. */
-export const Disabled: Story = { args: { isDisabled: true } };
+export const Disabled: Story = { args: { disabled: true } };
 
 /** A primary button that cannot be pressed, as Send is while a process runs. */
-export const PrimaryDisabled: Story = { args: { variant: "primary", isDisabled: true } };
+export const PrimaryDisabled: Story = { args: { variant: "primary", disabled: true } };
 
 /** A label long enough to need the room the button gives it. */
 export const LongLabel: Story = {

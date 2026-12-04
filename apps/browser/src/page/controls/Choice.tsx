@@ -1,22 +1,31 @@
-import type { ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 import {
-  Button,
-  Label,
-  ListBox,
-  ListBoxItem,
-  Popover,
-  Select,
-  SelectValue,
-  type Key,
-} from "react-aria-components";
+  Box,
+  Combobox,
+  ComboboxChevron,
+  ComboboxDropdown,
+  ComboboxOption,
+  ComboboxOptions,
+  ComboboxTarget,
+  InputBase,
+  InputLabel,
+  useCombobox,
+} from "@mantine/core";
 import {
   choiceItem,
   choiceList,
   choicePopover,
   choiceTrigger,
+  choiceWrapper,
   field,
   fieldLabel,
 } from "./controls.css.ts";
+
+/** Width reserved on the right of the trigger for the chevron indicator. */
+const CHEVRON_SECTION_WIDTH = 20;
+
+/** Gap in pixels between the trigger button and the options dropdown. */
+const DROPDOWN_OFFSET = 4;
 
 /** The properties of a {@link Choice}. */
 export interface ChoiceProps<Value extends string> {
@@ -39,26 +48,68 @@ export function Choice<Value extends string>({
   value,
   onChange,
 }: ChoiceProps<Value>): ReactElement {
-  const pick = (key: Key | null): void => {
-    const picked = values.find((candidate) => candidate === key);
-    if (picked !== undefined) onChange(picked);
-  };
+  const generatedId = useId();
+  const buttonId = triggerId ?? generatedId;
+  const labelId = `${buttonId}-label`;
+  const combobox = useCombobox({
+    onDropdownClose: () => {
+      combobox.resetSelectedOption();
+    },
+  });
 
   return (
-    <Select className={field} value={value} onChange={pick}>
-      <Label className={fieldLabel}>{label}</Label>
-      <Button className={choiceTrigger} {...(triggerId === undefined ? {} : { id: triggerId })}>
-        <SelectValue />
-      </Button>
-      <Popover className={choicePopover}>
-        <ListBox className={choiceList}>
+    <Combobox
+      store={combobox}
+      keepMounted={false}
+      width="max-content"
+      position="bottom-start"
+      offset={DROPDOWN_OFFSET}
+      onOptionSubmit={(picked) => {
+        const match = values.find((candidate) => candidate === picked);
+        if (match !== undefined) onChange(match);
+        combobox.closeDropdown();
+      }}
+    >
+      <Box className={field}>
+        <InputLabel id={labelId} htmlFor={buttonId} className={fieldLabel}>
+          {label}
+        </InputLabel>
+        <ComboboxTarget targetType="button" withAriaAttributes={false}>
+          <InputBase
+            id={buttonId}
+            component="button"
+            type="button"
+            size="xs"
+            pointer
+            rightSection={<ComboboxChevron size="xs" />}
+            rightSectionWidth={CHEVRON_SECTION_WIDTH}
+            rightSectionPointerEvents="none"
+            classNames={{ wrapper: choiceWrapper, input: choiceTrigger }}
+            aria-haspopup="listbox"
+            aria-expanded={combobox.dropdownOpened}
+            onClick={() => {
+              combobox.toggleDropdown();
+            }}
+          >
+            {value}
+          </InputBase>
+        </ComboboxTarget>
+      </Box>
+      <ComboboxDropdown className={choicePopover}>
+        <ComboboxOptions labelledBy={labelId} className={choiceList}>
           {values.map((candidate) => (
-            <ListBoxItem key={candidate} id={candidate} className={choiceItem}>
+            <ComboboxOption
+              key={candidate}
+              value={candidate}
+              active={candidate === value}
+              aria-selected={candidate === value}
+              className={choiceItem}
+            >
               {candidate}
-            </ListBoxItem>
+            </ComboboxOption>
           ))}
-        </ListBox>
-      </Popover>
-    </Select>
+        </ComboboxOptions>
+      </ComboboxDropdown>
+    </Combobox>
   );
 }

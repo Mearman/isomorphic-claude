@@ -27,7 +27,7 @@ export const LongBody: Story = {
 };
 
 /** A disclosure that cannot be opened. */
-export const Disabled: Story = { args: { isDisabled: true } };
+export const Disabled: Story = { args: { disabled: true } };
 
 /** Opens when its summary is pressed. */
 export const OpensOnPress: Story = {

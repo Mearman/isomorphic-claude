@@ -55,13 +55,13 @@ export function Composer({
       <Button
         id="run"
         variant="primary"
-        isDisabled={(running && !accepting) || disabled}
-        onPress={onSend}
+        disabled={(running && !accepting) || disabled}
+        onClick={onSend}
       >
         Send
       </Button>
       {children}
-      <Button id="reset" isDisabled={running || disabled} onPress={onReset}>
+      <Button id="reset" disabled={running || disabled} onClick={onReset}>
         New chat
       </Button>
     </div>

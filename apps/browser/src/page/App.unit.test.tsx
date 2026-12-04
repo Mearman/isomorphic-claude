@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
@@ -8,6 +8,7 @@ import { App, type AppProps } from "./App.tsx";
 import type { PageSession } from "./persistence.ts";
 import type { CodeLoader, CodeRequest, ReleaseLister } from "./latest/loader.ts";
 import { assistant, done, init, lines } from "./stream.fixtures.ts";
+import { renderWithMantine } from "./testing/render.tsx";
 
 afterEach(cleanup);
 
@@ -26,7 +27,7 @@ const noReleases: ReleaseLister = async () => Promise.resolve([]);
 
 /** Renders the page with a loader that loads at once and a registry that lists nothing, unless the test says otherwise. */
 function renderApp(props: Partial<AppProps> = {}): void {
-  render(<App loadCode={instantLoader} listReleases={noReleases} {...props} />);
+  renderWithMantine(<App loadCode={instantLoader} listReleases={noReleases} {...props} />);
 }
 
 /** Waits for timers and the promises behind them to run. */

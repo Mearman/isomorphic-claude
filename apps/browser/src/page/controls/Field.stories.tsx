@@ -24,7 +24,7 @@ export const Invalid: Story = {
   args: {
     label: "gateway port",
     defaultValue: "80",
-    isInvalid: true,
+    error: true,
     inputMode: "numeric",
     size: 6,
   },
@@ -40,7 +40,7 @@ export const LongText: Story = {
 };
 
 /** A field that cannot be edited. */
-export const Disabled: Story = { args: { defaultValue: "medium", isDisabled: true } };
+export const Disabled: Story = { args: { defaultValue: "medium", disabled: true } };
 
 /** The several-line field with a short draft. */
 export const MultiLine: StoryObj<typeof TextAreaField> = {

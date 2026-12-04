@@ -1,20 +1,21 @@
-import type { ReactElement, ReactNode } from "react";
-import {
-  Button as AriaButton,
-  Disclosure as AriaDisclosure,
-  DisclosurePanel,
-  type DisclosureProps as AriaDisclosureProps,
-} from "react-aria-components";
+import { useId, type ReactElement, type ReactNode } from "react";
+import { Box, Collapse, UnstyledButton } from "@mantine/core";
+import { useUncontrolled } from "@mantine/hooks";
 import { disclosureTrigger } from "./controls.css.ts";
 
 /** The properties of a {@link Disclosure}. */
-export interface DisclosureProps extends Omit<
-  AriaDisclosureProps,
-  "className" | "style" | "children"
-> {
+export interface DisclosureProps {
   /** What is always in view and opens the rest when pressed. */
   readonly summary: ReactNode;
   readonly children: ReactNode;
+  /** Controlled expanded state. */
+  readonly expanded?: boolean;
+  /** Whether the disclosure starts open when uncontrolled. */
+  readonly defaultExpanded?: boolean;
+  /** Called when the expanded state changes. */
+  readonly onExpandedChange?: (expanded: boolean) => void;
+  /** Disables toggling the disclosure. */
+  readonly disabled?: boolean;
   /** The look of the whole disclosure, which a caller sets to mark a state. */
   readonly className?: string;
   /** The look of the panel that opens. */
@@ -25,18 +26,44 @@ export interface DisclosureProps extends Omit<
 export function Disclosure({
   summary,
   children,
+  expanded,
+  defaultExpanded,
+  onExpandedChange,
+  disabled = false,
   className,
   panelClassName,
-  ...rest
 }: DisclosureProps): ReactElement {
+  const panelId = useId();
+  const [isExpanded, setExpanded] = useUncontrolled({
+    ...(expanded === undefined ? {} : { value: expanded }),
+    ...(defaultExpanded === undefined ? {} : { defaultValue: defaultExpanded }),
+    finalValue: false,
+    ...(onExpandedChange === undefined ? {} : { onChange: onExpandedChange }),
+  });
+
   return (
-    <AriaDisclosure {...rest} {...(className === undefined ? {} : { className })}>
-      <AriaButton className={disclosureTrigger} slot="trigger">
+    <Box {...(className === undefined ? {} : { className })}>
+      <UnstyledButton
+        className={disclosureTrigger}
+        disabled={disabled}
+        aria-expanded={isExpanded}
+        aria-controls={panelId}
+        onClick={() => {
+          setExpanded(!isExpanded);
+        }}
+      >
         {summary}
-      </AriaButton>
-      <DisclosurePanel {...(panelClassName === undefined ? {} : { className: panelClassName })}>
+      </UnstyledButton>
+      <Collapse
+        id={panelId}
+        expanded={isExpanded}
+        keepMounted
+        keepMountedMode="display-none"
+        transitionDuration={0}
+        {...(panelClassName === undefined ? {} : { className: panelClassName })}
+      >
         {children}
-      </DisclosurePanel>
-    </AriaDisclosure>
+      </Collapse>
+    </Box>
   );
 }

@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Options } from "./Options.tsx";
 import { defaultCode, defaultOptions } from "claude-runtime/host/scenario.ts";
 import { memoryMachine } from "claude-runtime/host/machine.ts";
+import { renderWithMantine } from "../testing/render.tsx";
 
 afterEach(cleanup);
 
 describe("Options", () => {
   it("shows the settings in inputs with the ids the end-to-end test drives", () => {
-    render(
+    renderWithMantine(
       <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
     );
 
@@ -29,7 +30,7 @@ describe("Options", () => {
 
   it("reports an edited setting by its key", async () => {
     const onChange = vi.fn<(key: string, value: string) => void>();
-    render(<Options options={{ ...defaultOptions, gateway: "" }} onChange={onChange} />);
+    renderWithMantine(<Options options={{ ...defaultOptions, gateway: "" }} onChange={onChange} />);
     const gateway = document.getElementById("gateway");
     if (gateway === null) throw new Error("no #gateway");
     await userEvent.type(gateway, "9");
@@ -38,7 +39,7 @@ describe("Options", () => {
   });
 
   it("has no version control unless it is given one", () => {
-    render(
+    renderWithMantine(
       <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
     );
 
@@ -46,7 +47,7 @@ describe("Options", () => {
   });
 
   it("shows the version control in the row when given one", () => {
-    render(
+    renderWithMantine(
       <Options
         options={defaultOptions}
         onChange={vi.fn<(key: string, value: string) => void>()}
@@ -59,7 +60,7 @@ describe("Options", () => {
   });
 
   it("says the tools run in the page until a sandbox agent is chosen, then that they run on it", () => {
-    const { rerender } = render(
+    const { rerender } = renderWithMantine(
       <Options
         options={defaultOptions}
         onChange={vi.fn<(key: string, value: string) => void>()}
