@@ -1,0 +1,16 @@
+{
+  "name": "preview-sandbox",
+  "description": "Opaque sandboxed iframe preview and WebMCP runner communicating over revocable MessagePorts",
+  "version": "0.1.0",
+  "dependencies": {
+    "providers-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "provider-memory": "workspace:*"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}

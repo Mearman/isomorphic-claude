@@ -519,6 +519,16 @@ importers:
         specifier: workspace:*
         version: link:../provider-node
 
+  packages/preview-sandbox:
+    dependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+    devDependencies:
+      provider-memory:
+        specifier: workspace:*
+        version: link:../provider-memory
+
   packages/provider-fsa:
     dependencies:
       providers-contract:
