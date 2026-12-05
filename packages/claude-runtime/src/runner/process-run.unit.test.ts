@@ -389,5 +389,10 @@ describe("runProcess", () => {
       isStandaloneExecutable: true,
       ant: { CellSegmenter },
     });
+    globalThis.__OPEN_URL?.("https://claude.ai/oauth/authorize");
+    expect(posted).toContainEqual({
+      type: "open-url",
+      url: "https://claude.ai/oauth/authorize",
+    });
   });
 });

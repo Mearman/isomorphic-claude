@@ -392,8 +392,8 @@ function withRecorded(state: State, files: Readonly<Files>): State {
 
 /** Takes what a frame posted: the output and files so far, and at the end the status. */
 function receive(state: State, message: FrameMessage): State {
-  // What a process writes to its terminal goes to the terminal, not into the page's state.
-  if (state.run === null || message.type === "tty") return state;
+  // What a process writes to its terminal or opens via $BROWSER goes to the page chrome, not into reducer state.
+  if (state.run === null || message.type === "tty" || message.type === "open-url") return state;
   if (message.type === "done" && message.held !== undefined) {
     const { held, ...done } = message;
 

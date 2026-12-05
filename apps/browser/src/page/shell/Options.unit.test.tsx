@@ -108,4 +108,21 @@ describe("Options", () => {
       "Credential accepted (2 models)",
     );
   });
+
+  it("explains the OAuth CORS constraint in #machine-note when signIn is chosen on static hosting", () => {
+    renderWithMantine(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        hasRelay={false}
+        credential={{
+          settings: { kind: "signIn", value: "" },
+          onChange: vi.fn<(patch: object) => void>(),
+        }}
+      />,
+    );
+
+    expect(document.getElementById("machine-note")?.textContent).toContain("/login");
+    expect(document.getElementById("machine-note")?.textContent).toContain("local page server");
+  });
 });

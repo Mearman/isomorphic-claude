@@ -31,8 +31,10 @@ import { LoadProgressCard } from "./shell/LoadProgressCard.tsx";
 import { Options } from "./shell/Options.tsx";
 import { PageFrame } from "./shell/PageFrame.tsx";
 import { RawOutput } from "./shell/RawOutput.tsx";
+import { SignInBanner } from "./shell/SignInBanner.tsx";
 import { Stop } from "./shell/Stop.tsx";
 import { Transcript } from "./shell/Transcript.tsx";
+import { isSafeBrowserUrl } from "./terminal-urls.ts";
 import { StageError, type LatestStage } from "claude-runtime/latest/errors.ts";
 import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import { describeLoading } from "./latest/source.ts";
@@ -198,6 +200,10 @@ export function App({
   const [credentialTestResult, setCredentialTestResult] = useState<CredentialTestResult | null>(
     null,
   );
+  const [signInBanner, setSignInBanner] = useState<{
+    readonly run: number;
+    readonly url: string;
+  } | null>(null);
   const credentialTestNumber = useRef(0);
   const resetCredentialTest = useCallback(() => {
     credentialTestNumber.current += 1;
@@ -362,6 +368,16 @@ export function App({
           dispatch({ type: "files", files: filesOrStarting(snapshot.files) });
         });
       }
+      if (message.type === "open-url") {
+        if (shown && isSafeBrowserUrl(message.url)) {
+          setSignInBanner({ run, url: message.url });
+        }
+
+        return;
+      }
+      if (shown && message.type === "done") {
+        setSignInBanner((prev) => (prev?.run === run ? null : prev));
+      }
       if (message.type === "tty") terminalLinks.of(run).output.send(message.data);
       else dispatch({ type: "frame", message, run });
     },
@@ -479,6 +495,24 @@ export function App({
     />
   );
 
+  const activeSignInBanner =
+    signInBanner !== null && state.run !== null && signInBanner.run === state.run.id ? (
+      <SignInBanner
+        url={signInBanner.url}
+        onDismiss={() => {
+          setSignInBanner(null);
+        }}
+      />
+    ) : null;
+  const hasPaneBanner =
+    state.loading !== null || state.failed !== null || activeSignInBanner !== null;
+  const handleTerminalSignInUrl = useCallback((url: string) => {
+    const activeRun = shownRun.current;
+    if (activeRun !== null && isSafeBrowserUrl(url)) {
+      setSignInBanner({ run: activeRun, url });
+    }
+  }, []);
+
   return (
     <PageFrame
       header={
@@ -500,13 +534,29 @@ export function App({
       transcript={
         // With the Terminal toggle off and no run going, the conversation shows, an interactive run's turns included.
         terminal === undefined || (!running && !state.interactive) ? (
-          <Transcript turns={state.turns} running={running} banner={loadProgress} />
-        ) : state.loading === null && state.failed === null ? (
-          <TerminalView key={terminal.run} link={terminal} />
+          <Transcript
+            turns={state.turns}
+            running={running}
+            banner={
+              hasPaneBanner ? (
+                <>
+                  {loadProgress}
+                  {activeSignInBanner}
+                </>
+              ) : null
+            }
+          />
+        ) : !hasPaneBanner ? (
+          <TerminalView key={terminal.run} link={terminal} onSignInUrl={handleTerminalSignInUrl} />
         ) : (
           <Stack gap="sm" miw={0} mih={0}>
             {loadProgress}
-            <TerminalView key={terminal.run} link={terminal} />
+            {activeSignInBanner}
+            <TerminalView
+              key={terminal.run}
+              link={terminal}
+              onSignInUrl={handleTerminalSignInUrl}
+            />
           </Stack>
         )
       }

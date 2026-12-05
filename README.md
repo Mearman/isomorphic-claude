@@ -81,7 +81,7 @@ By default, runs talk to a local Anthropic Messages API gateway on the port name
 | `authToken`       | Passes a bearer token as `ANTHROPIC_AUTH_TOKEN`                                                                                                                                      |
 | `signIn`          | Sets no credential so Claude Code uses your typed env vars (`ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE`, federation/org tokens), an `apiKeyHelper` in settings, or a `claude.ai` login |
 
-Secrets entered in the page live in page memory only: they are never saved with the session or written to browser storage, and reloading the page clears them. When using an Anthropic mode, no custom base URL is injected so the CLI addresses Anthropic directly (preserving feature flags, request compression, and its first-start checks against `api.anthropic.com` and `platform.claude.com`, routed through the server's `/relay` endpoint). The page is for your own use under your own credentials; the restrictions in [Terms and sharing](#terms-and-sharing) still apply.
+Secrets entered in the page live in page memory only: they are never saved with the session or written to browser storage, and reloading the page clears them. When using an Anthropic mode, no custom base URL is injected so the CLI addresses Anthropic directly (preserving feature flags, request compression, and its first-start checks against `api.anthropic.com` and `platform.claude.com`, routed through the server's `/relay` endpoint). The **Test** button beside the auth selector probes `GET /v1/models` (or `/gw/<port>/v1/models`) immediately without downloading or patching Claude Code, surfacing organisation CORS blocks on static hosting. The page is for your own use under your own credentials; the restrictions in [Terms and sharing](#terms-and-sharing) still apply.
 
 ### Signing in with `claude.ai`
 
@@ -92,6 +92,8 @@ You can sign in interactively with `claude auth login`:
 3. Open the printed sign-in URL in another browser tab, sign in, and paste the returned code back at `Paste code here if prompted`.
 
 When login completes, the page keeps `.credentials.json` (plus sibling files sharing that prefix and any files under `credentials/` in `ANTHROPIC_CONFIG_DIR` or `~/.config/anthropic`) in tab memory only. Each subsequent run receives those files in memory alongside its session or sandbox files and hands updated credentials back on exit; they never touch IndexedDB or a sandbox agent's disk. Stopping a run discards updates, and reloading the page clears the login. Select `signIn` for runs that should use this login, as the other auth modes set an environment credential that takes precedence.
+
+Interactive `/login` and `claude auth login` on the local server set `$BROWSER` to show an in-page sign-in banner beside clickable wrapped terminal links; static hosting (such as GitHub Pages) cannot run OAuth `/login` because Anthropic's OAuth endpoints disallow cross-origin browser requests.
 
 ### Execution modes and flags
 

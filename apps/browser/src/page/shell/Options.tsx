@@ -172,7 +172,9 @@ export function Options({
           Each message is a new process that resumes the conversation.
           {hasRelay
             ? ""
-            : " Static hosting: requests to Anthropic go directly from this browser with your API key."}
+            : credential?.settings.kind === "signIn"
+              ? " Static hosting: requests go directly from this browser, and Anthropic's OAuth endpoints disallow cross-origin requests; /login and claude auth login require the local page server."
+              : " Static hosting: requests to Anthropic go directly from this browser with your API key."}
         </Text>
       </Group>
     </Paper>

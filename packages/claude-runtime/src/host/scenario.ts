@@ -3,6 +3,7 @@ import type { PlatformOption } from "../latest/registry.ts";
 import { CLAUDE_VERSIONS } from "../latest/versions.ts";
 import { SMOKE_TIMEOUT_MS } from "../latest/smoke.ts";
 import { CLI_EXECUTABLE, type Files, type Scenario, type TerminalSize } from "./protocol.ts";
+import { BROWSER_OPENER } from "node-shims/shims/child_process/start.ts";
 import { SHIM_MARKER } from "provider-memory/shim-program.ts";
 import { bridgeBase } from "./loopback-bridge.ts";
 import { RELAY_PREFIX } from "./relay.ts";
@@ -321,12 +322,13 @@ export interface ScenarioInput {
 }
 
 /** The files the CLI starts with: the shim programs it expects to find, its own executable, and `files` on top. */
-function seedFiles(files: Readonly<Files>): Files {
+function seedFiles(files: Readonly<Files>, includeBrowserOpener = false): Files {
   return {
     ...Object.fromEntries(SHIM_PROGRAMS.map((name) => [`/usr/bin/${name}`, SHIM_MARKER])),
     "/bin/bash": SHIM_MARKER,
     "/bin/sh": SHIM_MARKER,
     [CLI_EXECUTABLE]: SHIM_MARKER,
+    ...(includeBrowserOpener ? { [BROWSER_OPENER]: SHIM_MARKER } : {}),
     ...files,
   };
 }
@@ -434,6 +436,7 @@ export function buildScenario({
   sdkHost = false,
 }: ScenarioInput): RunScenario {
   const hosted = sdkHost && terminal === undefined;
+  const enableBrowserOpener = terminal !== undefined && hasRelay && !exact;
   // A hosted run's messages go to its standard input, never into its arguments.
   const first = prompt === "" || hosted ? [] : [prompt];
   // The first message goes before the options: `--allowedTools` takes every word that follows it.
@@ -457,10 +460,11 @@ export function buildScenario({
       ...BASE_ENV,
       ...(terminal === undefined ? {} : { TERM: "xterm-256color" }),
       ...(exact ? {} : pageDefaults(options)),
+      ...(enableBrowserOpener ? { BROWSER: BROWSER_OPENER } : {}),
       ...options.env,
       ...authEnv(options.auth, origin),
     },
-    files: seedFiles(files),
+    files: seedFiles(files, enableBrowserOpener),
     cwd: "/work",
     ...(options.minutes === undefined ? {} : { timeoutMs: options.minutes * MS_PER_MINUTE }),
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),

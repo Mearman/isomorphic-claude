@@ -13,6 +13,14 @@ const FIRST_POLL_DELAY_MS = 1;
 const LONGEST_POLL_DELAY_MS = 50;
 const DELAY_GROWTH = 2;
 
+/** Virtual path exposed as `$BROWSER` for interactive runs so CLI browser launches notify the host page. */
+export const BROWSER_OPENER = "/usr/bin/browser-open";
+
+declare global {
+  /** Host handler called when a child process invokes `BROWSER_OPENER` with a URL. */
+  var __OPEN_URL: ((url: string) => void) | undefined;
+}
+
 /** The signal numbers Node accepts, by the names of the signals they stand for. */
 const SIGNAL_NUMBERS: Readonly<Record<number, SignalName>> = {
   1: "SIGHUP",
@@ -99,6 +107,19 @@ export function startProgram(
   input: Readonly<StartInput>,
   handlers: Readonly<StartHandlers>,
 ): Started {
+  if (command === BROWSER_OPENER && globalThis.__OPEN_URL !== undefined) {
+    const url = args[0];
+    if (url !== undefined) globalThis.__OPEN_URL(url);
+    setTimeout(() => {
+      handlers.exited({ status: 0, signal: null });
+    }, 0);
+
+    return {
+      signal: () => undefined,
+      write: () => undefined,
+      end: () => undefined,
+    };
+  }
   const exec = currentProvider().sync.exec;
   const cwd = options.cwd ?? globalThis.process.cwd();
   let id: string;

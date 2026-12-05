@@ -30,6 +30,8 @@ declare global {
   var __ASSETS: unknown;
   /** Base64-encoded embedded binary assets of the bundle, keyed by their `/$bunfs/` id, read by `node:fs`. */
   var __BINARY_ASSETS: unknown;
+  /** Host callback invoked when a process spawns `BROWSER_OPENER` to open a browser URL. */
+  var __OPEN_URL: ((url: string) => void) | undefined;
 }
 
 /** How often progress goes to the page. */
@@ -298,6 +300,9 @@ export async function runProcess({
       post({ type: "tty", data: new Uint8Array(bytes) });
     };
   }
+  globalThis.__OPEN_URL = (url) => {
+    post({ type: "open-url", url });
+  };
   const flushInput =
     scenario.tty === undefined && scenario.stdin !== "open"
       ? undefined

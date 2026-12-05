@@ -424,6 +424,34 @@ describe("buildScenario", () => {
     expect(direct.loopback).toBeUndefined();
     expect(direct.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
   });
+
+  it("sets BROWSER and seeds the browser opener for interactive relayed runs unless exact mode omits it", () => {
+    const interactive = buildScenario({
+      ...input,
+      terminal: { cols: 80, rows: 24 },
+      hasRelay: true,
+    });
+    expect(interactive.env["BROWSER"]).toBe("/usr/bin/browser-open");
+    expect(interactive.files["/usr/bin/browser-open"]).toBe("#!shim\n");
+
+    const customBrowser = buildScenario({
+      ...input,
+      options: { ...input.options, env: { BROWSER: "/custom/open" } },
+      terminal: { cols: 80, rows: 24 },
+      hasRelay: true,
+    });
+    expect(customBrowser.env["BROWSER"]).toBe("/custom/open");
+
+    const withoutRelay = buildScenario({
+      ...input,
+      terminal: { cols: 80, rows: 24 },
+      hasRelay: false,
+    });
+    expect(withoutRelay.env["BROWSER"]).toBeUndefined();
+
+    const exactInteractive = exact({ terminal: { cols: 80, rows: 24 }, hasRelay: true });
+    expect(exactInteractive.env["BROWSER"]).toBeUndefined();
+  });
 });
 
 describe("codeFromSearch", () => {

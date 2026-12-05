@@ -87,6 +87,7 @@ export type Output = z.infer<typeof outputSchema>;
 /** The messages a runner frame posts to the page: the bytes a process with a terminal writes to it, progress while the process runs, then one final outcome. `files` is the process's files by path when it runs on a file system of its own in memory, and absent when it runs on a session, whose files the page reads from the session; `held` is the sign-in files it held at the end. */
 export const frameMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tty"), data: z.instanceof(Uint8Array) }),
+  z.object({ type: z.literal("open-url"), url: z.string() }),
   z.object({ type: z.literal("progress"), out: outputSchema, files: filesSchema.optional() }),
   z.object({
     type: z.literal("done"),
