@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -102,7 +109,7 @@ describe("OS-level process and network sandboxing", () => {
       expect(insideWrite.status).toBe(0);
 
       if (locked.osSandbox?.active === true) {
-        // Writing outside --root must be denied by the host OS.
+        // Writing outside the root must never reach the host filesystem (Seatbelt denies the syscall directly; bubblewrap isolates /tmp in a private ephemeral tmpfs).
         const outsideWriteAttempt = locked.sync.exec.run({
           command: {
             kind: "program",
@@ -117,8 +124,28 @@ describe("OS-level process and network sandboxing", () => {
           stdout: { kind: "capture" },
           stderr: { kind: "capture" },
         });
-        expect(outsideWriteAttempt.status).not.toBe(0);
+        if (locked.osSandbox.backend === "seatbelt") {
+          expect(outsideWriteAttempt.status).not.toBe(0);
+        }
         expect(existsSync(forbiddenWrite)).toBe(false);
+
+        // Overwriting a read-only host file outside the root must fail at the kernel boundary on both Seatbelt and bubblewrap.
+        const readOnlyWriteAttempt = locked.sync.exec.run({
+          command: {
+            kind: "program",
+            file: process.execPath,
+            args: [
+              "-e",
+              `require('node:fs').writeFileSync(${JSON.stringify(allowedExtraFile)}, 'tampered')`,
+            ],
+          },
+          cwd: root,
+          env,
+          stdout: { kind: "capture" },
+          stderr: { kind: "capture" },
+        });
+        expect(readOnlyWriteAttempt.status).not.toBe(0);
+        expect(readFileSync(allowedExtraFile, "utf8")).toBe("permitted-extra-read");
 
         // Reading ungranted host files outside --root must fail on macOS Seatbelt / masked tmpfs.
         const outsideReadAttempt = locked.sync.exec.run({
