@@ -45,6 +45,7 @@ export function Choice<Value extends string>({
   const generatedId = useId();
   const buttonId = triggerId ?? generatedId;
   const labelId = `${buttonId}-label`;
+  const valueId = `${buttonId}-value`;
   const combobox = useCombobox({
     onDropdownClose: () => {
       combobox.resetSelectedOption();
@@ -89,12 +90,14 @@ export function Choice<Value extends string>({
             rightSectionPointerEvents="none"
             aria-haspopup="listbox"
             aria-expanded={combobox.dropdownOpened}
-            aria-labelledby={labelId}
+            aria-labelledby={`${labelId} ${valueId}`}
             onClick={() => {
               combobox.toggleDropdown();
             }}
           >
-            {value}
+            <Text component="span" id={valueId} inherit>
+              {value}
+            </Text>
           </InputBase>
         </ComboboxTarget>
       </Group>

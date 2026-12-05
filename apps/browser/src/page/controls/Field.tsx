@@ -46,7 +46,7 @@ export function Field({ label, inputId, size, onChange, ...rest }: FieldProps): 
   const resolvedId = inputId ?? generatedId;
 
   return (
-    <Group gap={LABEL_GAP} wrap="nowrap" align="center">
+    <Group gap={LABEL_GAP} wrap="wrap" align="center" maw="100%" miw={0}>
       <Text component="label" htmlFor={resolvedId} size="xs" c="dimmed" textWrap="nowrap">
         {label}
       </Text>
@@ -54,6 +54,8 @@ export function Field({ label, inputId, size, onChange, ...rest }: FieldProps): 
         {...rest}
         id={resolvedId}
         size="xs"
+        maw="100%"
+        miw={0}
         {...(size === undefined ? {} : { inputSize: String(size) })}
         {...(onChange === undefined
           ? {}

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { build as esbuildBuild, type Plugin as EsbuildPlugin } from "esbuild";
 import { defineConfig, type Plugin } from "vite";
@@ -11,6 +10,7 @@ import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
 import { resolveAppVersion } from "./src/cli/app-version.ts";
 import { APP_VERSION_FILE } from "./src/page/app-version.ts";
 import { gatewayRelay } from "./src/server/vite-plugin.ts";
+import { vanillaExtractPlugins } from "./vanilla-extract.ts";
 
 /** Base path the built site is served under: `/` locally, or `/<repo>/` on GitHub Pages via `BASE_PATH`. */
 function normalizeBasePath(raw: string | undefined): string {
@@ -258,7 +258,7 @@ export default defineConfig({
     shimPrelude(BASE_PATH),
     appVersion(BASE_PATH),
     shimPack(),
-    vanillaExtractPlugin(),
+    ...vanillaExtractPlugins(),
     react(),
   ],
   server: { host: "127.0.0.1" },

@@ -147,7 +147,7 @@ The repository is a bare-root pnpm workspace. Every workspace package is marked 
 
 ### UI stack and Storybook
 
-The chat page uses React 19, `@mantine/core`, `@mantine/hooks`, `@mantine/vanilla-extract`, and `@vanilla-extract/css` (Mantine theme in `apps/browser/src/page/theme.ts`, `themeToVars` tokens in `apps/browser/src/page/tokens.css.ts` following system light/dark mode, one `.css.ts` file per area). Lint rules in `apps/browser/src/page` forbid hand-written stylesheets, inline styles, and raw `button`, `input`, or `textarea` elements. Controls live in `apps/browser/src/page/controls` and page chrome in `apps/browser/src/page/shell`.
+The chat page uses React 19, `@mantine/core`, `@mantine/hooks`, `@mantine/vanilla-extract`, and `@vanilla-extract/css` (Mantine theme, `themeToVars` tokens, and light/dark CSS variables in `apps/browser/src/page/theme.ts`, layout styles in `apps/browser/src/page/page.css.ts`). Lint rules in `apps/browser/src/page` forbid hand-written stylesheets, inline styles, and raw `button`, `input`, or `textarea` elements. Controls live in `apps/browser/src/page/controls` and page chrome in `apps/browser/src/page/shell`.
 
 Every control and piece of page chrome has a Storybook story:
 

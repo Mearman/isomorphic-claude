@@ -1,14 +1,11 @@
 import { keyframes, style } from "@vanilla-extract/css";
-import { themeToVars } from "@mantine/vanilla-extract";
-import { theme } from "./theme.ts";
-
-const vars = themeToVars(theme);
+import { vars } from "./theme.ts";
 
 /** Responsive CSS grid for the page shell: single column on narrow viewports, 3:1 split above `sm`. */
 export const appGrid = style({
   display: "grid",
   gap: vars.spacing.md,
-  gridTemplateColumns: "1fr",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gridTemplateRows: "auto minmax(0, 1fr) auto",
   "@media": {
     [vars.largerThan("sm")]: {

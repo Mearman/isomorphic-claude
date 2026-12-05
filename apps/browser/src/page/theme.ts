@@ -10,9 +10,10 @@ import {
   type CSSVariablesResolver,
   type MantineColorsTuple,
 } from "@mantine/core";
+import { themeToVars } from "@mantine/vanilla-extract";
 
-/** The shade index of {@link TERRACOTTA} used as the primary accent in light mode (`#c15f3c`). */
-const LIGHT_ACCENT_SHADE = 6;
+/** The shade index of {@link TERRACOTTA} used as the primary accent in light mode (`#a84e30`, WCAG AA 5.54:1 with white). */
+const LIGHT_ACCENT_SHADE = 7;
 /** The shade index of {@link TERRACOTTA} used as the primary accent in dark mode (`#e07b55`). */
 const DARK_ACCENT_SHADE = 5;
 
@@ -76,6 +77,10 @@ export const theme = createTheme({
   components: {
     Button: Button.extend({
       defaultProps: { size: "xs" },
+      vars: (_theme, props) =>
+        props.variant === "filled"
+          ? { root: { "--button-color": "var(--mantine-primary-color-contrast)" } }
+          : { root: {} },
     }),
     Toggle: Toggle.extend({
       defaultProps: { size: "xs", autoWidth: true },
@@ -87,7 +92,7 @@ export const theme = createTheme({
     TextInput: TextInput.extend({
       defaultProps: { size: "xs" },
       styles: (_theme, props) =>
-        props.inputSize === undefined ? {} : { input: { width: "auto" } },
+        props.inputSize === undefined ? {} : { input: { width: "auto", maxWidth: "100%" } },
     }),
     InputBase: InputBase.extend({
       defaultProps: { size: "xs" },
@@ -104,6 +109,9 @@ export const theme = createTheme({
     }),
   },
 });
+
+/** Type-safe CSS variable references derived from {@link theme} for `.css.ts` modules. */
+export const vars = themeToVars(theme);
 
 /** Semantic light and dark surface, border, and status CSS variables injected by `MantineProvider`. */
 export const resolveThemeVariables: CSSVariablesResolver = () => ({
