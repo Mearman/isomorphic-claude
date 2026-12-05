@@ -9,6 +9,7 @@
     "node-shims": "workspace:*",
     "provider-idb": "workspace:*",
     "provider-memory": "workspace:*",
+    "provider-opfs": "workspace:*",
     "provider-remote": "workspace:*",
     "providers-contract": "workspace:*",
     "zod": "4.6.7"

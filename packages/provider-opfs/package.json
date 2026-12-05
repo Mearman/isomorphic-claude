@@ -1,0 +1,13 @@
+{
+  "name": "provider-opfs",
+  "description": "Origin Private File System provider for isomorphic-claude sessions",
+  "version": "0.1.0",
+  "dependencies": {
+    "providers-contract": "workspace:*"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}

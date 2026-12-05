@@ -6,6 +6,7 @@ import { runBridgeWorker } from "provider-remote/bridge-worker.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
 import { openSession } from "provider-idb/session.ts";
+import { openSession as openOpfsSession } from "provider-opfs/session.ts";
 import { heldLocations } from "../host/held.ts";
 import { describeError } from "./dump.ts";
 import { withHeldFiles } from "./held-files.ts";
@@ -20,10 +21,11 @@ async function machineFor(request: Readonly<Serve>): Promise<AsyncProvider> {
       await connect(request.machine.url, { token: request.machine.token }),
     );
   }
+  const host = { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount };
 
-  return openSession(request.session, {
-    host: { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount },
-  });
+  return request.storage === "opfs"
+    ? openOpfsSession(request.session, { host })
+    : openSession(request.session, { host });
 }
 
 /** The provider the process runs on: the machine the request names, with the credentials the page holds in memory beside its files. */

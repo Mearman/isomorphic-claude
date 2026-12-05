@@ -11,13 +11,25 @@ export const AGENT_PREFIX = "/agent";
 /** What a run's machine can be. */
 export type MachineKind = "memory" | "remote";
 
-/** The machine as typed: its kind, and for a sandbox agent its port and token. Held in page memory only and never part of a saved session. */
+/** Which persistent browser storage layer backs an in-memory session (`provider-idb` multi-tab default, or `provider-opfs`). */
+export type SessionStorageKind = "idb" | "opfs";
+
+/** The browser session storage kinds a person can pick, multi-tab IndexedDB first. */
+export const STORAGE_KINDS: readonly SessionStorageKind[] = ["idb", "opfs"];
+
+/** The machine as typed: its kind, optional browser storage backend for the in-memory machine, and for a sandbox agent its port and token. Held in page memory only and never part of a saved session. */
 export interface MachineChoice {
   readonly kind: MachineKind;
+  readonly storage?: SessionStorageKind;
   /** The loopback port the sandbox agent listens on, as typed. */
   readonly port: string;
   /** The agent's token, as typed. */
   readonly token: string;
+}
+
+/** The configured session storage for `choice`, defaulting to `"idb"`. */
+export function storageOf(choice: Pick<MachineChoice, "storage">): SessionStorageKind {
+  return choice.storage ?? "idb";
 }
 
 /** The machine of a page nobody has chosen one on: the in-memory one. */

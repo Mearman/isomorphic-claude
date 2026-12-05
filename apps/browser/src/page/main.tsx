@@ -8,6 +8,9 @@ import { appVersionSchema, buildKeyOf } from "./app-version.ts";
 import { applyAppUpdate, createUpdateChecker } from "./auto-update.ts";
 import { codeFromSearch } from "claude-runtime/host/scenario.ts";
 import { openSession } from "provider-idb/session.ts";
+import { supportsOpfs } from "provider-opfs/opfs-backend.ts";
+import { openSession as openOpfsSession } from "provider-opfs/session.ts";
+import type { SessionStorageKind } from "claude-runtime/host/machine.ts";
 import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
 import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
@@ -19,9 +22,17 @@ if (!(await ensureCrossOriginIsolation())) {
   const root = document.getElementById("root");
   if (root === null) throw new Error("index.html has no #root element");
   /** The session a tab opens is named in the address (`?session=name`); tabs with the same name share it. */
-  const sessionName = new URLSearchParams(window.location.search).get("session") ?? "default";
+  const searchParams = new URLSearchParams(window.location.search);
+  const sessionName = searchParams.get("session") ?? "default";
+  const wantsOpfs = searchParams.get("storage") === "opfs";
+  const openStored = async (
+    name: string,
+    storage: SessionStorageKind,
+  ): Promise<ReturnType<typeof createPageSession>> =>
+    createPageSession(storage === "opfs" ? await openOpfsSession(name) : await openSession(name));
+  const initialStorage: SessionStorageKind = wantsOpfs && (await supportsOpfs()) ? "opfs" : "idb";
   const [session, hasRelay] = await Promise.all([
-    openSession(sessionName).then(createPageSession),
+    openStored(sessionName, initialStorage),
     detectRelay(),
   ]);
   const appVersion = appVersionSchema.parse(rawAppVersion);
@@ -37,8 +48,9 @@ if (!(await ensureCrossOriginIsolation())) {
           loadCode={createPageLoader()}
           listReleases={createPageLister()}
           initialCode={codeFromSearch(window.location.search)}
+          initialStorage={initialStorage}
           session={session}
-          openSession={async (name) => createPageSession(await openSession(name))}
+          openSession={async (name, storage = initialStorage) => openStored(name, storage)}
           hasRelay={hasRelay}
           appVersion={appVersion}
           checkForUpdate={checkForUpdate}

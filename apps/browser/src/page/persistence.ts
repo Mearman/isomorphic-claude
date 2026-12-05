@@ -4,8 +4,38 @@
 import type { Files } from "claude-runtime/host/protocol.ts";
 import { isKeptPath, KEPT_ROOTS } from "claude-runtime/runner/dump.ts";
 import { isProviderError } from "providers-contract/errors.ts";
-import type { IdbProvider } from "provider-idb/session.ts";
 import type { Turn } from "./state.ts";
+
+/** File-system operations needed by {@link createPageSession} across IndexedDB, OPFS, and local directory sessions. */
+export interface SessionFileSystem {
+  readonly readFile: (request: Readonly<{ path: string }>) => Promise<Uint8Array<ArrayBuffer>>;
+  readonly writeFile: (
+    request: Readonly<{
+      path: string;
+      data: Uint8Array<ArrayBuffer>;
+      flag: "w" | "a" | "wx";
+      mode?: number;
+    }>,
+  ) => Promise<void>;
+  readonly mkdir: (
+    request: Readonly<{ path: string; recursive: boolean; mode?: number }>,
+  ) => Promise<string | undefined>;
+  readonly readdir: (
+    request: Readonly<{ path: string }>,
+  ) => Promise<readonly Readonly<{ name: string; type: string }>[]>;
+  readonly rm: (
+    request: Readonly<{ path: string; recursive: boolean; force: boolean }>,
+  ) => Promise<void>;
+  readonly onChange: (
+    listener: (event: Readonly<{ paths: readonly string[] }>) => void,
+  ) => () => void;
+}
+
+/** Provider connection wrapped by a {@link PageSession}. */
+export interface SessionProvider {
+  readonly id: string;
+  readonly fs: SessionFileSystem;
+}
 
 /** The directory of the page's own records; the CLI never sees it and it is never part of `Files`. */
 const PAGE_DIRECTORY = "/.page";
@@ -76,8 +106,8 @@ interface Saved {
   readonly sessionId: string | null;
 }
 
-/** The stored session of one `provider-idb` connection. */
-export function createPageSession(provider: IdbProvider): PageSession {
+/** The stored session of one persistent browser storage connection (`provider-idb` or `provider-opfs`). */
+export function createPageSession(provider: SessionProvider): PageSession {
   const { fs } = provider;
   let saved: Saved = { turns: [], sessionId: null };
   const keep = (next: Saved): void => {

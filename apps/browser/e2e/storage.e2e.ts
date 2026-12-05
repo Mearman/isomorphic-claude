@@ -20,6 +20,7 @@ const TAGS = {
   live: "[files-shared-during-a-run]",
   closed: "[tab-closed-other-continues]",
   reload: "[reload-resumes-session]",
+  opfs: "[opfs-session-persists]",
 } as const;
 
 /** The assertions of the storage flow, in the order they run. `--list` prints these; a run that does not reach one reports it failed. */
@@ -33,6 +34,7 @@ export const ASSERTIONS: readonly string[] = [
   `${TAGS.live} a tab shows a file another tab's run wrote while that run is still going`,
   `${TAGS.reload} a reloaded tab shows the transcript and files of the session`,
   `${TAGS.reload} the next message after the reload resumes the conversation`,
+  `${TAGS.opfs} an OPFS session writes files through tools and survives a reload`,
   "the pages raised no errors",
 ];
 
@@ -90,16 +92,24 @@ export async function runStorage(): Promise<Outcome[]> {
   };
   // The last mock walks the four tool calls and then holds its next reply, so its run is still going when a tab looks.
   const harness = await startHarness({
-    mock: ["tools", "text", "text", "text", { script: "tools", holdAfterResults: HELD_AFTER }],
+    mock: [
+      "tools",
+      "text",
+      "text",
+      "text",
+      { script: "tools", holdAfterResults: HELD_AFTER },
+      "tools",
+    ],
   });
   try {
-    const [tools, textB, textC, textD, held] = harness.mocks;
+    const [tools, textB, textC, textD, held, opfsTools] = harness.mocks;
     if (
       tools === undefined ||
       textB === undefined ||
       textC === undefined ||
       textD === undefined ||
-      held === undefined
+      held === undefined ||
+      opfsTools === undefined
     ) {
       throw new Error("the harness started fewer mocks than asked");
     }
@@ -229,6 +239,29 @@ export async function runStorage(): Promise<Outcome[]> {
       resumedStatus === "exit 0" && request !== undefined && request.messageCount > 1,
       `status "${resumedStatus}", first request carried ${String(request?.messageCount)} messages`,
     );
+
+    // An OPFS-backed session persists transcripts and tool writes across tabs and reloads.
+    const tabOpfs = await tabA.openTab("?session=opfs1&storage=opfs");
+    const tabOpfsPeer = await tabA.openTab("?session=opfs1&storage=opfs");
+    errors.push(...tabOpfs.errors, ...tabOpfsPeer.errors);
+    const opfsStatus = await run(tabOpfs.page, opfsTools.port, "from opfs");
+    const opfsPeerTranscript = await poll(tabOpfsPeer.page, "output", ["from opfs"]);
+    const opfsPeerFiles = await poll(tabOpfsPeer.page, "files", ["/work/b.txt"]);
+    await tabOpfsPeer.page.close();
+    await tabOpfs.page.reload();
+    const opfsTranscriptAfterReload = await poll(tabOpfs.page, "output", ["from opfs"]);
+    const opfsFilesAfterReload = await poll(tabOpfs.page, "files", ["/work/b.txt"]);
+    check(
+      `${TAGS.opfs} an OPFS session writes files through tools and survives a reload`,
+      opfsStatus === "exit 0" &&
+        opfsPeerTranscript &&
+        opfsPeerFiles &&
+        opfsTranscriptAfterReload &&
+        opfsFilesAfterReload,
+      `status "${opfsStatus}", peerTranscript ${String(opfsPeerTranscript)}, peerFiles ${String(opfsPeerFiles)}, transcript ${String(opfsTranscriptAfterReload)}, files ${String(opfsFilesAfterReload)}`,
+    );
+    await tabOpfs.page.close();
+
     check("the pages raised no errors", errors.length === 0, errors.join(" | ") || "none");
   } finally {
     await harness.close();

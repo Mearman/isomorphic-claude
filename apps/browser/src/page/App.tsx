@@ -34,7 +34,7 @@ import { StageError, type LatestStage } from "claude-runtime/latest/errors.ts";
 import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import { describeLoading } from "./latest/source.ts";
 import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
-import { machineOf } from "claude-runtime/host/machine.ts";
+import { machineOf, storageOf, type SessionStorageKind } from "claude-runtime/host/machine.ts";
 
 /** The properties of the {@link App}. */
 export interface AppProps {
@@ -46,8 +46,10 @@ export interface AppProps {
   readonly initialCode?: CodeChoice;
   /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
   readonly session?: PageSession;
+  /** Storage backend the initial session opened with (`"idb"` default, or `"opfs"`). */
+  readonly initialStorage?: SessionStorageKind;
   /** Opens the stored session called `name`, for a session this tab starts beside the first; without it the tab holds one session. */
-  readonly openSession?: (name: string) => Promise<PageSession>;
+  readonly openSession?: (name: string, storage?: SessionStorageKind) => Promise<PageSession>;
   /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
   readonly hasRelay?: boolean;
   /** Running build and release metadata embedded in the page, shown in the header. */
@@ -133,6 +135,7 @@ export function App({
   loadCode,
   listReleases,
   initialCode,
+  initialStorage,
   session: firstSession,
   openSession,
   hasRelay,
@@ -145,6 +148,7 @@ export function App({
     reduce,
     {
       ...(initialCode === undefined ? {} : { code: initialCode }),
+      ...(initialStorage === undefined ? {} : { storage: initialStorage }),
       ...(firstSession === undefined ? {} : { name: firstSession.id }),
       ...(hasRelay === undefined ? {} : { hasRelay }),
     },
@@ -326,7 +330,7 @@ export function App({
   const startSession = (): void => {
     if (openSession === undefined || state.loading !== null) return;
     const name = `${state.name.replace(/-s[0-9a-z]+$/u, "")}-s${Date.now().toString(BASE_36)}`;
-    void openSession(name).then((store) => {
+    void openSession(name, storageOf(state.machine)).then((store) => {
       setStores((earlier) => new Map(earlier).set(name, store));
       stored.current = "";
       clock.current += 1;
@@ -527,7 +531,25 @@ export function App({
             machine={{
               settings: state.machine,
               onChange: (patch) => {
+                const nextStorage = patch.storage;
+                const prevStorage = storageOf(state.machine);
                 dispatch({ type: "machine", patch });
+                if (
+                  nextStorage !== undefined &&
+                  nextStorage !== prevStorage &&
+                  openSession !== undefined &&
+                  !running
+                ) {
+                  void openSession(state.name, nextStorage).then(
+                    (store) => {
+                      setStores((earlier) => new Map(earlier).set(state.name, store));
+                      stored.current = "";
+                      clock.current += 1;
+                      setRestored(true);
+                    },
+                    () => undefined,
+                  );
+                }
               },
             }}
             code={{

@@ -12,6 +12,7 @@
     "esbuild-wasm": "0.28.2",
     "node-shims": "workspace:*",
     "provider-idb": "workspace:*",
+    "provider-opfs": "workspace:*",
     "provider-remote": "workspace:*",
     "providers-contract": "workspace:*",
     "react": "19.3.1",

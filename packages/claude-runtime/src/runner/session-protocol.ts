@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { filesSchema, remoteMachineSchema, scenarioSchema } from "../host/protocol.ts";
+import {
+  filesSchema,
+  remoteMachineSchema,
+  scenarioSchema,
+  sessionStorageSchema,
+} from "../host/protocol.ts";
 
 /** What either kind of serve request carries of the credentials the page holds (see `host/held.ts`): the files by held name, and the run's variables that move their locations, so the thread finds the directories they belong in on the machine. */
 const heldSchema = z.object({
@@ -11,6 +16,7 @@ const heldSchema = z.object({
 export const serveSessionSchema = heldSchema.extend({
   type: z.literal("serve"),
   session: z.string(),
+  storage: sessionStorageSchema.optional(),
   env: z.record(z.string(), z.string()),
   cwd: z.string(),
   cpuCount: z.number(),

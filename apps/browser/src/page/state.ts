@@ -23,7 +23,13 @@ import {
   type Options,
   type RunScenario,
 } from "claude-runtime/host/scenario.ts";
-import { machineOf, memoryMachine, type MachineChoice } from "claude-runtime/host/machine.ts";
+import {
+  machineOf,
+  memoryMachine,
+  storageOf,
+  type MachineChoice,
+  type SessionStorageKind,
+} from "claude-runtime/host/machine.ts";
 import { sessionIdOf } from "./output.ts";
 import {
   answerPermission,
@@ -165,7 +171,13 @@ export function initialState({
   code = defaultCode,
   name = "default",
   hasRelay = true,
-}: Readonly<{ code?: CodeChoice; name?: string; hasRelay?: boolean }> = {}): State {
+  storage,
+}: Readonly<{
+  code?: CodeChoice;
+  name?: string;
+  hasRelay?: boolean;
+  storage?: SessionStorageKind;
+}> = {}): State {
   return {
     name,
     turns: [],
@@ -177,7 +189,7 @@ export function initialState({
     credential: hasRelay ? noCredential : { kind: "apiKey", value: "" },
     hasRelay,
     held: {},
-    machine: memoryMachine,
+    machine: storage === undefined ? memoryMachine : { ...memoryMachine, storage },
     code,
     loading: null,
     source: null,
@@ -349,7 +361,14 @@ function send(state: State, origin: string, session: string | undefined): State 
         }),
         held: state.held,
         // A sandbox agent's files are its own, so the run does not use the session's.
-        ...(machine === undefined ? (session === undefined ? {} : { session }) : { machine }),
+        ...(machine === undefined
+          ? session === undefined
+            ? {}
+            : {
+                session,
+                ...(storageOf(state.machine) === "opfs" ? { storage: "opfs" as const } : {}),
+              }
+          : { machine }),
       },
     },
   };

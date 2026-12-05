@@ -326,6 +326,9 @@ importers:
       provider-idb:
         specifier: workspace:*
         version: link:../../packages/provider-idb
+      provider-opfs:
+        specifier: workspace:*
+        version: link:../../packages/provider-opfs
       provider-remote:
         specifier: workspace:*
         version: link:../../packages/provider-remote
@@ -430,6 +433,9 @@ importers:
       provider-memory:
         specifier: workspace:*
         version: link:../provider-memory
+      provider-opfs:
+        specifier: workspace:*
+        version: link:../provider-opfs
       provider-remote:
         specifier: workspace:*
         version: link:../provider-remote
@@ -527,6 +533,12 @@ importers:
         version: link:../providers-contract
 
   packages/provider-node:
+    dependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+
+  packages/provider-opfs:
     dependencies:
       providers-contract:
         specifier: workspace:*

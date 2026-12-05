@@ -23,9 +23,21 @@ describe("MachineControl", () => {
       <MachineControl machine={{ ...memoryMachine, kind: "remote" }} onChange={ignore} />,
     );
 
+    expect(document.getElementById("machine-storage")).toBeNull();
     expect(document.getElementById("machine-port")).toHaveProperty("type", "text");
     expect(document.getElementById("machine-token")).toHaveProperty("type", "password");
     expect(screen.getByText("agent token")).toBeTruthy();
+  });
+
+  it("shows the storage selector for the in-memory machine and reports storage changes", async () => {
+    const onChange = vi.fn<(patch: Partial<MachineChoice>) => void>();
+    renderWithMantine(<MachineControl machine={memoryMachine} onChange={onChange} />);
+
+    expect(document.getElementById("machine-storage")).not.toBeNull();
+    await userEvent.click(document.getElementById("machine-storage") ?? document.body);
+    await userEvent.click(await screen.findByRole("option", { name: "opfs" }));
+
+    expect(onChange).toHaveBeenCalledWith({ storage: "opfs" });
   });
 
   it("reports the kind picked, the port and the token typed as separate changes", async () => {
