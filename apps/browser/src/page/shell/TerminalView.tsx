@@ -57,6 +57,7 @@ export function TerminalView({ link, onSignInUrl }: TerminalViewProps): ReactEle
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
     let tail = "";
+    let lastSignInUrl: string | undefined;
     const typed = terminal.onData((data) => {
       link.input.send({ type: "input", data: encoder.encode(data) });
     });
@@ -66,7 +67,10 @@ export function TerminalView({ link, onSignInUrl }: TerminalViewProps): ReactEle
       if (chunk !== "") {
         tail = `${tail}${chunk}`.slice(-OUTPUT_SCAN_TAIL);
         const signInUrl = extractSignInUrlFromOutput(tail);
-        if (signInUrl !== undefined) signInHandler.current?.(signInUrl);
+        if (signInUrl !== undefined && signInUrl !== lastSignInUrl) {
+          lastSignInUrl = signInUrl;
+          signInHandler.current?.(signInUrl);
+        }
       }
     });
     terminal.focus();
@@ -79,5 +83,5 @@ export function TerminalView({ link, onSignInUrl }: TerminalViewProps): ReactEle
     };
   }, [link]);
 
-  return <Box id="terminal" ref={host} className={scrollPane} />;
+  return <Box id="terminal" ref={host} className={scrollPane} flex={1} miw={0} />;
 }

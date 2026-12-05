@@ -546,8 +546,6 @@ export function App({
               ) : null
             }
           />
-        ) : !hasPaneBanner ? (
-          <TerminalView key={terminal.run} link={terminal} onSignInUrl={handleTerminalSignInUrl} />
         ) : (
           <Stack gap="sm" miw={0} mih={0}>
             {loadProgress}
