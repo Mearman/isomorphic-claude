@@ -3,6 +3,7 @@
  */
 import { init, parse, type ImportSpecifier } from "es-module-lexer";
 import { BINARY_ASSET_PATTERN, TEXT_ASSET_PATTERN, toBase64 } from "../build/embedded-assets.ts";
+import { classifyOffsetsInFunctions } from "./js-nesting.ts";
 import { KNOWN_SHIM_EXPORTS } from "./shim-exports.ts";
 
 const BUNFS_PREFIX = "/$bunfs/";
@@ -169,6 +170,117 @@ interface TextEdit {
   readonly text: string;
 }
 
+/** Options for {@link createCycleSafeHoistDecider}. */
+export interface CycleSafeHoistOptions {
+  /** Reads the UTF-8 source of an embedded ESM chunk by virtual `/$bunfs/...` path, or returns undefined for non-ESM modules. */
+  readonly readSource: (modulePath: string) => string | undefined;
+  /** All embedded paths in the executable. */
+  readonly knownModules: ReadonlySet<string>;
+}
+
+/**
+ * Builds an incremental cycle detector across static `import`/`export ... from` edges and previously hoisted `import.meta.require` edges so lazy requires never create a circular ESM evaluation graph while synchronous top-level requires still hoist.
+ */
+export function createCycleSafeHoistDecider({
+  readSource,
+  knownModules,
+}: Readonly<CycleSafeHoistOptions>): (
+  fromModule: string,
+  targetModule: string,
+  topLevel?: boolean,
+) => boolean {
+  const staticDepsCache = new Map<string, readonly string[]>();
+  const hoistedEdges = new Map<string, Set<string>>();
+  const deferredEdges = new Map<string, Set<string>>();
+
+  const getStaticDeps = (modulePath: string): readonly string[] => {
+    const cached = staticDepsCache.get(modulePath);
+    if (cached !== undefined) return cached;
+    const source = readSource(modulePath);
+    if (source === undefined) {
+      staticDepsCache.set(modulePath, []);
+
+      return [];
+    }
+    const [imports] = parse(source);
+    const deps: string[] = [];
+    const seen = new Set<string>();
+    for (const imp of imports) {
+      if (imp.d !== STATIC_IMPORT || imp.n === undefined) continue;
+      if (!imp.n.startsWith(BUNFS_PREFIX) && !imp.n.startsWith(".")) continue;
+      const resolved = resolveBunfsPath(modulePath, imp.n, knownModules);
+      if (resolved !== undefined && !seen.has(resolved)) {
+        seen.add(resolved);
+        deps.push(resolved);
+      }
+    }
+    staticDepsCache.set(modulePath, deps);
+
+    return deps;
+  };
+
+  const canReach = (start: string, target: string): boolean => {
+    if (start === target) return true;
+    const visited = new Set<string>([start]);
+    const stack: string[] = [start];
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (current === undefined) break;
+      for (const next of getStaticDeps(current)) {
+        if (next === target) return true;
+        if (!visited.has(next)) {
+          visited.add(next);
+          stack.push(next);
+        }
+      }
+      const extra = hoistedEdges.get(current);
+      if (extra === undefined) continue;
+      for (const next of extra) {
+        if (next === target) return true;
+        if (!visited.has(next)) {
+          visited.add(next);
+          stack.push(next);
+        }
+      }
+    }
+
+    return false;
+  };
+
+  const recordHoisted = (fromModule: string, targetModule: string): void => {
+    let allowed = hoistedEdges.get(fromModule);
+    if (allowed === undefined) {
+      allowed = new Set<string>();
+      hoistedEdges.set(fromModule, allowed);
+    }
+    allowed.add(targetModule);
+  };
+
+  return (fromModule: string, targetModule: string, topLevel = false): boolean => {
+    if (topLevel) {
+      deferredEdges.get(fromModule)?.delete(targetModule);
+      recordHoisted(fromModule, targetModule);
+
+      return true;
+    }
+    if (hoistedEdges.get(fromModule)?.has(targetModule) === true) return true;
+    if (deferredEdges.get(fromModule)?.has(targetModule) === true) return false;
+    if (canReach(targetModule, fromModule)) {
+      let blocked = deferredEdges.get(fromModule);
+      if (blocked === undefined) {
+        blocked = new Set<string>();
+        deferredEdges.set(fromModule, blocked);
+      }
+      blocked.add(targetModule);
+
+      return false;
+    }
+    recordHoisted(fromModule, targetModule);
+
+    return true;
+  };
+}
+
 /** Parameters of {@link rewriteChunkModule}. */
 export interface RewriteChunkOptions {
   /** Decoded JS source of one `/$bunfs/` ESM chunk. */
@@ -183,6 +295,8 @@ export interface RewriteChunkOptions {
   readonly knownModules: ReadonlySet<string>;
   /** Paths of embedded modules with `format === "esm"`. */
   readonly knownEsmModules?: ReadonlySet<string>;
+  /** Decides whether hoisting `resolvedPath` into a top-level static `import *` stays cycle-free. Defaults to always hoisting. */
+  readonly shouldHoistRequire?: (resolvedPath: string, topLevel: boolean) => boolean;
 }
 
 /** Result of {@link rewriteChunkModule}. */
@@ -218,11 +332,22 @@ function metaExpressionEdit(
     directory: string;
     knownModules: ReadonlySet<string>;
     knownEsmModules: ReadonlySet<string>;
+    shouldHoistRequire: ((resolvedPath: string) => boolean) | undefined;
     allocateHoisted: (resolvedPath: string) => string;
+    allocateDeferred: (resolvedPath: string) => string;
   }>,
 ): TextEdit | undefined {
-  const { source, imp, modulePath, directory, knownModules, knownEsmModules, allocateHoisted } =
-    context;
+  const {
+    source,
+    imp,
+    modulePath,
+    directory,
+    knownModules,
+    knownEsmModules,
+    shouldHoistRequire,
+    allocateHoisted,
+    allocateDeferred,
+  } = context;
   const tail = source.slice(imp.se);
   const dirMatch = META_DIRNAME.exec(tail);
   if (dirMatch !== null) {
@@ -252,10 +377,15 @@ function metaExpressionEdit(
   ) {
     const resolved = resolveBunfsPath(modulePath, specifier, knownModules);
     if (resolved !== undefined && isHoistableEsmTarget(resolved, knownEsmModules)) {
+      const text =
+        shouldHoistRequire?.(resolved) === false
+          ? allocateDeferred(resolved)
+          : allocateHoisted(resolved);
+
       return {
         start: imp.ss,
         end: imp.se + callMatch[0].length,
-        text: allocateHoisted(resolved),
+        text,
       };
     }
   }
@@ -264,15 +394,87 @@ function metaExpressionEdit(
 }
 
 /**
+ * Precomputes hoist-vs-defer decisions for all hoistable `import.meta.require` targets in a chunk, evaluating synchronous top-level requirements before lazy-only targets.
+ */
+function buildHoistDecisions(
+  context: Readonly<{
+    source: string;
+    imports: readonly ImportSpecifier[];
+    modulePath: string;
+    knownModules: ReadonlySet<string>;
+    knownEsmModules: ReadonlySet<string>;
+    shouldHoistRequire: ((resolvedPath: string, topLevel: boolean) => boolean) | undefined;
+  }>,
+): ReadonlyMap<string, boolean> {
+  const { source, imports, modulePath, knownModules, knownEsmModules, shouldHoistRequire } =
+    context;
+  const decisions = new Map<string, boolean>();
+  if (shouldHoistRequire === undefined) return decisions;
+
+  const sites: { readonly resolvedPath: string; readonly offset: number }[] = [];
+  for (const imp of imports) {
+    if (imp.d !== IMPORT_META_DYNAMIC) continue;
+    const tail = source.slice(imp.se);
+    if (META_REQUIRE_PREFIX.exec(tail) === null) continue;
+    const callMatch = META_REQUIRE_CALL.exec(tail);
+    const specifier = callMatch?.[2];
+    if (
+      specifier === undefined ||
+      (!specifier.startsWith(BUNFS_PREFIX) && !specifier.startsWith("."))
+    ) {
+      continue;
+    }
+    const resolved = resolveBunfsPath(modulePath, specifier, knownModules);
+    if (resolved !== undefined && isHoistableEsmTarget(resolved, knownEsmModules)) {
+      sites.push({ resolvedPath: resolved, offset: imp.ss });
+    }
+  }
+  if (sites.length === 0) return decisions;
+
+  const inFunction = classifyOffsetsInFunctions(
+    source,
+    sites.map((site) => site.offset),
+  );
+  const topLevelTargets = new Set<string>();
+  const allTargets = new Set<string>();
+  for (const site of sites) {
+    allTargets.add(site.resolvedPath);
+    if (inFunction.get(site.offset) !== true) {
+      topLevelTargets.add(site.resolvedPath);
+    }
+  }
+  for (const target of topLevelTargets) {
+    decisions.set(target, shouldHoistRequire(target, true));
+  }
+  for (const target of allTargets) {
+    if (!topLevelTargets.has(target)) {
+      decisions.set(target, shouldHoistRequire(target, false));
+    }
+  }
+
+  return decisions;
+}
+
+/**
  * Rewrites one Bun standalone ESM chunk into browser-loadable ESM using `es-module-lexer` spans.
  */
 export function rewriteChunkModule(options: Readonly<RewriteChunkOptions>): RewrittenChunk {
-  const { source, modulePath, basePrefix, shimPrefix, knownModules } = options;
+  const { source, modulePath, basePrefix, shimPrefix, knownModules, shouldHoistRequire } = options;
   const knownEsmModules = options.knownEsmModules ?? knownModules;
   const [imports] = parse(source);
+  const hoistDecisions = buildHoistDecisions({
+    source,
+    imports,
+    modulePath,
+    knownModules,
+    knownEsmModules,
+    shouldHoistRequire,
+  });
   const edits: TextEdit[] = [];
   const hoistedByPath = new Map<string, string>();
   const hoistedLines: string[] = [];
+  const deferredByPath = new Map<string, string>();
+  const deferredLines: string[] = [];
   const missing = new Set<string>();
   const directory = posixDirname(modulePath);
 
@@ -287,6 +489,19 @@ export function rewriteChunkModule(options: Readonly<RewriteChunkOptions>): Rewr
     return binding;
   };
 
+  const allocateDeferred = (resolvedPath: string): string => {
+    const existing = deferredByPath.get(resolvedPath);
+    if (existing !== undefined) return existing;
+    const expr = `globalThis.__BUN_REQUIRE(${JSON.stringify(resolvedPath)})`;
+    deferredByPath.set(resolvedPath, expr);
+    const targetUrl = `${basePrefix}${bunfsSubpath(resolvedPath)}`;
+    deferredLines.push(
+      `globalThis.__BUN_DEFER_REQUIRE?.(${JSON.stringify(resolvedPath)}, ${JSON.stringify(targetUrl)});`,
+    );
+
+    return expr;
+  };
+
   for (const imp of imports) {
     if (imp.d === IMPORT_META_DYNAMIC) {
       const edit = metaExpressionEdit({
@@ -296,40 +511,50 @@ export function rewriteChunkModule(options: Readonly<RewriteChunkOptions>): Rewr
         directory,
         knownModules,
         knownEsmModules,
+        shouldHoistRequire: (resolved) => hoistDecisions.get(resolved) ?? true,
         allocateHoisted,
+        allocateDeferred,
       });
       if (edit !== undefined) edits.push(edit);
       continue;
     }
 
-    if ((imp.d === STATIC_IMPORT || imp.d >= 0) && imp.n !== undefined) {
-      const specifier = imp.n;
-      let rewritten: string;
-      if (specifier.startsWith(BUNFS_PREFIX) || specifier.startsWith(".")) {
-        const resolved = resolveBunfsPath(modulePath, specifier, knownModules);
-        rewritten = resolved === undefined ? specifier : `${basePrefix}${bunfsSubpath(resolved)}`;
-      } else {
-        const normalized = specifier.replace(/^node:/u, "");
-        if (!(normalized in KNOWN_SHIM_EXPORTS)) {
-          missing.add(specifier);
-        }
-        rewritten = shimModuleUrl(
-          specifier,
-          shimPrefix,
-          imp.d === STATIC_IMPORT ? source.slice(imp.ss, imp.s) : "",
-        );
-      }
-      edits.push({
-        start: imp.s,
-        end: imp.e,
-        text: imp.d === STATIC_IMPORT ? rewritten : JSON.stringify(rewritten),
-      });
+    if (imp.d !== STATIC_IMPORT && imp.d < 0) continue;
+
+    if (imp.d >= 0) {
+      edits.push(
+        { start: imp.ss, end: imp.ss, text: "globalThis.__BUN_AFTER_IMPORT(" },
+        { start: imp.se, end: imp.se, text: ")" },
+      );
     }
+    if (imp.n === undefined) continue;
+
+    const specifier = imp.n;
+    let rewritten: string;
+    if (specifier.startsWith(BUNFS_PREFIX) || specifier.startsWith(".")) {
+      const resolved = resolveBunfsPath(modulePath, specifier, knownModules);
+      rewritten = resolved === undefined ? specifier : `${basePrefix}${bunfsSubpath(resolved)}`;
+    } else {
+      const normalized = specifier.replace(/^node:/u, "");
+      if (!(normalized in KNOWN_SHIM_EXPORTS)) {
+        missing.add(specifier);
+      }
+      rewritten = shimModuleUrl(
+        specifier,
+        shimPrefix,
+        imp.d === STATIC_IMPORT ? source.slice(imp.ss, imp.s) : "",
+      );
+    }
+    edits.push({
+      start: imp.s,
+      end: imp.e,
+      text: imp.d === STATIC_IMPORT ? rewritten : JSON.stringify(rewritten),
+    });
   }
 
   let output = source;
   if (edits.length > 0) {
-    edits.sort((left, right) => right.start - left.start);
+    edits.sort((left, right) => right.start - left.start || right.end - left.end);
     const pieces: string[] = [];
     let cursor = source.length;
     for (const edit of edits) {
@@ -341,8 +566,11 @@ export function rewriteChunkModule(options: Readonly<RewriteChunkOptions>): Rewr
     output = pieces.reverse().join("");
   }
 
+  const prefix = hoistedLines.length === 0 ? "" : `${hoistedLines.join("\n")}\n`;
+  const suffix = deferredLines.length === 0 ? "" : `\n${deferredLines.join("\n")}\n`;
+
   return {
-    code: hoistedLines.length === 0 ? output : `${hoistedLines.join("\n")}\n${output}`,
+    code: `${prefix}${output}${suffix}`,
     missing: [...missing].sort(),
   };
 }

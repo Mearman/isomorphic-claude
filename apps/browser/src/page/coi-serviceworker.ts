@@ -6,6 +6,7 @@ import { DOWNLOAD_CACHE_DIRECTORY } from "claude-runtime/latest/cache.ts";
 import {
   BUNFS_EXTENSIONS,
   bunfsSubpath,
+  createCycleSafeHoistDecider,
   initChunkLexer,
   renderAssetModule,
   renderShimModule,
@@ -47,6 +48,11 @@ interface MountedRelease {
   readonly modules: ReadonlyMap<string, BunModule>;
   readonly knownModules: ReadonlySet<string>;
   readonly knownEsmModules: ReadonlySet<string>;
+  readonly shouldHoistRequire: (
+    fromModule: string,
+    targetModule: string,
+    topLevel: boolean,
+  ) => boolean;
   readonly rewritten: Map<string, string>;
 }
 
@@ -156,6 +162,7 @@ async function readOpfsDownloadBinary(key: string): Promise<Uint8Array> {
 async function buildMountedRelease(binary: Uint8Array): Promise<MountedRelease> {
   await initChunkLexer();
   const graph = extractBunGraph(binary);
+  const decoder = new TextDecoder();
   const modules = new Map<string, BunModule>();
   const knownModules = new Set<string>();
   const knownEsmModules = new Set<string>();
@@ -165,12 +172,21 @@ async function buildMountedRelease(binary: Uint8Array): Promise<MountedRelease> 
     if (mod.format === "esm") knownEsmModules.add(mod.name);
   }
   const entryName = graph.modules[graph.entryPointId]?.name ?? `${BUNFS_PREFIX}root/cli`;
+  const shouldHoistRequire = createCycleSafeHoistDecider({
+    readSource: (modulePath) => {
+      const mod = modules.get(modulePath);
+
+      return mod?.format === "esm" ? decoder.decode(mod.bytes) : undefined;
+    },
+    knownModules,
+  });
 
   return {
     entrySubpath: bunfsSubpath(entryName),
     modules,
     knownModules,
     knownEsmModules,
+    shouldHoistRequire,
     rewritten: new Map<string, string>(),
   };
 }
@@ -251,7 +267,7 @@ async function handleBunfsRequest(url: URL, bunfsPrefix: string, scope: string):
     const entryImport = `./${release.entrySubpath}`;
 
     return jsResponse(
-      `await import(${JSON.stringify(preludeUrl)});\nawait import(${JSON.stringify(entryImport)});\n`,
+      `await import(${JSON.stringify(preludeUrl)});\nawait globalThis.__BUN_AFTER_IMPORT(import(${JSON.stringify(entryImport)}));\n`,
     );
   }
 
@@ -282,6 +298,8 @@ async function handleBunfsRequest(url: URL, bunfsPrefix: string, scope: string):
         shimPrefix: `${releasePrefix}${SHIM_SEGMENT.slice(0, -1)}`,
         knownModules: release.knownModules,
         knownEsmModules: release.knownEsmModules,
+        shouldHoistRequire: (target, topLevel) =>
+          release.shouldHoistRequire(embedded.name, target, topLevel),
       }).code;
     }
     release.rewritten.set(embedded.name, rendered);
