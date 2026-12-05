@@ -598,6 +598,19 @@ importers:
         specifier: workspace:*
         version: link:../provider-node
 
+  packages/provider-unkernel:
+    dependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+    devDependencies:
+      provider-memory:
+        specifier: workspace:*
+        version: link:../provider-memory
+      unkernel:
+        specifier: 0.2.0-261127-3b71fa5
+        version: 0.2.0-261127-3b71fa5
+
   packages/providers-contract:
     dependencies:
       zod:
@@ -4922,6 +4935,11 @@ packages:
   universalify@2.0.1:
     resolution: {integrity: sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==}
     engines: {node: '>= 10.0.0'}
+
+  unkernel@0.2.0-261127-3b71fa5:
+    resolution: {integrity: sha512-GoHaEnhdJkK9JNU2q8uy1VYjhdnZrolQxPPpQIPr4wQQzK0PjICIOkvwSBo/PuEj8J0r4ygMHTKFEvJKsTRi8A==}
+    engines: {node: '>=24'}
+    hasBin: true
 
   update-browserslist-db@1.3.4:
     resolution: {integrity: sha512-t8wonIOdQyOjtPd2VktlBu6QjTVTks6v8bSi7kd0r2Vll8TK1JYDZtRRdbmCHOAMphkZgrzK+L+vXK4pyZ8t4A==}
@@ -9922,6 +9940,8 @@ snapshots:
   universal-user-agent@7.0.3: {}
 
   universalify@2.0.1: {}
+
+  unkernel@0.2.0-261127-3b71fa5: {}
 
   update-browserslist-db@1.3.4(browserslist@4.29.5):
     dependencies:

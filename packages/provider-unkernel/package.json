@@ -1,0 +1,25 @@
+{
+  "name": "provider-unkernel",
+  "description": "Opt-in Unkernel Linux 7.x Dedicated Worker execution provider implementing providers-contract",
+  "version": "0.1.0",
+  "dependencies": {
+    "providers-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "provider-memory": "workspace:*",
+    "unkernel": "0.2.0-261127-3b71fa5"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "peerDependencies": {
+    "unkernel": ">=0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "unkernel": {
+      "optional": true
+    }
+  },
+  "private": true,
+  "type": "module"
+}
