@@ -11,6 +11,7 @@
     "claude-runtime": "workspace:*",
     "esbuild-wasm": "0.28.2",
     "node-shims": "workspace:*",
+    "provider-fsa": "workspace:*",
     "provider-idb": "workspace:*",
     "provider-opfs": "workspace:*",
     "provider-remote": "workspace:*",

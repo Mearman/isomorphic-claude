@@ -323,6 +323,9 @@ importers:
       node-shims:
         specifier: workspace:*
         version: link:../../packages/node-shims
+      provider-fsa:
+        specifier: workspace:*
+        version: link:../../packages/provider-fsa
       provider-idb:
         specifier: workspace:*
         version: link:../../packages/provider-idb
@@ -427,6 +430,9 @@ importers:
       node-shims:
         specifier: workspace:*
         version: link:../node-shims
+      provider-fsa:
+        specifier: workspace:*
+        version: link:../provider-fsa
       provider-idb:
         specifier: workspace:*
         version: link:../provider-idb
@@ -512,6 +518,22 @@ importers:
       provider-node:
         specifier: workspace:*
         version: link:../provider-node
+
+  packages/provider-fsa:
+    dependencies:
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+    devDependencies:
+      fake-indexeddb:
+        specifier: 6.2.8
+        version: 6.2.8
+      provider-memory:
+        specifier: workspace:*
+        version: link:../provider-memory
+      provider-remote:
+        specifier: workspace:*
+        version: link:../provider-remote
 
   packages/provider-idb:
     dependencies:

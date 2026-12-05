@@ -25,6 +25,10 @@ export interface OptionsProps {
   readonly machine?: {
     readonly settings: MachineChoice;
     readonly onChange: (patch: Partial<MachineChoice>) => void;
+    readonly hasLocalDirectory?: boolean;
+    readonly localPermission?: "none" | "granted" | "prompt" | "denied";
+    readonly onChooseDirectory?: () => void;
+    readonly onGrantDirectory?: () => void;
   };
   /** The version control; without it the row has none and the page's own choice stands. */
   readonly code?: {
@@ -119,7 +123,22 @@ export function Options({
         }}
       />
       {machine === undefined ? null : (
-        <MachineControl machine={machine.settings} onChange={machine.onChange} />
+        <MachineControl
+          machine={machine.settings}
+          onChange={machine.onChange}
+          {...(machine.hasLocalDirectory === undefined
+            ? {}
+            : { hasLocalDirectory: machine.hasLocalDirectory })}
+          {...(machine.localPermission === undefined
+            ? {}
+            : { localPermission: machine.localPermission })}
+          {...(machine.onChooseDirectory === undefined
+            ? {}
+            : { onChooseDirectory: machine.onChooseDirectory })}
+          {...(machine.onGrantDirectory === undefined
+            ? {}
+            : { onGrantDirectory: machine.onGrantDirectory })}
+        />
       )}
       {code === undefined ? null : (
         <VersionControl
@@ -132,7 +151,9 @@ export function Options({
       <span id="machine-note">
         {remote
           ? "The tools run on the sandbox agent's machine: its own files, shell, git and programs, not the files on the right."
-          : "No real shell, git, node or network: the CLI sees only the files on the right."}{" "}
+          : machine?.settings.kind === "local"
+            ? "No real shell, git, node or network: the CLI reads and edits your chosen local directory at /work."
+            : "No real shell, git, node or network: the CLI sees only the files on the right."}{" "}
         Each message is a new process that resumes the conversation.
         {hasRelay
           ? ""

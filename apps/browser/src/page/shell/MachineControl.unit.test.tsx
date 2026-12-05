@@ -54,4 +54,35 @@ describe("MachineControl", () => {
     expect(onChange).toHaveBeenCalledWith({ token: "t" });
     expect(onChange).toHaveBeenCalledWith({ kind: "memory" });
   });
+
+  it("hides the local directory option when unsupported", async () => {
+    renderWithMantine(
+      <MachineControl machine={memoryMachine} hasLocalDirectory={false} onChange={ignore} />,
+    );
+    await userEvent.click(document.getElementById("machine-kind") ?? document.body);
+
+    expect(screen.queryByRole("option", { name: "local" })).toBeNull();
+  });
+
+  it("exposes local directory controls when supported", async () => {
+    const onChoose = vi.fn<() => void>();
+    const onGrant = vi.fn<() => void>();
+    renderWithMantine(
+      <MachineControl
+        machine={{ ...memoryMachine, kind: "local", directoryName: "my-repo" }}
+        hasLocalDirectory={true}
+        localPermission="prompt"
+        onChooseDirectory={onChoose}
+        onGrantDirectory={onGrant}
+        onChange={ignore}
+      />,
+    );
+    await userEvent.click(document.getElementById("machine-kind") ?? document.body);
+    expect(await screen.findByRole("option", { name: "local" })).toBeTruthy();
+
+    await userEvent.click(document.getElementById("machine-directory") ?? document.body);
+    await userEvent.click(document.getElementById("machine-directory-grant") ?? document.body);
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    expect(onGrant).toHaveBeenCalledTimes(1);
+  });
 });

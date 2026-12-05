@@ -9,18 +9,19 @@ import type { RemoteMachine, Scenario } from "./protocol.ts";
 export const AGENT_PREFIX = "/agent";
 
 /** What a run's machine can be. */
-export type MachineKind = "memory" | "remote";
+export type MachineKind = "memory" | "local" | "remote";
 
-/** Which persistent browser storage layer backs an in-memory session (`provider-idb` multi-tab default, or `provider-opfs`). */
-export type SessionStorageKind = "idb" | "opfs";
+/** Which persistent browser storage layer backs an in-memory session (`provider-idb` multi-tab default, `provider-opfs`, or mounted `provider-fsa`). */
+export type SessionStorageKind = "idb" | "opfs" | "fsa";
 
-/** The browser session storage kinds a person can pick, multi-tab IndexedDB first. */
-export const STORAGE_KINDS: readonly SessionStorageKind[] = ["idb", "opfs"];
+/** The browser session storage kinds a person can pick for an in-memory machine, multi-tab IndexedDB first. */
+export const STORAGE_KINDS: readonly ("idb" | "opfs")[] = ["idb", "opfs"];
 
-/** The machine as typed: its kind, optional browser storage backend for the in-memory machine, and for a sandbox agent its port and token. Held in page memory only and never part of a saved session. */
+/** The machine as typed: its kind, optional browser storage backend, optional mounted local directory name, and for a sandbox agent its port and token. Held in page memory only and never part of a saved session. */
 export interface MachineChoice {
   readonly kind: MachineKind;
   readonly storage?: SessionStorageKind;
+  readonly directoryName?: string;
   /** The loopback port the sandbox agent listens on, as typed. */
   readonly port: string;
   /** The agent's token, as typed. */
@@ -28,7 +29,9 @@ export interface MachineChoice {
 }
 
 /** The configured session storage for `choice`, defaulting to `"idb"`. */
-export function storageOf(choice: Pick<MachineChoice, "storage">): SessionStorageKind {
+export function storageOf(choice: Pick<MachineChoice, "kind" | "storage">): SessionStorageKind {
+  if (choice.kind === "local") return "fsa";
+
   return choice.storage ?? "idb";
 }
 
@@ -37,13 +40,13 @@ export const memoryMachine: MachineChoice = { kind: "memory", port: "", token: "
 
 /**
  * The machine a run uses, from the typed choice and the page's origin.
- * @returns `undefined` for the in-memory machine, the sandbox agent to connect to, or the sentence to show when the port is not a whole number from 1024 to 65535 or the token is empty.
+ * @returns `undefined` for the in-memory or local-directory machine, the sandbox agent to connect to, or the sentence to show when the port is not a whole number from 1024 to 65535 or the token is empty.
  */
 export function machineOf(
   choice: MachineChoice,
   origin: string,
 ): RemoteMachine | undefined | string {
-  if (choice.kind === "memory") return undefined;
+  if (choice.kind !== "remote") return undefined;
   const port = Number(choice.port);
   if (!Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT) {
     return `the sandbox agent port is a number from ${String(MIN_PORT)} to ${String(MAX_PORT)}`;

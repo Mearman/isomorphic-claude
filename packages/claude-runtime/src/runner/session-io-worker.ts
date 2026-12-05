@@ -6,6 +6,8 @@ import { runBridgeWorker } from "provider-remote/bridge-worker.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
 import { openSession } from "provider-idb/session.ts";
+import { createMountedFileSystem } from "provider-fsa/mount.ts";
+import { openStoredDirectorySession } from "provider-fsa/session.ts";
 import { openSession as openOpfsSession } from "provider-opfs/session.ts";
 import { heldLocations } from "../host/held.ts";
 import { describeError } from "./dump.ts";
@@ -23,9 +25,29 @@ async function machineFor(request: Readonly<Serve>): Promise<AsyncProvider> {
   }
   const host = { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount };
 
-  return request.storage === "opfs"
-    ? openOpfsSession(request.session, { host })
-    : openSession(request.session, { host });
+  if (request.storage === "opfs") {
+    return openOpfsSession(request.session, { host });
+  }
+  if (request.storage === "fsa") {
+    const [base, local] = await Promise.all([
+      openSession(request.session, { host }),
+      openStoredDirectorySession(request.localId ?? request.session, { host }),
+    ]);
+    const mounted = createMountedFileSystem({
+      base: base.fs,
+      mountPath: request.cwd,
+      mounted: local.fs,
+    });
+
+    return {
+      fs: mounted,
+      exec: base.exec,
+      process: base.process,
+      net: base.net,
+    };
+  }
+
+  return openSession(request.session, { host });
 }
 
 /** The provider the process runs on: the machine the request names, with the credentials the page holds in memory beside its files. */

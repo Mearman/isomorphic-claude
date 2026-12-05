@@ -46,10 +46,28 @@ export interface AppProps {
   readonly initialCode?: CodeChoice;
   /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
   readonly session?: PageSession;
-  /** Storage backend the initial session opened with (`"idb"` default, or `"opfs"`). */
+  /** Storage backend the initial session opened with (`"idb"` default, `"opfs"`, or `"fsa"`). */
   readonly initialStorage?: SessionStorageKind;
   /** Opens the stored session called `name`, for a session this tab starts beside the first; without it the tab holds one session. */
   readonly openSession?: (name: string, storage?: SessionStorageKind) => Promise<PageSession>;
+  /** Whether the browser offers `window.showDirectoryPicker` (`false` in Firefox and Safari). */
+  readonly hasLocalDirectory?: boolean;
+  /** Prompts the person to pick a local directory for `sessionName` and mounts it at `/work`. */
+  readonly onPickDirectory?: (
+    sessionName: string,
+  ) => Promise<Readonly<{ name: string; session: PageSession }> | undefined>;
+  /** Restores a persisted directory handle for `sessionName`, requesting permission when `request` is true. */
+  readonly onRestoreDirectory?: (
+    sessionName: string,
+    request?: boolean,
+  ) => Promise<
+    | Readonly<{
+        name: string;
+        permission: "granted" | "prompt" | "denied";
+        session?: PageSession;
+      }>
+    | undefined
+  >;
   /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
   readonly hasRelay?: boolean;
   /** Running build and release metadata embedded in the page, shown in the header. */
@@ -138,6 +156,9 @@ export function App({
   initialStorage,
   session: firstSession,
   openSession,
+  hasLocalDirectory,
+  onPickDirectory,
+  onRestoreDirectory,
   hasRelay,
   appVersion,
   checkForUpdate,
@@ -167,6 +188,9 @@ export function App({
     readonly stage: LatestStage;
     readonly seconds: number;
   } | null>(null);
+  const [localPermission, setLocalPermission] = useState<"none" | "granted" | "prompt" | "denied">(
+    "none",
+  );
   useEffect(() => {
     if (loadingStage === null) return undefined;
     const startedAt = Date.now();
@@ -349,6 +373,9 @@ export function App({
   }, []);
   const send = (): void => {
     const origin = window.location.origin;
+    if (state.machine.kind === "local" && localPermission !== "granted") {
+      return;
+    }
     // The process works on the session's own files: a session that holds none yet is given the starting files first.
     const dispatchSend = (): void => {
       if (session === undefined) {
@@ -530,10 +557,90 @@ export function App({
             }}
             machine={{
               settings: state.machine,
+              ...(hasLocalDirectory === undefined ? {} : { hasLocalDirectory }),
+              localPermission,
+              onChooseDirectory: () => {
+                if (onPickDirectory === undefined || running) return;
+                void onPickDirectory(state.name).then(
+                  (picked) => {
+                    if (picked === undefined) return;
+                    setLocalPermission("granted");
+                    setStores((earlier) => new Map(earlier).set(state.name, picked.session));
+                    stored.current = "";
+                    clock.current += 1;
+                    setRestored(true);
+                    dispatch({
+                      type: "machine",
+                      patch: { kind: "local", directoryName: picked.name },
+                    });
+                  },
+                  () => undefined,
+                );
+              },
+              onGrantDirectory: () => {
+                if (onRestoreDirectory === undefined || running) return;
+                void onRestoreDirectory(state.name, true).then(
+                  (restoredDir) => {
+                    if (restoredDir === undefined) return;
+                    setLocalPermission(restoredDir.permission);
+                    if (restoredDir.session !== undefined) {
+                      const grantedSession = restoredDir.session;
+                      setStores((earlier) => new Map(earlier).set(state.name, grantedSession));
+                      stored.current = "";
+                      clock.current += 1;
+                      setRestored(true);
+                    }
+                    dispatch({
+                      type: "machine",
+                      patch: { kind: "local", directoryName: restoredDir.name },
+                    });
+                  },
+                  () => undefined,
+                );
+              },
               onChange: (patch) => {
                 const nextStorage = patch.storage;
                 const prevStorage = storageOf(state.machine);
                 dispatch({ type: "machine", patch });
+                if (patch.kind === "local" && onRestoreDirectory !== undefined && !running) {
+                  void onRestoreDirectory(state.name, false).then(
+                    (restoredDir) => {
+                      if (restoredDir === undefined) {
+                        setLocalPermission("none");
+
+                        return;
+                      }
+                      setLocalPermission(restoredDir.permission);
+                      if (restoredDir.session !== undefined) {
+                        const grantedSession = restoredDir.session;
+                        setStores((earlier) => new Map(earlier).set(state.name, grantedSession));
+                        stored.current = "";
+                        clock.current += 1;
+                        setRestored(true);
+                      }
+                      dispatch({
+                        type: "machine",
+                        patch: { directoryName: restoredDir.name },
+                      });
+                    },
+                    () => undefined,
+                  );
+
+                  return;
+                }
+                if (patch.kind === "memory" && openSession !== undefined && !running) {
+                  void openSession(state.name, nextStorage ?? prevStorage).then(
+                    (store) => {
+                      setStores((earlier) => new Map(earlier).set(state.name, store));
+                      stored.current = "";
+                      clock.current += 1;
+                      setRestored(true);
+                    },
+                    () => undefined,
+                  );
+
+                  return;
+                }
                 if (
                   nextStorage !== undefined &&
                   nextStorage !== prevStorage &&

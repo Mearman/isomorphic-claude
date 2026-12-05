@@ -364,10 +364,12 @@ function send(state: State, origin: string, session: string | undefined): State 
         ...(machine === undefined
           ? session === undefined
             ? {}
-            : {
-                session,
-                ...(storageOf(state.machine) === "opfs" ? { storage: "opfs" as const } : {}),
-              }
+            : storageOf(state.machine) === "fsa"
+              ? { session, storage: "fsa" as const, localId: session }
+              : {
+                  session,
+                  ...(storageOf(state.machine) === "opfs" ? { storage: "opfs" as const } : {}),
+                }
           : { machine }),
       },
     },

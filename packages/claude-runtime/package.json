@@ -7,6 +7,7 @@
     "esbuild": "0.28.2",
     "fflate": "0.8.3",
     "node-shims": "workspace:*",
+    "provider-fsa": "workspace:*",
     "provider-idb": "workspace:*",
     "provider-memory": "workspace:*",
     "provider-opfs": "workspace:*",

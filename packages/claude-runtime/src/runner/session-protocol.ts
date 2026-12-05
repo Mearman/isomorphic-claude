@@ -17,6 +17,7 @@ export const serveSessionSchema = heldSchema.extend({
   type: z.literal("serve"),
   session: z.string(),
   storage: sessionStorageSchema.optional(),
+  localId: z.string().optional(),
   env: z.record(z.string(), z.string()),
   cwd: z.string(),
   cpuCount: z.number(),

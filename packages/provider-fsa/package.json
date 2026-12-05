@@ -1,0 +1,18 @@
+{
+  "name": "provider-fsa",
+  "description": "File System Access API provider backed by a local FileSystemDirectoryHandle",
+  "version": "0.1.0",
+  "dependencies": {
+    "providers-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.8",
+    "provider-memory": "workspace:*",
+    "provider-remote": "workspace:*"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "private": true,
+  "type": "module"
+}

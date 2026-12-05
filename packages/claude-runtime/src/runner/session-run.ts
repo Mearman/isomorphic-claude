@@ -34,6 +34,7 @@ function serving(scenario: Readonly<Scenario>): {
       type: "serve",
       session,
       ...(scenario.storage === undefined ? {} : { storage: scenario.storage }),
+      ...(scenario.localId === undefined ? {} : { localId: scenario.localId }),
       ...held,
       env: scenario.env,
       cwd: scenario.cwd,

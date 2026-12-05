@@ -1,7 +1,7 @@
 /**
  * POSIX metadata state, inode lookups with symlink resolution, and mutation wrapper for the OPFS file system.
  */
-import { providerError } from "providers-contract/errors.ts";
+import { isProviderError, providerError } from "providers-contract/errors.ts";
 import type { StatData } from "providers-contract/operations.ts";
 import { resolveFrom, segmentsOf } from "providers-contract/paths.ts";
 import type { RequestOf } from "providers-contract/provider.ts";
@@ -547,7 +547,7 @@ export class MetaTree {
         existedBefore: true,
       };
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (isProviderError(error) && error.data.code === "ENOENT") {
         return {
           dir,
           name,

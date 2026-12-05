@@ -38,8 +38,8 @@ export const remoteMachineSchema = z.object({
 /** A sandbox agent a process's tools run on. */
 export type RemoteMachine = z.infer<typeof remoteMachineSchema>;
 
-/** The persistent browser store backing a session (`provider-idb` multi-tab default, or `provider-opfs`). */
-export const sessionStorageSchema = z.enum(["idb", "opfs"]);
+/** The persistent browser store backing a session (`"idb"` multi-tab default, `"opfs"`, or mounted local directory `"fsa"`). */
+export const sessionStorageSchema = z.enum(["idb", "opfs", "fsa"]);
 
 /** What one CLI process is given: the arguments after the program name, the environment, the files, the working directory and the bundle to run, and optionally the time it may take. */
 export const scenarioSchema = z.object({
@@ -55,8 +55,10 @@ export const scenarioSchema = z.object({
   assets: z.record(z.string(), z.string()),
   /** The session whose file system the process runs on, shared live with every tab that has the session open; absent means a file system in memory, seeded from `files`. */
   session: z.string().optional(),
-  /** Which browser provider backs `session` (`"idb"` multi-tab default, or `"opfs"`). */
+  /** Which browser provider backs `session` (`"idb"` multi-tab default, `"opfs"`, or `"fsa"` mounted at `cwd`). */
   storage: sessionStorageSchema.optional(),
+  /** Handle key in `provider-fsa`'s IndexedDB store when `storage` is `"fsa"`. */
+  localId: z.string().optional(),
   /** The terminal the process runs in, which makes it interactive: its output arrives as `tty` messages and it reads `TerminalInput`. Absent means no terminal: the output is collected as text. */
   tty: terminalSizeSchema.optional(),
   /** The page server's host relay (`<origin>/relay`): every `http` or `https` address the process asks for on another origin is sent there as `<relay>/<scheme>/<authority><path>`, and the server carries it only to the hosts its own policy admits (see `relay.ts`). Absent means the process's requests go out as they are. */
