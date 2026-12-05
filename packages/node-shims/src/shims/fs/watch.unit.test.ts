@@ -1,8 +1,8 @@
 import nodeFs, { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pause, pollUntil } from "providers-contract/polling.ts";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { pollUntil } from "providers-contract/polling.ts";
 import { createNodeProvider } from "provider-node/node-provider.ts";
 import { currentProvider, installProvider } from "../provider.ts";
 import type { InstalledProvider } from "../provider.ts";
@@ -10,6 +10,10 @@ import fs from "../fs.ts";
 
 /** What a watcher told its listener. */
 type Heard = { event: string; filename: string }[];
+
+const PROBE_INTERVAL_TICKS = 20;
+const WATCH_FILE_INTERVAL_MS = 20;
+const AFTER_UNWATCH_ADVANCE_MS = 100;
 
 let root = "";
 let before: InstalledProvider | undefined;
@@ -22,14 +26,32 @@ beforeAll(() => {
   installProvider({ sync: node.sync, async: node.async });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 afterAll(() => {
   node?.endConnection();
   if (before !== undefined) installProvider(before);
   rmSync(root, { recursive: true, force: true });
 });
 
-/** The time a host whose watcher starts asynchronously (macOS) needs before a change is seen. */
-const SETTLE_MS = 250;
+/** Re-triggers `trigger` periodically while waiting for `heard` to reflect the change, eliminating blind startup sleeps. */
+async function triggerUntilSeen(
+  trigger: (tick: number) => void,
+  heard: () => boolean,
+): Promise<void> {
+  let tick = 0;
+  await pollUntil(
+    () => {
+      if (tick % PROBE_INTERVAL_TICKS === 0) trigger(tick);
+      tick += 1;
+
+      return heard();
+    },
+    (seen) => seen,
+  );
+}
 
 describe("fs.watch and fs.watchFile over the provider's watch", () => {
   it("fs.watch emits change when another connection writes", async () => {
@@ -39,12 +61,12 @@ describe("fs.watch and fs.watchFile over the provider's watch", () => {
     const watcher = fs.watch(file, (event, filename) => {
       heard.push({ event, filename });
     });
-    await pause(SETTLE_MS);
     // Another process, not the shim, changes the file on the machine the provider serves.
-    writeFileSync(file, "two");
-    await pollUntil(
-      () => heard.length,
-      (count) => count > 0,
+    await triggerUntilSeen(
+      (tick) => {
+        writeFileSync(file, `two-${String(tick)}`);
+      },
+      () => heard.length > 0,
     );
     watcher.close();
 
@@ -58,11 +80,12 @@ describe("fs.watch and fs.watchFile over the provider's watch", () => {
     const watcher = fs.watch(dir, { recursive: true }, (event, filename) => {
       heard.push({ event, filename });
     });
-    await pause(SETTLE_MS);
-    writeFileSync(path.join(dir, "inner", "leaf.txt"), "x");
-    await pollUntil(
+    const leaf = path.join(dir, "inner", "leaf.txt");
+    await triggerUntilSeen(
+      (tick) => {
+        writeFileSync(leaf, `x-${String(tick)}`);
+      },
       () => heard.some((entry) => entry.filename === path.join("inner", "leaf.txt")),
-      (seen) => seen,
     );
     watcher.close();
 
@@ -73,20 +96,36 @@ describe("fs.watch and fs.watchFile over the provider's watch", () => {
     const file = path.join(root, "closed.txt");
     writeFileSync(file, "one");
     const heard: Heard = [];
+    const probeHeard: Heard = [];
     const watcher = fs.watch(file, (event, filename) => {
       heard.push({ event, filename });
+    });
+    const probe = fs.watch(file, (event, filename) => {
+      probeHeard.push({ event, filename });
     });
     let closes = 0;
     watcher.on("close", () => {
       closes += 1;
     });
-    await pause(SETTLE_MS);
+    await triggerUntilSeen(
+      (tick) => {
+        writeFileSync(file, `warm-${String(tick)}`);
+      },
+      () => heard.length > 0 && probeHeard.length > 0,
+    );
     watcher.close();
     watcher.close();
-    writeFileSync(file, "two");
-    await pause(SETTLE_MS);
+    const countBeforeClose = heard.length;
+    const probeBefore = probeHeard.length;
+    await triggerUntilSeen(
+      (tick) => {
+        writeFileSync(file, `two-${String(tick)}`);
+      },
+      () => probeHeard.length > probeBefore,
+    );
+    probe.close();
 
-    expect(heard).toEqual([]);
+    expect(heard).toHaveLength(countBeforeClose);
     expect(closes).toBe(1);
   });
 
@@ -94,24 +133,21 @@ describe("fs.watch and fs.watchFile over the provider's watch", () => {
     expect(() => fs.watch(path.join(root, "absent"))).toThrow(/ENOENT/);
   });
 
-  it("watchFile calls its listener when the file changes and unwatchFile stops it", async () => {
+  it("watchFile calls its listener when the file changes and unwatchFile stops it", () => {
+    vi.useFakeTimers();
     const file = path.join(root, "polled.txt");
     writeFileSync(file, "one");
     const sizes: number[] = [];
     const listener = (current: Readonly<{ size: number }>): void => {
       sizes.push(current.size);
     };
-    fs.watchFile(file, { interval: 20 }, listener);
-    await pause(60);
+    fs.watchFile(file, { interval: WATCH_FILE_INTERVAL_MS }, listener);
     writeFileSync(file, "three");
-    await pollUntil(
-      () => sizes.length,
-      (count) => count > 0,
-    );
+    vi.advanceTimersByTime(WATCH_FILE_INTERVAL_MS);
     fs.unwatchFile(file, listener);
     const heard = sizes.length;
     writeFileSync(file, "four!");
-    await pause(100);
+    vi.advanceTimersByTime(AFTER_UNWATCH_ADVANCE_MS);
 
     expect(sizes[0]).toBe(5);
     expect(sizes).toHaveLength(heard);
@@ -122,14 +158,25 @@ describe("fs.watch and fs.watchFile over the provider's watch", () => {
     writeFileSync(file, "one");
     const shapes = await Promise.all(
       [fs, nodeFs].map(async (implementation) => {
-        const first = implementation.watchFile(file, { interval: 20 }, () => undefined);
-        const second = implementation.watchFile(file, { interval: 20 }, () => undefined);
+        const first = implementation.watchFile(
+          file,
+          { interval: WATCH_FILE_INTERVAL_MS },
+          () => undefined,
+        );
+        const second = implementation.watchFile(
+          file,
+          { interval: WATCH_FILE_INTERVAL_MS },
+          () => undefined,
+        );
         let stopped = false;
         first.on("stop", () => {
           stopped = true;
         });
         implementation.unwatchFile(file);
-        await pause(20);
+        await pollUntil(
+          () => stopped,
+          (done) => done,
+        );
 
         return {
           same: first === second,

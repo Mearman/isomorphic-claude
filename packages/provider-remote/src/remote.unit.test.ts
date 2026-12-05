@@ -7,7 +7,7 @@ import { toAsync } from "providers-contract/adapt.ts";
 import { runConformance } from "providers-contract/conformance.ts";
 import type { ConformanceTarget } from "providers-contract/conformance.ts";
 import { isProviderError } from "providers-contract/errors.ts";
-import { pause, pollUntil } from "providers-contract/polling.ts";
+import { pollUntil } from "providers-contract/polling.ts";
 import { createMemoryProvider } from "provider-memory/memory-provider.ts";
 import { createNodeProvider } from "provider-node/node-provider.ts";
 import { createRemoteProvider } from "./client.ts";
@@ -18,12 +18,11 @@ import { serveInThread } from "./testing/serve-in-thread.ts";
 import type { ThreadServer } from "./testing/serve-in-thread.ts";
 import { connectStream, serveStream } from "./stream-transport.ts";
 import { connect } from "./websocket-transport.ts";
-import type { SyncRemote } from "./bridge.ts";
+import { createSyncRemote, type SyncRemote } from "./bridge.ts";
 import type { Transport } from "./transport.ts";
 
 const TOKEN = "correct horse battery staple";
-/** What a host whose file watcher starts asynchronously (macOS) needs before a change is seen. */
-const WATCH_SETTLE_MS = 250;
+const PROBE_INTERVAL_TICKS = 20;
 const cleanups: (() => Promise<void> | void)[] = [];
 const suiteCleanups: (() => Promise<void> | void)[] = [];
 
@@ -154,13 +153,16 @@ async function serveInThreadAndBlock({
   return { thread, remote };
 }
 
-/** Conformance target factory that keeps one server/bridge worker pair alive for the suite while resetting the underlying provider to a fresh instance before each subsequent test. */
-function blockingBridgeTargets(backend: "memory" | "node"): () => Promise<ConformanceTarget> {
+/** Keeps one server/bridge worker pair alive for the suite while resetting the underlying provider to a fresh instance before each test. */
+function blockingBridgePool(backend: "memory" | "node"): {
+  target: () => Promise<ConformanceTarget>;
+  sync: () => Promise<{ remote: SyncRemote; root: string }>;
+} {
   let pairPromise: Promise<{ thread: ThreadServer; remote: SyncRemote }> | undefined;
   let initialized = false;
   let turn: Promise<void> = Promise.resolve();
 
-  return async () => {
+  const acquire = async (): Promise<{ remote: SyncRemote; root: string }> => {
     const previous = turn;
     let release: () => void = () => undefined;
     turn = new Promise<void>((resolve) => {
@@ -182,26 +184,37 @@ function blockingBridgeTargets(backend: "memory" | "node"): () => Promise<Confor
       initialized = true;
       const root = shouldReset ? await pair.thread.reset() : pair.thread.root;
 
-      return {
-        provider: {
-          fs: toAsync<"fs">(pair.remote.provider.fs),
-          exec: toAsync<"exec">(pair.remote.provider.exec),
-          process: toAsync<"process">(pair.remote.provider.process),
-          net: toAsync<"net">(pair.remote.provider.net),
-        },
-        root,
-      };
+      return { remote: pair.remote, root };
     } finally {
       release();
     }
   };
+
+  return {
+    sync: acquire,
+    target: async () => {
+      const { remote, root } = await acquire();
+
+      return {
+        provider: {
+          fs: toAsync<"fs">(remote.provider.fs),
+          exec: toAsync<"exec">(remote.provider.exec),
+          process: toAsync<"process">(remote.provider.process),
+          net: toAsync<"net">(remote.provider.net),
+        },
+        root,
+      };
+    },
+  };
 }
 
-runConformance("the remote provider through the blocking bridge", blockingBridgeTargets("memory"));
+const memoryBridge = blockingBridgePool("memory");
+
+runConformance("the remote provider through the blocking bridge", memoryBridge.target);
 
 runConformance(
   "the remote provider through the blocking bridge to a node provider",
-  blockingBridgeTargets("node"),
+  blockingBridgePool("node").target,
 );
 
 describe("a remote watch", () => {
@@ -211,11 +224,17 @@ describe("a remote watch", () => {
     const file = `${root}/watched.txt`;
     writeFileSync(file, "one");
     const { id } = await remote.fs.watch({ path: file, recursive: false });
-    await pause(WATCH_SETTLE_MS);
     // The change is made on the machine the provider serves, by something other than this client.
-    writeFileSync(file, "two");
+    let tick = 0;
     const seen = await pollUntil(
-      async () => remote.fs.changes({ id, cursor: 0 }),
+      async () => {
+        if (tick % PROBE_INTERVAL_TICKS === 0) {
+          writeFileSync(file, `two-${String(tick)}`);
+        }
+        tick += 1;
+
+        return remote.fs.changes({ id, cursor: 0 });
+      },
       (result) => result.changes.length > 0,
     );
 
@@ -226,46 +245,39 @@ describe("a remote watch", () => {
 
 describe("the blocking bridge", () => {
   it("carries a payload larger than one chunk in both directions", async () => {
-    const { remote } = await serveInThreadAndBlock();
+    const { remote, root } = await memoryBridge.sync();
     const big = Uint8Array.from({ length: 3 * 1024 * 1024 + 17 }, (_unused, index) => index % 251);
 
-    remote.provider.fs.writeFile({ path: "/conformance/big.bin", data: big, flag: "w" });
-    const back = remote.provider.fs.readFile({ path: "/conformance/big.bin" });
+    remote.provider.fs.writeFile({ path: `${root}/big.bin`, data: big, flag: "w" });
+    const back = remote.provider.fs.readFile({ path: `${root}/big.bin` });
 
     expect(back.length).toBe(big.length);
     expect(back.every((byte, index) => byte === big[index])).toBe(true);
   });
 
   it("reports the server's error to the blocked caller as the same ProviderError", async () => {
-    const { remote } = await serveInThreadAndBlock();
+    const { remote, root } = await memoryBridge.sync();
     let caught: unknown;
     try {
-      remote.provider.fs.readFile({ path: "/conformance/absent" });
+      remote.provider.fs.readFile({ path: `${root}/absent` });
     } catch (error) {
       caught = error;
     }
 
     expect(isProviderError(caught) && caught.data).toMatchObject({
       code: "ENOENT",
-      path: "/conformance/absent",
+      path: `${root}/absent`,
     });
   });
 
-  it("gives up with EIO when the answer does not come in time", async () => {
-    const thread = await serveInThread(TOKEN);
-    cleanups.push(async () => {
-      await thread.stop();
-    });
-    const remote = await startNodeSyncRemote({
-      url: `ws://127.0.0.1:${String(thread.port)}`,
-      token: TOKEN,
-      // Connection uses node-sync's ready timeout; 500 ms is the per-call wait that times out once the server stops.
-      timeoutMs: 500,
+  it("gives up with EIO when the answer does not come in time", () => {
+    const remote = createSyncRemote({
+      worker: { postMessage: () => undefined, terminate: () => undefined },
+      timeoutMs: 10,
     });
     cleanups.push(async () => {
       await remote.close();
     });
-    await thread.stop();
     let caught: unknown;
     try {
       remote.provider.fs.stat({ path: "/conformance", follow: true });

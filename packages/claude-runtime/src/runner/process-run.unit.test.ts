@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { installVmInterpreter } from "node-shims/interpreter/install.ts";
 import type { FrameMessage, Scenario, TerminalInput } from "../host/protocol.ts";
 import {
   connectInput,
@@ -280,6 +282,8 @@ describe("connectInput", () => {
 
 describe("runProcess", () => {
   const DAY_MS = 86_400_000;
+  // `runProcess` schedules `ticker` before startup and `poll` once `installVmInterpreter` and the bundle import finish.
+  const POLL_TIMERS = 2;
   const scenario: Scenario = {
     args: [],
     env: {},
@@ -291,6 +295,11 @@ describe("runProcess", () => {
   };
 
   let clockOffset = 0;
+
+  beforeAll(async () => {
+    // Compile the QuickJS interpreter before fake timers start so the time-limit test never races startup under load.
+    await installVmInterpreter();
+  });
 
   beforeEach(() => {
     clockOffset = 0;
@@ -332,8 +341,14 @@ describe("runProcess", () => {
       globalThis.fetch = originalFetch;
       globalThis.__NODE_HTTP_FETCH = originalNodeHttpFetch;
     });
-    // The bundle's import settles outside the faked timers.
+    // Wait until `runProcess` has finished loading the interpreter and bundle and scheduled its exit poll (`ticker` + `poll`).
     await vi.dynamicImportSettled();
+    const waitForPolling = async (): Promise<void> => {
+      if (vi.getTimerCount() >= POLL_TIMERS) return;
+      await nextTurn();
+      await waitForPolling();
+    };
+    await waitForPolling();
 
     return { posted, ended };
   }

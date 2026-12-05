@@ -21,7 +21,7 @@ export interface ConformanceTarget {
 /** A position in the two output channels of a process. */
 type Cursor = ReadResult["cursor"];
 
-const WATCH_SETTLE_MS = 250;
+const PROBE_INTERVAL_TICKS = 20;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -62,8 +62,23 @@ export function runConformance(
     const write = async (file: string, text: string): Promise<void> => {
       await fs().writeFile({ path: file, data: encoder.encode(text), flag: "w" });
     };
-    /** Gives a host watcher that starts asynchronously (macOS file events) the moment it needs before a change made right after `watch` is seen; a host that watches synchronously needs none. */
-    const settleWatch = async (): Promise<void> => pause(WATCH_SETTLE_MS);
+    /** Waits until a watch is live by writing a probe path until `changes` delivers it, returning the cursor after the probe. */
+    const armWatch = async (id: string, probePath: string): Promise<number> => {
+      let tick = 0;
+      const armed = await pollUntil(
+        async () => {
+          if (tick % PROBE_INTERVAL_TICKS === 0) {
+            await write(probePath, `probe-${String(tick)}`);
+          }
+          tick += 1;
+
+          return fs().changes({ id, cursor: 0 });
+        },
+        (result) => result.changes.some((entry) => entry.path === probePath),
+      );
+
+      return armed.cursor;
+    };
     const read = async (file: string): Promise<string> =>
       decoder.decode(await fs().readFile({ path: file }));
 
@@ -278,12 +293,12 @@ export function runConformance(
         await fs().mkdir({ path: at("w"), recursive: false });
         await write(at("w", "seen.txt"), "one");
         const { id } = await fs().watch({ path: at("w"), recursive: true });
-        await settleWatch();
+        const readyCursor = await armWatch(id, at("w", ".probe"));
         await write(at("w", "seen.txt"), "two");
         await fs().mkdir({ path: at("w", "inner"), recursive: false });
         await write(at("elsewhere"), "not watched");
         const seen = await pollUntil(
-          async () => fs().changes({ id, cursor: 0 }),
+          async () => fs().changes({ id, cursor: readyCursor }),
           (result) =>
             result.changes.some((entry) => entry.path === at("w", "seen.txt")) &&
             result.changes.some((entry) => entry.path === at("w", "inner")),
@@ -298,10 +313,10 @@ export function runConformance(
       it("changes are not repeated after the cursor moves", async () => {
         await write(at("f"), "x");
         const { id } = await fs().watch({ path: at("f"), recursive: false });
-        await settleWatch();
+        const readyCursor = await armWatch(id, at("f"));
         await write(at("f"), "y");
         const first = await pollUntil(
-          async () => fs().changes({ id, cursor: 0 }),
+          async () => fs().changes({ id, cursor: readyCursor }),
           (result) => result.changes.length > 0,
         );
         const again = await fs().changes({ id, cursor: first.cursor });

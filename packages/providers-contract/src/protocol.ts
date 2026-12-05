@@ -72,7 +72,13 @@ function toBase64(bytes: Readonly<Uint8Array>): string {
 }
 
 function fromBase64(text: string): Uint8Array {
-  return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+
+  return bytes;
 }
 
 /** The value with every `Uint8Array` replaced by `{ "$bytes": base64 }`, so `JSON.stringify` can carry it. */
