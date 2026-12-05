@@ -541,11 +541,13 @@ export async function runAtTerminal(
       files: await textOf(page, "files"),
     };
   }
-  await passDialogs(page, { timeoutMs: screenTimeout });
+  const dialogs = await passDialogs(page, { timeoutMs: screenTimeout });
   await sleep(SETTLE_MS);
+  const prompt = await stillScreen(async () => screenOf(page), await screenOf(page));
+  // When no dialog preceded the prompt, the opening screen is the prompt itself, so use the settled capture after SETTLE_MS to let asynchronous startup probes finish drawing.
   const opened = {
-    first,
-    prompt: await stillScreen(async () => screenOf(page), await screenOf(page)),
+    first: dialogs.length === 0 ? prompt : first,
+    prompt,
   };
   const read = await spec.steps.reduce<Promise<Readonly<Record<string, string>>>>(
     async (earlier, step) => ({ ...(await earlier), ...(await takeStep(page, step)) }),
