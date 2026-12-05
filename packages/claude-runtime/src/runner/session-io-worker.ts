@@ -2,13 +2,8 @@
  * The thread that holds the process's provider and answers the process thread's blocking calls on a port (the worker end of the bridge in `provider-remote`): a session's `provider-idb` connection, or the WebSocket to a sandbox agent.
  */
 import type { AsyncProvider } from "providers-contract/provider.ts";
+import { createIsobox } from "isobox/isobox.ts";
 import { runBridgeWorker } from "provider-remote/bridge-worker.ts";
-import { createRemoteProvider } from "provider-remote/client.ts";
-import { connect } from "provider-remote/websocket-transport.ts";
-import { openSession } from "provider-idb/session.ts";
-import { createMountedFileSystem } from "provider-fsa/mount.ts";
-import { openStoredDirectorySession } from "provider-fsa/session.ts";
-import { openSession as openOpfsSession } from "provider-opfs/session.ts";
 import { heldLocations } from "../host/held.ts";
 import { describeError } from "./dump.ts";
 import { withHeldFiles } from "./held-files.ts";
@@ -19,35 +14,46 @@ const FAILURE_LIMIT = 600;
 /** The provider a serve request names: the session's files, or a client of the sandbox agent, connected once the agent has accepted the token. */
 async function machineFor(request: Readonly<Serve>): Promise<AsyncProvider> {
   if (request.type === "serve-machine") {
-    return createRemoteProvider(
-      await connect(request.machine.url, { token: request.machine.token }),
-    );
+    return (
+      await createIsobox({
+        runtime: {
+          kind: "remote",
+          url: request.machine.url,
+          token: request.machine.token,
+        },
+      })
+    ).provider;
   }
   const host = { env: request.env, cwd: request.cwd, cpuCount: request.cpuCount };
 
   if (request.storage === "opfs") {
-    return openOpfsSession(request.session, { host });
+    return (
+      await createIsobox({
+        storage: { kind: "opfs", sessionId: request.session, host },
+      })
+    ).provider;
   }
   if (request.storage === "fsa") {
-    const [base, local] = await Promise.all([
-      openSession(request.session, { host }),
-      openStoredDirectorySession(request.localId ?? request.session, { host }),
-    ]);
-    const mounted = createMountedFileSystem({
-      base: base.fs,
-      mountPath: request.cwd,
-      mounted: local.fs,
-    });
-
-    return {
-      fs: mounted,
-      exec: base.exec,
-      process: base.process,
-      net: base.net,
-    };
+    return (
+      await createIsobox({
+        storage: {
+          kind: "fsa",
+          sessionId: request.session,
+          localId: request.localId ?? request.session,
+          stored: true,
+          mountPath: request.cwd,
+          baseStorage: "idb",
+          host,
+        },
+      })
+    ).provider;
   }
 
-  return openSession(request.session, { host });
+  return (
+    await createIsobox({
+      storage: { kind: "idb", sessionId: request.session, host },
+    })
+  ).provider;
 }
 
 /** The provider the process runs on: the machine the request names, with the credentials the page holds in memory beside its files. */

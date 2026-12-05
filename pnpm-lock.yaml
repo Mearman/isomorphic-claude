@@ -320,6 +320,9 @@ importers:
       esbuild-wasm:
         specifier: 0.28.2
         version: 0.28.2
+      isobox:
+        specifier: workspace:*
+        version: link:../../packages/isobox
       node-shims:
         specifier: workspace:*
         version: link:../../packages/node-shims
@@ -427,6 +430,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      isobox:
+        specifier: workspace:*
+        version: link:../isobox
       node-shims:
         specifier: workspace:*
         version: link:../node-shims
@@ -451,6 +457,43 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/isobox:
+    dependencies:
+      preview-sandbox:
+        specifier: workspace:*
+        version: link:../preview-sandbox
+      provider-fsa:
+        specifier: workspace:*
+        version: link:../provider-fsa
+      provider-idb:
+        specifier: workspace:*
+        version: link:../provider-idb
+      provider-memory:
+        specifier: workspace:*
+        version: link:../provider-memory
+      provider-opfs:
+        specifier: workspace:*
+        version: link:../provider-opfs
+      provider-remote:
+        specifier: workspace:*
+        version: link:../provider-remote
+      providers-contract:
+        specifier: workspace:*
+        version: link:../providers-contract
+      wasm-tools:
+        specifier: workspace:*
+        version: link:../wasm-tools
+    devDependencies:
+      fake-indexeddb:
+        specifier: 6.2.8
+        version: 6.2.8
+      provider-node:
+        specifier: workspace:*
+        version: link:../provider-node
+      provider-unkernel:
+        specifier: workspace:*
+        version: link:../provider-unkernel
 
   packages/node-shims:
     dependencies:

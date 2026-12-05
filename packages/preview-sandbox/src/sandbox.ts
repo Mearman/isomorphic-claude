@@ -17,11 +17,31 @@ import {
 } from "./policy-broker.ts";
 import { createWebMcpRegistry, type WebMcpRegistry, type WebMcpRegistryOptions } from "./webmcp.ts";
 
+/** Minimal structural `HTMLIFrameElement` interface required by {@link createPreviewSandbox}. */
+export interface PreviewIframe {
+  srcdoc: string;
+  readonly contentWindow: object | null;
+  readonly setAttribute: (name: string, value: string) => void;
+  readonly getAttribute: (name: string) => string | null;
+  readonly addEventListener: (type: "load", listener: () => void) => void;
+  readonly remove: () => void;
+}
+
+/** Minimal structural DOM container accepting a {@link PreviewIframe}. */
+export interface PreviewContainer {
+  readonly append: (node: PreviewIframe) => void;
+}
+
+/** Minimal structural `Document` interface creating preview `<iframe>` elements. */
+export interface PreviewDocument {
+  readonly createElement: (tagName: "iframe") => PreviewIframe;
+}
+
 /** Options for creating a sandboxed preview via {@link createPreviewSandbox}. */
 export interface PreviewSandboxOptions {
   readonly html: string;
-  readonly container?: HTMLElement;
-  readonly documentFactory?: () => Document;
+  readonly container?: HTMLElement | PreviewContainer;
+  readonly documentFactory?: () => Document | PreviewDocument;
   readonly title?: string;
   readonly csp?: PreviewCspOptions;
   readonly policy: PreviewPolicy;
@@ -33,7 +53,7 @@ export interface PreviewSandboxOptions {
 
 /** Running sandboxed preview handle exposing DOM frame, `MessageChannel` control, WebMCP registry, and instant revocation. */
 export interface PreviewSandbox {
-  readonly iframe: HTMLIFrameElement;
+  readonly iframe: PreviewIframe;
   readonly srcdoc: string;
   readonly broker: PolicyBroker;
   readonly clientPort: MessagePort;
@@ -61,7 +81,8 @@ export function createPreviewSandbox(options: Readonly<PreviewSandboxOptions>): 
     ...(options.csp === undefined ? {} : { csp: options.csp }),
   });
 
-  const iframe = doc.createElement("iframe");
+  const iframe: PreviewIframe =
+    "body" in doc ? doc.createElement("iframe") : doc.createElement("iframe");
   iframe.setAttribute("sandbox", PREVIEW_SANDBOX_ATTRIBUTE);
   iframe.setAttribute("referrerpolicy", "no-referrer");
   if (options.title !== undefined) {
@@ -88,8 +109,14 @@ export function createPreviewSandbox(options: Readonly<PreviewSandboxOptions>): 
     if (portTransferred || broker.isRevoked()) return false;
     const targetWindow = iframe.contentWindow;
     if (targetWindow === null) return false;
+    const postMessage: unknown = Reflect.get(targetWindow, "postMessage");
+    if (typeof postMessage !== "function") return false;
     portTransferred = true;
-    targetWindow.postMessage({ type: PREVIEW_INIT_MESSAGE_TYPE }, "*", [channel.port2]);
+    Reflect.apply(postMessage, targetWindow, [
+      { type: PREVIEW_INIT_MESSAGE_TYPE },
+      "*",
+      [channel.port2],
+    ]);
 
     return true;
   };
@@ -99,7 +126,10 @@ export function createPreviewSandbox(options: Readonly<PreviewSandboxOptions>): 
   });
 
   if (options.container !== undefined) {
-    options.container.append(iframe);
+    const append: unknown = Reflect.get(options.container, "append");
+    if (typeof append === "function") {
+      Reflect.apply(append, options.container, [iframe]);
+    }
   }
 
   const revoke = (): void => {

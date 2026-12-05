@@ -115,13 +115,13 @@ describe("preview-sandbox CSP and opaque iframe isolation", () => {
         allowedRoots: [PREVIEW_ROOT],
       },
     });
-    expect(document.body.contains(mounted.iframe)).toBe(true);
+    expect(document.body.querySelectorAll("iframe")).toHaveLength(1);
 
     sandbox.destroy();
     mounted.destroy();
     expect(sandbox.isRevoked()).toBe(true);
     expect(mounted.isRevoked()).toBe(true);
-    expect(document.body.contains(mounted.iframe)).toBe(false);
+    expect(document.body.querySelectorAll("iframe")).toHaveLength(0);
   });
 });
 

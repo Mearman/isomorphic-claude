@@ -7,18 +7,16 @@ import { App } from "./App.tsx";
 import { appVersionSchema, buildKeyOf } from "./app-version.ts";
 import { applyAppUpdate, createUpdateChecker } from "./auto-update.ts";
 import { codeFromSearch } from "claude-runtime/host/scenario.ts";
-import { openSession } from "provider-idb/session.ts";
+import type { SessionStorageKind } from "claude-runtime/host/machine.ts";
 import {
   pickLocalDirectory,
+  restoreDirectoryMount,
+  saveDirectoryHandle,
   supportsDirectoryPicker,
-  type FsaDirectoryHandle,
-} from "provider-fsa/fsa-handles.ts";
-import { restoreDirectoryMount, saveDirectoryHandle } from "provider-fsa/handle-store.ts";
-import { createMountedFileSystem } from "provider-fsa/mount.ts";
-import { createFsaProvider } from "provider-fsa/session.ts";
-import { supportsOpfs } from "provider-opfs/opfs-backend.ts";
-import { openSession as openOpfsSession } from "provider-opfs/session.ts";
-import type { SessionStorageKind } from "claude-runtime/host/machine.ts";
+  supportsOpfs,
+} from "isobox/capabilities.ts";
+import { createIsobox } from "isobox/isobox.ts";
+import type { FsaDirectoryHandle } from "isobox/index.ts";
 import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
 import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
@@ -37,29 +35,36 @@ if (!(await ensureCrossOriginIsolation())) {
     name: string,
     handle: Readonly<FsaDirectoryHandle>,
   ): Promise<ReturnType<typeof createPageSession>> => {
-    const base = await openSession(name);
-    const local = createFsaProvider(handle, { id: name });
-    const mounted = createMountedFileSystem({
-      base: base.fs,
-      mountPath: "/work",
-      mounted: local.fs,
+    const box = await createIsobox({
+      storage: {
+        kind: "fsa",
+        sessionId: name,
+        handle,
+        mountPath: "/work",
+        baseStorage: "idb",
+      },
     });
 
-    return createPageSession({ id: name, fs: mounted });
+    return createPageSession({ id: name, fs: box.fs });
   };
   const openStored = async (
     name: string,
     storage: SessionStorageKind,
   ): Promise<ReturnType<typeof createPageSession>> => {
-    if (storage === "opfs") return createPageSession(await openOpfsSession(name));
+    if (storage === "opfs") {
+      const box = await createIsobox({ storage: { kind: "opfs", sessionId: name } });
+
+      return createPageSession({ id: name, fs: box.fs });
+    }
     if (storage === "fsa") {
       const restored = await restoreDirectoryMount(name, { mode: "readwrite" });
       if (restored?.permission === "granted") {
         return openMountedSession(name, restored.record.handle);
       }
     }
+    const box = await createIsobox({ storage: { kind: "idb", sessionId: name } });
 
-    return createPageSession(await openSession(name));
+    return createPageSession({ id: name, fs: box.fs });
   };
   const initialStorage: SessionStorageKind = wantsOpfs && (await supportsOpfs()) ? "opfs" : "idb";
   const [session, hasRelay] = await Promise.all([

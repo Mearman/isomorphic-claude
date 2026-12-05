@@ -6,6 +6,7 @@
     "@noble/hashes": "2.4.0",
     "esbuild": "0.28.2",
     "fflate": "0.8.3",
+    "isobox": "workspace:*",
     "node-shims": "workspace:*",
     "provider-fsa": "workspace:*",
     "provider-idb": "workspace:*",

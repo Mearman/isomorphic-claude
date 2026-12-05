@@ -1,0 +1,33 @@
+{
+  "name": "isobox",
+  "description": "Unified tiered browser sandbox facade composing browser storage, Wasm tools, on-demand Unkernel Linux, remote sandbox agents, and isolated preview sandboxes",
+  "version": "0.1.0",
+  "dependencies": {
+    "preview-sandbox": "workspace:*",
+    "provider-fsa": "workspace:*",
+    "provider-idb": "workspace:*",
+    "provider-memory": "workspace:*",
+    "provider-opfs": "workspace:*",
+    "provider-remote": "workspace:*",
+    "providers-contract": "workspace:*",
+    "wasm-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.8",
+    "provider-node": "workspace:*",
+    "provider-unkernel": "workspace:*"
+  },
+  "exports": {
+    "./*": "./src/*"
+  },
+  "peerDependencies": {
+    "provider-unkernel": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "provider-unkernel": {
+      "optional": true
+    }
+  },
+  "private": true,
+  "type": "module"
+}
