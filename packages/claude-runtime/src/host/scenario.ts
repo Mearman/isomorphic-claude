@@ -349,10 +349,17 @@ export interface SmokeScenarioInput {
   readonly bundleUrl: string;
   /** The candidate's embedded text assets. */
   readonly assets: Readonly<Record<string, string>>;
+  /** Optional base64-encoded embedded binary assets. */
+  readonly binaryAssets?: Readonly<Record<string, string>>;
 }
 
 /** The scenario that boots a candidate bundle once with `args`, in the same shim environment as a message, with the time the smoke test allows. */
-export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInput): Scenario {
+export function buildSmokeScenario({
+  args,
+  bundleUrl,
+  assets,
+  binaryAssets,
+}: SmokeScenarioInput): Scenario {
   return {
     args: [...args],
     env: { ...BASE_ENV, DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1" },
@@ -361,6 +368,7 @@ export function buildSmokeScenario({ args, bundleUrl, assets }: SmokeScenarioInp
     timeoutMs: SMOKE_TIMEOUT_MS,
     bundleUrl,
     assets: { ...assets },
+    ...(binaryAssets === undefined ? {} : { binaryAssets: { ...binaryAssets } }),
   };
 }
 
@@ -411,7 +419,7 @@ function pageArgs(options: RunOptions, sessionId: string | null): readonly strin
 }
 
 /** A scenario before the page has said which bundle runs it: the page adds the bundle's URL and assets when it hosts the frame. */
-export type RunScenario = Omit<Scenario, "bundleUrl" | "assets">;
+export type RunScenario = Omit<Scenario, "bundleUrl" | "assets" | "binaryAssets">;
 
 /** The scenario for one message: the CLI arguments and environment of the earlier plain page, resuming `sessionId` when there is one; in exact mode, only the prompt and flags the person typed, the shim environment, the typed variables and the credential. */
 export function buildScenario({

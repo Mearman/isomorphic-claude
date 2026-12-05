@@ -9,6 +9,7 @@
     "buffer": "6.0.3",
     "events": "3.3.0",
     "fflate": "0.8.3",
+    "fzstd": "0.1.1",
     "path-browserify": "1.0.1",
     "path-browserify-win32": "2.0.1",
     "provider-memory": "workspace:*",

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
-import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
+import {
+  detectRelay,
+  ensureChunkServiceWorker,
+  ensureCrossOriginIsolation,
+  registerBunfsWithWorker,
+} from "./isolation.ts";
 
 /** Sets a read-only window property for a test. */
 function setWindowProp(name: "crossOriginIsolated" | "isSecureContext", value: boolean): void {
@@ -107,6 +112,58 @@ describe("ensureCrossOriginIsolation", () => {
     expect(await ensureCrossOriginIsolation({ base: "/", reload })).toBe(false);
     expect(register).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("ensureChunkServiceWorker", () => {
+  it("activates the service worker without reloading when already isolated", async () => {
+    setWindowProp("crossOriginIsolated", true);
+    const worker = { state: "activated" } as ServiceWorker;
+    const register = vi
+      .fn<ServiceWorkerContainer["register"]>()
+      .mockResolvedValue({ active: worker } as ServiceWorkerRegistration);
+    setServiceWorker({ controller: worker, register });
+
+    const activated = await ensureChunkServiceWorker({ base: "/isomorphic-claude/" });
+    expect(activated).toBe(worker);
+    expect(register).toHaveBeenCalledWith("/isomorphic-claude/coi-serviceworker.js", {
+      scope: "/isomorphic-claude/",
+    });
+  });
+
+  it("returns null in insecure contexts or when service workers are unavailable", async () => {
+    setWindowProp("isSecureContext", false);
+    expect(await ensureChunkServiceWorker({ base: "/" })).toBeNull();
+  });
+});
+
+describe("registerBunfsWithWorker", () => {
+  it("resolves when the worker answers ok over the message channel", async () => {
+    const worker = {
+      postMessage: (_message: unknown, transfer: readonly Transferable[]) => {
+        const port = transfer[0] as MessagePort;
+        queueMicrotask(() => {
+          port.postMessage({ ok: true });
+        });
+      },
+    } as unknown as ServiceWorker;
+
+    await expect(registerBunfsWithWorker(worker, { key: "k1" })).resolves.toBeUndefined();
+  });
+
+  it("rejects with the worker error when mounting fails", async () => {
+    const worker = {
+      postMessage: (_message: unknown, transfer: readonly Transferable[]) => {
+        const port = transfer[0] as MessagePort;
+        queueMicrotask(() => {
+          port.postMessage({ ok: false, error: "missing bin" });
+        });
+      },
+    } as unknown as ServiceWorker;
+
+    await expect(registerBunfsWithWorker(worker, { key: "missing" })).rejects.toThrow(
+      "missing bin",
+    );
   });
 });
 

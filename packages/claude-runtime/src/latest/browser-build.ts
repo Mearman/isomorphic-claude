@@ -32,6 +32,8 @@ export interface BrowserBuild {
   readonly bundle: string;
   /** Bun's embedded text assets, keyed by their `/$bunfs/` id. */
   readonly assets: Record<string, string>;
+  /** Optional base64-encoded binary embedded assets, keyed by `/$bunfs/` id. */
+  readonly binaryAssets?: Readonly<Record<string, string>>;
   /** The Claude Code version the entry module declares, else `expectedVersion`. */
   readonly version: string;
   /** The specifiers stubbed as missing, for the page to show. */
@@ -43,7 +45,7 @@ const BYTES_PER_MEGABYTE = 1_000_000;
 const MEGABYTE_DIGITS = 1;
 
 /** The version the entry module declares as `VERSION:"x.y.z"`. */
-function declaredVersion(graph: BunGraph): string | undefined {
+export function declaredVersion(graph: Readonly<BunGraph>): string | undefined {
   const entry = graph.modules[graph.entryPointId];
 
   return entry === undefined
@@ -88,6 +90,7 @@ export async function buildInBrowser(options: BrowserBuildOptions): Promise<Brow
     return {
       bundle: result.code,
       assets: { ...result.assets },
+      ...(result.binaryAssets === undefined ? {} : { binaryAssets: { ...result.binaryAssets } }),
       version,
       missing: result.missing,
     };

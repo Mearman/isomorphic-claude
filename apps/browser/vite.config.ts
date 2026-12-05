@@ -3,8 +3,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react from "@vitejs/plugin-react";
-import { transformSync } from "esbuild";
+import { build as esbuildBuild, type Plugin as EsbuildPlugin } from "esbuild";
 import { defineConfig, type Plugin } from "vite";
+import { SHIM_ALIASES } from "claude-runtime/build/bundle.ts";
 import { bundlerSources, createShimPack, shimKeyOf } from "claude-runtime/build/shim-pack.ts";
 import { NODE_SHIMS_ROOT } from "claude-runtime/build/shims-root.ts";
 import { resolveAppVersion } from "./src/cli/app-version.ts";
@@ -94,17 +95,49 @@ function shimPack(): Plugin {
 
 const COI_WORKER_SOURCE = resolve(PAGE_ROOT, "coi-serviceworker.ts");
 const COI_WORKER_FILE = "coi-serviceworker.js";
+const SHIM_PRELUDE_ENTRY = resolve(NODE_SHIMS_ROOT, "src/entry/shim-prelude.ts");
+const SHIM_PRELUDE_FILE = "shim-prelude.js";
+
+/** Maps `node:<builtin>` imports inside `node-shims` (such as `bun-shim.ts`) back to the shim source files when building `shim-prelude.js`. */
+function nodeBuiltinShimPlugin(): EsbuildPlugin {
+  const shimsDir = resolve(NODE_SHIMS_ROOT, "src/shims");
+
+  return {
+    name: "node-builtin-shims",
+    setup(builder) {
+      builder.onResolve({ filter: /^node:/ }, (args) => {
+        const name = args.path.slice("node:".length);
+        const alias = SHIM_ALIASES[name];
+        if (alias === undefined) return undefined;
+        const [file = ""] = alias.split("#");
+
+        return { path: resolve(shimsDir, file) };
+      });
+    },
+  };
+}
 
 /**
- * Compiles `coi-serviceworker.ts` to standalone JS and serves or emits it beside `index.html` as `coi-serviceworker.js` so static hosts such as GitHub Pages can enable cross-origin isolation (`SharedArrayBuffer`).
+ * Compiles `coi-serviceworker.ts` (including `extractBunGraph` and `chunk-rewrite` with `es-module-lexer`) to a standalone IIFE script served/emitted beside `index.html`.
  */
 function coiServiceWorker(base: string): Plugin {
   const pathname = `${base}${COI_WORKER_FILE}`;
-  const compile = (): string =>
-    transformSync(readFileSync(COI_WORKER_SOURCE, "utf8"), {
-      loader: "ts",
+  const compile = async (): Promise<string> => {
+    const result = await esbuildBuild({
+      entryPoints: [COI_WORKER_SOURCE],
+      bundle: true,
+      write: false,
+      format: "iife",
+      platform: "browser",
       target: "es2023",
-    }).code;
+      conditions: ["browser", "import"],
+      mainFields: ["browser", "module", "main"],
+    });
+    const code = result.outputFiles[0]?.text;
+    if (code === undefined) throw new Error("esbuild produced no coi-serviceworker output");
+
+    return code;
+  };
 
   return {
     name: "coi-serviceworker",
@@ -116,12 +149,61 @@ function coiServiceWorker(base: string): Plugin {
 
           return;
         }
-        response.setHeader("content-type", "text/javascript; charset=utf-8");
-        response.end(compile());
+        compile().then((code) => {
+          response.setHeader("content-type", "text/javascript; charset=utf-8");
+          response.end(code);
+        }, next);
       });
     },
-    generateBundle() {
-      this.emitFile({ type: "asset", fileName: COI_WORKER_FILE, source: compile() });
+    async generateBundle() {
+      this.emitFile({ type: "asset", fileName: COI_WORKER_FILE, source: await compile() });
+    },
+  };
+}
+
+/**
+ * Compiles `packages/node-shims/src/entry/shim-prelude.ts` to standalone browser ESM and serves/emits it beside `index.html` as `shim-prelude.js` for multi-chunk native ESM loading.
+ */
+function shimPrelude(base: string): Plugin {
+  const pathname = `${base}${SHIM_PRELUDE_FILE}`;
+  const compile = async (): Promise<string> => {
+    const result = await esbuildBuild({
+      entryPoints: [SHIM_PRELUDE_ENTRY],
+      absWorkingDir: NODE_SHIMS_ROOT,
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "browser",
+      target: "chrome140",
+      conditions: ["browser", "import"],
+      mainFields: ["browser", "module", "main"],
+      plugins: [nodeBuiltinShimPlugin()],
+    });
+    const code = result.outputFiles[0]?.text;
+    if (code === undefined) throw new Error("esbuild produced no shim-prelude output");
+
+    return code;
+  };
+
+  return {
+    name: "shim-prelude",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const requested = (request.url ?? "").split("?", 1)[0];
+        if (requested !== pathname && requested !== `/${SHIM_PRELUDE_FILE}`) {
+          next();
+
+          return;
+        }
+        compile().then((code) => {
+          response.setHeader("content-type", "text/javascript; charset=utf-8");
+          response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+          response.end(code);
+        }, next);
+      });
+    },
+    async generateBundle() {
+      this.emitFile({ type: "asset", fileName: SHIM_PRELUDE_FILE, source: await compile() });
     },
   };
 }
@@ -173,6 +255,7 @@ export default defineConfig({
     gatewayRelay(),
     runnerFrame(BASE_PATH),
     coiServiceWorker(BASE_PATH),
+    shimPrelude(BASE_PATH),
     appVersion(BASE_PATH),
     shimPack(),
     vanillaExtractPlugin(),

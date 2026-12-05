@@ -27,6 +27,11 @@ beforeAll(async () => {
   await writeFile(path.join(pageDir, "index.html"), "<h1>page</h1>");
   await writeFile(path.join(pageDir, "runner.html"), "<h1>runner</h1>");
   await writeFile(path.join(pageDir, "app-version.json"), '{"version":"v1.0.0"}');
+  await writeFile(
+    path.join(pageDir, "coi-serviceworker.js"),
+    "self.addEventListener('fetch',()=>{});",
+  );
+  await writeFile(path.join(pageDir, "shim-prelude.js"), "export const ready = true;");
   await writeFile(path.join(pageDir, "assets", "app-abc123.js"), "export {};");
   await writeFile(path.join(pageDir, "assets", "style-abc123.css"), "a{}");
   await writeFile(path.join(pageDir, "assets", "engine.wasm"), "wasm");
@@ -63,6 +68,12 @@ describe("static files", () => {
     ["/?x=1", "text/html; charset=utf-8", "<h1>page</h1>"],
     ["/runner.html", "text/html; charset=utf-8", "<h1>runner</h1>"],
     ["/app-version.json", "application/json; charset=utf-8", '{"version":"v1.0.0"}'],
+    [
+      "/coi-serviceworker.js",
+      "text/javascript; charset=utf-8",
+      "self.addEventListener('fetch',()=>{});",
+    ],
+    ["/shim-prelude.js", "text/javascript; charset=utf-8", "export const ready = true;"],
     ["/assets/app-abc123.js", "text/javascript; charset=utf-8", "export {};"],
     ["/assets/style-abc123.css", "text/css; charset=utf-8", "a{}"],
     ["/assets/engine.wasm", "application/wasm", "wasm"],

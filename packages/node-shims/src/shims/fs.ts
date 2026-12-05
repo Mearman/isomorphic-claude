@@ -34,6 +34,7 @@ import {
   SECTOR_SIZE,
 } from "./fs/node-api.ts";
 import { isProviderError } from "providers-contract/errors.ts";
+import { readEmbeddedFile, statEmbeddedPath } from "./fs/embedded.ts";
 import { currentProvider } from "./provider.ts";
 import type { StatData, StatfsData } from "providers-contract/operations.ts";
 import type { SyncFileSystem } from "providers-contract/provider.ts";
@@ -214,8 +215,11 @@ export function statSync(
   target: PathLike,
   options?: { throwIfNoEntry?: boolean },
 ): Stats | undefined {
+  const full = abs(target);
+  const embedded = statEmbeddedPath(full);
+  if (embedded !== undefined) return new Stats(embedded);
   try {
-    return new Stats(provider().stat({ path: abs(target), follow: true }));
+    return new Stats(provider().stat({ path: full, follow: true }));
   } catch (error) {
     if (isQuietMiss(error, options)) return undefined;
 
@@ -233,8 +237,11 @@ export function lstatSync(
   target: PathLike,
   options?: { throwIfNoEntry?: boolean },
 ): Stats | undefined {
+  const full = abs(target);
+  const embedded = statEmbeddedPath(full);
+  if (embedded !== undefined) return new Stats(embedded);
   try {
-    return new Stats(provider().stat({ path: abs(target), follow: false }));
+    return new Stats(provider().stat({ path: full, follow: false }));
   } catch (error) {
     if (isQuietMiss(error, options)) return undefined;
 
@@ -244,8 +251,10 @@ export function lstatSync(
 
 /** Whether a path resolves to a node. */
 export function existsSync(target: PathLike): boolean {
+  const full = abs(target);
+  if (statEmbeddedPath(full) !== undefined) return true;
   try {
-    provider().stat({ path: abs(target), follow: true });
+    provider().stat({ path: full, follow: true });
 
     return true;
   } catch {
@@ -255,8 +264,10 @@ export function existsSync(target: PathLike): boolean {
 
 /** Throws unless a path resolves to a node; the permission mode is not checked. */
 export function accessSync(target: PathLike): void {
+  const full = abs(target);
+  if (statEmbeddedPath(full) !== undefined) return;
   try {
-    provider().stat({ path: abs(target), follow: true });
+    provider().stat({ path: full, follow: true });
   } catch (error) {
     rethrow(error, "access", target);
   }
@@ -264,8 +275,10 @@ export function accessSync(target: PathLike): void {
 
 /** The absolute path with every symlink resolved. Its `native` property is itself: there is no native variant. */
 export function realpathSync(target: PathLike): string {
+  const full = abs(target);
+  if (statEmbeddedPath(full) !== undefined) return full;
   try {
-    return provider().realpath({ path: abs(target) });
+    return provider().realpath({ path: full });
   } catch (error) {
     return rethrow(error, "realpath", target);
   }
@@ -370,8 +383,13 @@ export function readFileSync(target: PathLike | number, options?: ReadOptions): 
   if (typeof target === "number") {
     return output(readAllDescriptor(target), optionEncoding(options));
   }
+  const full = abs(target);
+  const embedded = readEmbeddedFile(full);
+  if (embedded !== undefined) {
+    return output(embedded, optionEncoding(options));
+  }
   try {
-    return output(provider().readFile({ path: abs(target) }), optionEncoding(options));
+    return output(provider().readFile({ path: full }), optionEncoding(options));
   } catch (error) {
     return rethrow(
       error,

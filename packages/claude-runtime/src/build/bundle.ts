@@ -11,6 +11,12 @@ import type {
   Plugin,
   PluginBuild,
 } from "esbuild";
+import {
+  BINARY_ASSET_PATTERN,
+  TEXT_ASSET_PATTERN,
+  collectEmbeddedAssets,
+} from "./embedded-assets.ts";
+
 import type { BunModule } from "./bun-extract.ts";
 
 /** The `build` function of esbuild or esbuild-wasm, so the same plugin runs under either. */
@@ -38,6 +44,8 @@ export interface BundleResult {
   readonly code: string;
   /** Bun's embedded text assets keyed by their `/$bunfs/` id, for the page to publish as `globalThis.__ASSETS`. */
   readonly assets: Readonly<Record<string, string>>;
+  /** Optional base64-encoded embedded binary assets (such as `.zst`), published as `globalThis.__BINARY_ASSETS`. */
+  readonly binaryAssets?: Readonly<Record<string, string>>;
   /** The specifiers that resolved to nothing and were replaced by a stub that throws when used. */
   readonly missing: readonly string[];
   /** The text of each esbuild warning. */
@@ -165,12 +173,13 @@ const MISSING_NAMESPACE = "missing";
 const BUN_STUB_NAMESPACE = "bunstub";
 /** `pluginData` marking a resolution the plugin itself requested, which must reach esbuild's own resolver. */
 const NATIVE = "native";
-const TEXT_ASSET = /\.(?:txt|md)$/;
-const BINARY_ASSET = /\.(?:zst|node|asset)$/;
 const EXTENSIONS = ["", ".js", ".mjs", ".json", "/index.js"] as const;
 const PROGRESS_EVERY_MODULES = 25;
+const PROGRESS_EVERY_RESOLVES = 250;
 const PROGRESS_INTERVAL_MS = 150;
-const LINK_IDLE_MS = 300;
+const LINK_IDLE_MS = 2000;
+const BYTES_PER_MEGABYTE = 1_000_000;
+const MEGABYTE_DIGITS = 1;
 
 /** The code that precedes the bundle: `require` for the program's non-literal and `/$bunfs/` requires, backed by globals the page provides. */
 export const BUNDLE_BANNER =
@@ -235,9 +244,10 @@ function shimSource(shimDir: string, name: string, alias: string): string {
   return `const ns = ${required}; const d = ns.default && typeof ns.default === "object" ? ns.default : {}; const merged = Object.assign({}, ns, d); const record = globalThis.__SHIM_RECORDER; const wrap = globalThis.__SHIM_RECORD_MODULE; module.exports = record && wrap ? wrap(${JSON.stringify(name)}, merged, record, new Map(${nested})) : merged;`;
 }
 
-/** Reports throttled module loading progress and switches to linking when module loads go quiet or finish. */
+/** Reports throttled module resolution and loading progress and switches to linking when resolution and loads go quiet or finish. */
 interface BundleProgress {
-  readonly embeddedLoaded: () => void;
+  readonly importResolved: () => void;
+  readonly embeddedLoaded: (byteLength: number) => void;
   readonly shimLoaded: () => void;
   readonly finish: () => void;
   readonly cleanup: () => void;
@@ -250,14 +260,17 @@ function createBundleProgress(
 ): BundleProgress {
   if (onProgress === undefined) {
     return {
+      importResolved: () => undefined,
       embeddedLoaded: () => undefined,
       shimLoaded: () => undefined,
       finish: () => undefined,
       cleanup: () => undefined,
     };
   }
+  let resolved = 0;
   let embedded = 0;
   let shims = 0;
+  let loadedBytes = 0;
   let lastReportAt = 0;
   let lastDetail = "";
   let linkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -273,30 +286,45 @@ function createBundleProgress(
       linkTimer = undefined;
     }
   };
-  const report = (force: boolean): void => {
-    const totalLoaded = embedded + shims;
-    const now = Date.now();
-    if (
-      force ||
-      totalLoaded === 1 ||
-      totalLoaded % PROGRESS_EVERY_MODULES === 0 ||
-      now - lastReportAt >= PROGRESS_INTERVAL_MS
-    ) {
-      lastReportAt = now;
-      emit(
-        `transforming modules (${String(embedded)}/${String(embeddedTotal)} embedded, ${String(shims)} shims)`,
-      );
-    }
+  const resetLinkTimer = (): void => {
     cleanup();
     linkTimer = setTimeout(() => {
       linkTimer = undefined;
       emit("linking bundle");
     }, LINK_IDLE_MS);
   };
+  const currentDetail = (): string => {
+    if (embedded === 0 && shims === 0) {
+      return `resolving imports (${String(resolved)} resolved)`;
+    }
+    const sizeMb = (loadedBytes / BYTES_PER_MEGABYTE).toFixed(MEGABYTE_DIGITS);
+    const resolvedPart = resolved > 0 ? `, ${String(resolved)} imports resolved` : "";
+
+    return `transforming modules (${String(embedded)}/${String(embeddedTotal)} embedded, ${sizeMb} MB, ${String(shims)} shims${resolvedPart})`;
+  };
+  const report = (force: boolean): void => {
+    const totalLoaded = embedded + shims;
+    const now = Date.now();
+    if (
+      force ||
+      (totalLoaded === 0 && (resolved === 1 || resolved % PROGRESS_EVERY_RESOLVES === 0)) ||
+      (totalLoaded > 0 && (totalLoaded === 1 || totalLoaded % PROGRESS_EVERY_MODULES === 0)) ||
+      now - lastReportAt >= PROGRESS_INTERVAL_MS
+    ) {
+      lastReportAt = now;
+      emit(currentDetail());
+    }
+    resetLinkTimer();
+  };
 
   return {
-    embeddedLoaded: () => {
+    importResolved: () => {
+      resolved += 1;
+      report(resolved === 1 && embedded === 0 && shims === 0);
+    },
+    embeddedLoaded: (byteLength: number) => {
       embedded += 1;
+      loadedBytes += byteLength;
       report(embedded === 1 || embedded >= embeddedTotal);
     },
     shimLoaded: () => {
@@ -305,7 +333,7 @@ function createBundleProgress(
     },
     finish: () => {
       cleanup();
-      if (embedded > 0 || shims > 0) emit("linking bundle");
+      if (embedded > 0 || shims > 0 || resolved > 0) emit("linking bundle");
     },
     cleanup,
   };
@@ -374,13 +402,24 @@ function createPlugin(
   return {
     name: "browser-bun",
     setup(build) {
-      build.onResolve({ filter: /^\/\$bunfs\// }, (args) => lookup(args.path));
-      build.onResolve({ filter: /^\.\.?(?:\/|$)/ }, (args) =>
-        args.namespace === BUNFS
-          ? lookup(resolveRelative(dirname(args.importer), args.path))
-          : undefined,
-      );
-      build.onResolve({ filter: /^[^./]/ }, async (args) => resolveBare(build, args));
+      build.onResolve({ filter: /^\/\$bunfs\// }, (args) => {
+        progress.importResolved();
+
+        return lookup(args.path);
+      });
+      build.onResolve({ filter: /^\.\.?(?:\/|$)/ }, (args) => {
+        if (args.namespace !== BUNFS) return undefined;
+        progress.importResolved();
+
+        return lookup(resolveRelative(dirname(args.importer), args.path));
+      });
+      build.onResolve({ filter: /^[^./]/ }, async (args) => {
+        if (args.pluginData !== NATIVE && !args.importer.startsWith(shimPrefix)) {
+          progress.importResolved();
+        }
+
+        return resolveBare(build, args);
+      });
       build.onLoad({ filter: /.*/, namespace: SHIM_NAMESPACE }, (args) => {
         const alias = SHIM_ALIASES[args.path];
         if (alias === undefined) {
@@ -416,11 +455,11 @@ function createPlugin(
         if (embedded === undefined) {
           return { errors: [{ text: `${args.path} is not a module embedded in the executable` }] };
         }
-        progress.embeddedLoaded();
-        if (TEXT_ASSET.test(args.path)) {
+        progress.embeddedLoaded(embedded.bytes.byteLength);
+        if (TEXT_ASSET_PATTERN.test(args.path)) {
           return { loader: "text", contents: decoder.decode(embedded.bytes) };
         }
-        if (BINARY_ASSET.test(args.path)) {
+        if (BINARY_ASSET_PATTERN.test(args.path)) {
           return { loader: "binary", contents: embedded.bytes };
         }
 
@@ -444,17 +483,13 @@ function createPlugin(
  */
 export async function bundleBrowser(options: BundleOptions): Promise<BundleResult> {
   const modules = new Map<string, BunModule>();
-  const assets: Record<string, string> = {};
-  const decoder = new TextDecoder();
   for (const embedded of options.modules) {
     if (!embedded.name.startsWith(BUNFS_PREFIX)) {
       throw new Error(`embedded module name ${embedded.name} is not under ${BUNFS_PREFIX}`);
     }
     modules.set(embedded.name, embedded);
-    if (TEXT_ASSET.test(embedded.name)) {
-      assets[embedded.name] = decoder.decode(embedded.bytes);
-    }
   }
+  const { assets, binaryAssets } = collectEmbeddedAssets(options.modules);
   const missing = new Set<string>();
   const progress = createBundleProgress(modules.size, options.onProgress);
   let result: BuildResult;
@@ -487,6 +522,7 @@ export async function bundleBrowser(options: BundleOptions): Promise<BundleResul
   return {
     code: output.text,
     assets,
+    ...(binaryAssets === undefined ? {} : { binaryAssets }),
     missing: [...missing].sort(),
     warnings: result.warnings.map((warning) => warning.text),
   };

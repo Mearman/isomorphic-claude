@@ -1,16 +1,22 @@
+import { extractBunGraph, type BunGraph } from "claude-runtime/build/bun-extract.ts";
+import { collectEmbeddedAssets } from "claude-runtime/build/embedded-assets.ts";
+import { declaredVersion } from "claude-runtime/latest/browser-build.ts";
 import {
   createMemoryCache,
   createMemoryDownloadCache,
+  downloadCacheKey,
   openOpfsCache,
   openOpfsDownloadCache,
 } from "claude-runtime/latest/cache.ts";
 import type { BundleCache, DownloadCache } from "claude-runtime/latest/cache.ts";
+import { StageError, messageOf } from "claude-runtime/latest/errors.ts";
 import { loadClaudeCode } from "claude-runtime/latest/orchestrator.ts";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import { packLayout } from "claude-runtime/latest/pack.ts";
 import { listReleases } from "claude-runtime/latest/registry.ts";
 import type { ListedRelease, PlatformOption } from "claude-runtime/latest/registry.ts";
 import { createLatestSteps } from "claude-runtime/latest/steps.ts";
+import { ensureChunkServiceWorker, pageBaseUrl, registerBunfsWithWorker } from "../isolation.ts";
 import { pageEsbuild, pageShimKey } from "./esbuild.ts";
 import { createSmokeRun } from "claude-runtime/host/smoke-frame.ts";
 
@@ -36,6 +42,41 @@ export type ReleaseLister = (
 ) => Promise<ListedRelease[]>;
 
 const TRAILING_SLASHES = /\/+$/;
+const BYTES_PER_MEGABYTE = 1_000_000;
+const MEGABYTE_DIGITS = 1;
+const MULTI_CHUNK_MODULE_THRESHOLD = 32;
+const BUNFS_ENTRY_PATTERN = /__bunfs__\/([^/]+)\/__entry__\.js/u;
+
+/** Ensures cached native ESM stub bundles still have their backing binary and an active Service Worker before reusing them. */
+function wrapBundleCache(
+  inner: Readonly<BundleCache>,
+  downloads: Readonly<DownloadCache>,
+): BundleCache {
+  return {
+    get: async (version) => {
+      const cached = await inner.get(version);
+      if (cached === undefined) return undefined;
+      const match = BUNFS_ENTRY_PATTERN.exec(cached.bundle);
+      const key = match?.[1];
+      if (key === undefined) return cached;
+
+      const [worker, binary] = await Promise.all([ensureChunkServiceWorker(), downloads.get(key)]);
+      if (worker === null || binary === undefined) return undefined;
+      try {
+        await registerBunfsWithWorker(worker, { key });
+      } catch {
+        try {
+          await registerBunfsWithWorker(worker, { key, binary });
+        } catch {
+          return undefined;
+        }
+      }
+
+      return cached;
+    },
+    put: async (version, built) => inner.put(version, built),
+  };
+}
 
 /** The cache in the origin's private file system, or one in memory when the browser has none or refuses it. */
 async function openCache(): Promise<BundleCache> {
@@ -80,7 +121,7 @@ export function createPageLoader(): CodeLoader {
   return async (request, onProgress) => {
     cache ??= openCache();
     downloads ??= openDownloads();
-    const steps = createLatestSteps({
+    const baseSteps = createLatestSteps({
       registry: {
         fetch: async (input, init) => fetch(input, init),
         registry: request.registry.trim().replace(TRAILING_SLASHES, ""),
@@ -93,12 +134,58 @@ export function createPageLoader(): CodeLoader {
     });
 
     const [opened, openedDownloads] = await Promise.all([cache, downloads]);
+    const steps: typeof baseSteps = {
+      ...baseSteps,
+      build: async (binary, release, onStage, onDetail) => {
+        onStage("extract");
+        const sizeMb = (binary.byteLength / BYTES_PER_MEGABYTE).toFixed(MEGABYTE_DIGITS);
+        onDetail?.(`parsing binary (${sizeMb} MB)`);
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+        let graph: BunGraph;
+        try {
+          graph = extractBunGraph(binary);
+        } catch (error) {
+          throw new StageError("extract", messageOf(error), { cause: error });
+        }
+        onDetail?.(`extracted ${String(graph.modules.length)} modules`);
+        const version = declaredVersion(graph) ?? release.version;
+        const esmCount = graph.modules.filter((mod) => mod.format === "esm").length;
+        if (esmCount > MULTI_CHUNK_MODULE_THRESHOLD) {
+          const worker = await ensureChunkServiceWorker();
+          if (worker !== null) {
+            onStage("bundle");
+            onDetail?.(`mounting ${String(esmCount)} browser ESM modules`);
+            const key = downloadCacheKey(release);
+            try {
+              await registerBunfsWithWorker(worker, { key });
+            } catch {
+              await registerBunfsWithWorker(worker, { key, binary });
+            }
+            onDetail?.(`mounted ${String(esmCount)} browser ESM modules`);
+            const { assets, binaryAssets } = collectEmbeddedAssets(graph.modules);
+            const entryUrl = new URL(`__bunfs__/${key}/__entry__.js`, pageBaseUrl()).href;
+
+            return {
+              bundle: `await import(${JSON.stringify(entryUrl)});\n`,
+              assets,
+              ...(binaryAssets === undefined ? {} : { binaryAssets }),
+              version,
+              missing: [],
+            };
+          }
+        }
+
+        return baseSteps.build(binary, release, onStage, onDetail);
+      },
+    };
     const lockName = `claude-code-load-${await pageShimKey()}-${request.version}`;
 
     return exclusively(lockName, async () =>
       loadClaudeCode({
         steps,
-        cache: opened,
+        cache: wrapBundleCache(opened, openedDownloads),
         downloadCache: openedDownloads,
         onProgress,
       }),

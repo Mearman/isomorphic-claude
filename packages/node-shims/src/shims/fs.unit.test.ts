@@ -2,7 +2,7 @@ import nodeFs from "node:fs";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import fs, { Dirent, fdatasync, fdatasyncSync, futimes, futimesSync } from "./fs.ts";
 import fsPromises from "./fs-promises.ts";
 
@@ -599,6 +599,42 @@ describe("the directory, copy, link, time and size calls", () => {
       expect(fs.statSync(target).mtimeMs).toBe(800_000);
     } finally {
       await handle.close();
+    }
+  });
+
+  it("reads and stats embedded /$bunfs/ text and binary assets without touching session storage", async () => {
+    vi.stubGlobal("__ASSETS", { "/$bunfs/root/note.txt": "embedded hello" });
+    vi.stubGlobal("__BINARY_ASSETS", {
+      "/$bunfs/root/blob.zst": Buffer.from([40, 181, 47, 253, 1, 2]).toString("base64"),
+    });
+    try {
+      expect(fs.existsSync("/$bunfs/root/note.txt")).toBe(true);
+      expect(fs.existsSync("/$bunfs/root/blob.zst")).toBe(true);
+      expect(fs.existsSync("/$bunfs/root")).toBe(true);
+      expect(fs.existsSync("/$bunfs/root/missing.txt")).toBe(false);
+
+      expect(fs.statSync("/$bunfs/root/note.txt").isFile()).toBe(true);
+      expect(fs.statSync("/$bunfs/root/note.txt").size).toBe(14);
+      expect(fs.statSync("/$bunfs/root").isDirectory()).toBe(true);
+      expect(fs.lstatSync("/$bunfs/root/blob.zst").size).toBe(6);
+      expect(() => {
+        fs.accessSync("/$bunfs/root/note.txt");
+      }).not.toThrow();
+      expect(fs.realpathSync("/$bunfs/root/sub/../note.txt")).toBe("/$bunfs/root/note.txt");
+
+      expect(fs.readFileSync("/$bunfs/root/note.txt", "utf8")).toBe("embedded hello");
+      const rawNote = fs.readFileSync("/$bunfs/root/note.txt");
+      expect(Buffer.isBuffer(rawNote)).toBe(true);
+      expect(rawNote.toString("utf8")).toBe("embedded hello");
+
+      const binary = await fsPromises.readFile("/$bunfs/root/blob.zst");
+      expect(Buffer.isBuffer(binary)).toBe(true);
+      if (typeof binary === "string") throw new TypeError("expected Buffer for binary read");
+      expect(Array.from(binary)).toEqual([40, 181, 47, 253, 1, 2]);
+
+      expect(() => fs.readFileSync("/$bunfs/root/missing.txt")).toThrow("ENOENT");
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

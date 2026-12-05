@@ -16,6 +16,7 @@ const NAMES = {
   events: true,
   util: true,
   stream: true,
+  string_decoder: true,
   buffer: true,
   assert: true,
   os: true,

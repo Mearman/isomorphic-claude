@@ -5,6 +5,8 @@ const RELOAD_MARKER = "isomorphic-claude:coi-reload";
 
 /** File name of the same-origin service worker that injects COOP/COEP headers on static hosts. */
 const SERVICE_WORKER_FILE = "coi-serviceworker.js";
+const CONTROLLER_WAIT_MS = 5000;
+const REGISTER_BUNFS_TIMEOUT_MS = 15_000;
 
 /** Normalises a configured base URL to end with a single slash, defaulting empty to `./`. */
 function basePrefix(base: string): string {
@@ -101,6 +103,115 @@ export async function ensureCrossOriginIsolation(
   } catch {
     return false;
   }
+}
+
+/** Resolves the configured Vite base URL against the current document origin. */
+export function pageBaseUrl(base: string = import.meta.env.BASE_URL): string {
+  return new URL(basePrefix(base), window.location.href).href;
+}
+
+/** Options for {@link ensureChunkServiceWorker}. */
+export interface ChunkServiceWorkerOptions {
+  /** Base URL the page is served under; defaults to Vite's `BASE_URL`. */
+  readonly base?: string;
+  /** Maximum milliseconds to wait for `controllerchange`; defaults to 5000. */
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Registers and activates `coi-serviceworker.js` without reloading the page so multi-chunk `/__bunfs__/<key>/...` ESM modules can be served on demand even on servers that already set COOP/COEP headers. Returns `null` when Service Workers are unavailable or activation fails.
+ */
+export async function ensureChunkServiceWorker(
+  options: Readonly<ChunkServiceWorkerOptions> = {},
+): Promise<ServiceWorker | null> {
+  if (!window.isSecureContext || !("serviceWorker" in navigator)) return null;
+  const { base = import.meta.env.BASE_URL, timeoutMs = CONTROLLER_WAIT_MS } = options;
+  const scope = basePrefix(base);
+  try {
+    const registration = await navigator.serviceWorker.register(`${scope}${SERVICE_WORKER_FILE}`, {
+      scope,
+    });
+    await waitUntilActive(registration);
+    if (navigator.serviceWorker.controller === null) {
+      await new Promise<void>((resolve) => {
+        let stop = (): void => undefined;
+        const timer = setTimeout(() => {
+          stop();
+          resolve();
+        }, timeoutMs);
+        const onControllerChange = (): void => {
+          clearTimeout(timer);
+          resolve();
+        };
+        stop = () => {
+          navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+        };
+        navigator.serviceWorker.addEventListener("controllerchange", onControllerChange, {
+          once: true,
+        });
+      });
+    }
+
+    return navigator.serviceWorker.controller ?? registration.active;
+  } catch {
+    return null;
+  }
+}
+
+/** Payload for {@link registerBunfsWithWorker}. */
+export interface RegisterBunfsOptions {
+  readonly key: string;
+  readonly binary?: Uint8Array;
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Instructs the active Service Worker to index one Bun binary (from OPFS `<key>.bin` or supplied bytes) before importing `/__bunfs__/<key>/__entry__.js`.
+ */
+export async function registerBunfsWithWorker(
+  worker: Readonly<ServiceWorker>,
+  options: Readonly<RegisterBunfsOptions>,
+): Promise<void> {
+  const { key, binary, timeoutMs = REGISTER_BUNFS_TIMEOUT_MS } = options;
+  const channel = new MessageChannel();
+
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error("timed out waiting for service worker to mount Claude Code modules"));
+    }, timeoutMs);
+
+    channel.port1.addEventListener(
+      "message",
+      (event: MessageEvent<unknown>) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        const data: unknown = event.data;
+        if (typeof data === "object" && data !== null && Reflect.get(data, "ok") === true) {
+          resolve();
+
+          return;
+        }
+        const error: unknown =
+          typeof data === "object" && data !== null ? Reflect.get(data, "error") : undefined;
+        reject(
+          new Error(
+            typeof error === "string" ? error : "service worker refused to mount Claude Code",
+          ),
+        );
+      },
+      { once: true },
+    );
+    channel.port1.start();
+    worker.postMessage(
+      {
+        type: "register-bunfs",
+        key,
+        ...(binary === undefined ? {} : { binary }),
+      },
+      [channel.port2],
+    );
+  });
 }
 
 /** Options for {@link detectRelay}. */

@@ -20,6 +20,7 @@ export interface LoadFailed {
 export interface ChosenBundle {
   readonly bundle: string;
   readonly assets: Readonly<Record<string, string>>;
+  readonly binaryAssets?: Readonly<Record<string, string>>;
 }
 
 /** How far the loader has got. */
@@ -131,7 +132,11 @@ export function sourceOf(result: LoadResult): {
 } {
   return {
     source: { version: result.version, fromCache: result.fromCache },
-    chosen: { bundle: result.bundle, assets: result.assets },
+    chosen: {
+      bundle: result.bundle,
+      assets: result.assets,
+      ...(result.binaryAssets === undefined ? {} : { binaryAssets: result.binaryAssets }),
+    },
   };
 }
 

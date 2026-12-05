@@ -26,8 +26,10 @@ import { machineFetch } from "node-shims/shims/machine-fetch.ts";
 import { machineWebSocket } from "node-shims/shims/machine-websocket.ts";
 
 declare global {
-  /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require`. */
+  /** Bun's embedded text assets of the bundle, keyed by their `/$bunfs/` id, read by the bundle's `require` and `node:fs`. */
   var __ASSETS: unknown;
+  /** Base64-encoded embedded binary assets of the bundle, keyed by their `/$bunfs/` id, read by `node:fs`. */
+  var __BINARY_ASSETS: unknown;
 }
 
 /** How often progress goes to the page. */
@@ -325,6 +327,7 @@ export async function runProcess({
     globalThis.__LOOPBACK_EXPOSE = (port, open) => bridgePort(`${base}/${String(port)}`, open);
   }
   globalThis.__ASSETS = scenario.assets;
+  globalThis.__BINARY_ASSETS = scenario.binaryAssets;
   const errors: string[] = [];
   const out: Output = { stdout: "", stderr: "" };
   globalThis.__OUT = out;

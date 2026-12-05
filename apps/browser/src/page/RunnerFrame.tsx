@@ -54,7 +54,12 @@ export function RunnerFrame({ run, onMessage, input }: RunnerFrameProps): ReactE
     };
     // The frame imports the bundle from this URL, which the page revokes when the run ends.
     const bundleUrl = URL.createObjectURL(new Blob([bundle.bundle], { type: "text/javascript" }));
-    window.__SCENARIO = { ...scenario, bundleUrl, assets: { ...bundle.assets } };
+    window.__SCENARIO = {
+      ...scenario,
+      bundleUrl,
+      assets: { ...bundle.assets },
+      ...(bundle.binaryAssets === undefined ? {} : { binaryAssets: { ...bundle.binaryAssets } }),
+    };
 
     return () => {
       clear();

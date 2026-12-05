@@ -67,6 +67,9 @@ async function main(): Promise<void> {
   mkdirSync(DIST, { recursive: true });
   writeFileSync(path.join(DIST, "cli.browser.mjs"), result.code);
   writeFileSync(path.join(DIST, "assets.json"), JSON.stringify(result.assets));
+  if (result.binaryAssets !== undefined) {
+    writeFileSync(path.join(DIST, "binary-assets.json"), JSON.stringify(result.binaryAssets));
+  }
   writeFileSync(path.join(DIST, "version.json"), JSON.stringify({ version }));
   console.log(
     `${String(result.warnings.length)} warnings, ${String(result.missing.length)} specifiers stubbed as missing${result.missing.length > 0 ? `: ${result.missing.join(", ")}` : ""}`,

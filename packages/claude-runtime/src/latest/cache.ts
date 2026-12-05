@@ -10,6 +10,8 @@ export interface CachedBundle {
   readonly bundle: string;
   /** Bun's embedded text assets, keyed by their `/$bunfs/` id. */
   readonly assets: Readonly<Record<string, string>>;
+  /** Optional base64-encoded embedded binary assets (such as `.zst`), keyed by `/$bunfs/` id. */
+  readonly binaryAssets?: Readonly<Record<string, string>>;
 }
 
 /** A cache of built bundles by version. */
@@ -48,6 +50,7 @@ const ShimKey = z.string().regex(/^[0-9a-f]{16}$/, "not a shim key");
 const Stored = z.object({
   bundle: z.string(),
   assets: z.record(z.string(), z.string()),
+  binaryAssets: z.record(z.string(), z.string()).optional(),
 });
 
 /** The directory under the origin's private file system that holds the cache's files. */
@@ -102,12 +105,24 @@ export function createOpfsCache(
         throw error;
       }
 
-      return Stored.parse(JSON.parse(text));
+      const parsed = Stored.parse(JSON.parse(text));
+
+      return {
+        bundle: parsed.bundle,
+        assets: parsed.assets,
+        ...(parsed.binaryAssets === undefined ? {} : { binaryAssets: parsed.binaryAssets }),
+      };
     },
     async put(version, value) {
       const handle = await directory.getFileHandle(fileName(version, key), { create: true });
       const writable = await handle.createWritable();
-      await writable.write(JSON.stringify({ bundle: value.bundle, assets: value.assets }));
+      await writable.write(
+        JSON.stringify({
+          bundle: value.bundle,
+          assets: value.assets,
+          ...(value.binaryAssets === undefined ? {} : { binaryAssets: value.binaryAssets }),
+        }),
+      );
       await writable.close();
       const stale: string[] = [];
       for await (const name of directory.keys()) {

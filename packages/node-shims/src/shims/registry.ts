@@ -15,6 +15,7 @@ import path, { win32 } from "./path.ts";
 import * as promises from "./promises.ts";
 import { readline, readlinePromises } from "./readline.ts";
 import * as stream from "./stream.ts";
+import { StringDecoder } from "string_decoder";
 import * as tty from "./tty.ts";
 import * as url from "./url.ts";
 import { recordModule } from "./recorder.ts";
@@ -36,6 +37,7 @@ export interface NodeModules {
   events: typeof events;
   util: typeof util;
   stream: typeof stream.Stream;
+  string_decoder: { StringDecoder: typeof StringDecoder };
   buffer: typeof buffer;
   assert: typeof assert;
   os: Merged<typeof os, typeof os.default>;
@@ -104,6 +106,7 @@ const modules: NodeModules = {
     ...Object.getOwnPropertyDescriptors(stream),
     ...Object.getOwnPropertyDescriptors(stream.nodeStreams),
   }),
+  string_decoder: { StringDecoder },
   buffer,
   assert,
   os: { ...os, ...os.default },

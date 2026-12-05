@@ -15,6 +15,8 @@ export interface Loaded {
   readonly bundle: string;
   /** Bun's embedded text assets, keyed by their `/$bunfs/` id. */
   readonly assets: Readonly<Record<string, string>>;
+  /** Optional base64-encoded embedded binary assets (such as `.zst`), keyed by `/$bunfs/` id. */
+  readonly binaryAssets?: Readonly<Record<string, string>>;
 }
 
 /** Why a load failed. */
@@ -125,7 +127,11 @@ async function writeCache(
     return undefined;
   }
   try {
-    await cache.put(built.version, { bundle: built.bundle, assets: built.assets });
+    await cache.put(built.version, {
+      bundle: built.bundle,
+      assets: built.assets,
+      ...(built.binaryAssets === undefined ? {} : { binaryAssets: built.binaryAssets }),
+    });
 
     return undefined;
   } catch (error) {
@@ -245,7 +251,12 @@ async function obtain(
   report({ kind: "stage", stage: "bundle", phase: "done" });
 
   return {
-    loaded: { version: built.version, bundle: built.bundle, assets: built.assets },
+    loaded: {
+      version: built.version,
+      bundle: built.bundle,
+      assets: built.assets,
+      ...(built.binaryAssets === undefined ? {} : { binaryAssets: built.binaryAssets }),
+    },
     fromCache: false,
     warning: bundleReadWarning ?? downloadCacheWarning,
     missing: built.missing,

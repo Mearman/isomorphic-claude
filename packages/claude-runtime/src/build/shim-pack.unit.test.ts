@@ -73,7 +73,7 @@ describe("bundlerSources", () => {
   it("reads the sources that decide what a bundle contains", () => {
     const sources = bundlerSources();
 
-    expect(sources).toHaveLength(3);
+    expect(sources).toHaveLength(6);
     expect(sources.every((text) => text.length > 0)).toBe(true);
   });
 });

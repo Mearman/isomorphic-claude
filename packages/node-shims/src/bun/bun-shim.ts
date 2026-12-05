@@ -8,6 +8,7 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
+import { decompress as zstdDecompressBytes } from "fzstd";
 import { gunzipSync, gzipSync } from "fflate";
 import semver from "semver";
 import sliceAnsi from "slice-ansi";
@@ -93,6 +94,8 @@ export interface BunApi {
   sleepSync: (milliseconds: number) => void;
   gzipSync: (data: BunBytes) => Uint8Array;
   gunzipSync: (data: BunBytes) => Uint8Array;
+  zstdDecompressSync: (data: BunBytes) => Buffer;
+  zstdDecompress: (data: BunBytes) => Promise<Buffer>;
   gc: () => void;
   spawn: (command: readonly string[] | SpawnOptions, options?: SpawnOptions) => Subprocess;
   file: (filePath: string) => BunFile;
@@ -307,6 +310,9 @@ function createImplementation(init: Readonly<BunInit> = {}): BunApi {
     sleepSync,
     gzipSync: (data) => gzipSync(bytesOf(data)),
     gunzipSync: (data) => gunzipSync(bytesOf(data)),
+    zstdDecompressSync: (data) => Buffer.from(zstdDecompressBytes(bytesOf(data))),
+    zstdDecompress: async (data) =>
+      Promise.resolve(Buffer.from(zstdDecompressBytes(bytesOf(data)))),
     gc: () => undefined,
     spawn,
     file,

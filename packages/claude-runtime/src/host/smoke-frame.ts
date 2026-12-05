@@ -78,7 +78,12 @@ export function createSmokeRun(candidate: Loaded): SmokeRun {
         });
       };
       // The frame's script reads the scenario through `window.parent` when it loads, which is after this task.
-      window.__SCENARIO = buildSmokeScenario({ args, bundleUrl, assets: candidate.assets });
+      window.__SCENARIO = buildSmokeScenario({
+        args,
+        bundleUrl,
+        assets: candidate.assets,
+        ...(candidate.binaryAssets === undefined ? {} : { binaryAssets: candidate.binaryAssets }),
+      });
       window.addEventListener("message", onMessage);
       cleanups.push(() => {
         window.removeEventListener("message", onMessage);

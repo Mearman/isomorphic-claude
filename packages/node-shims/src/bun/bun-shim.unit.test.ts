@@ -1,6 +1,6 @@
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { gunzipSync as nodeGunzip, gzipSync as nodeGzip } from "node:zlib";
+import { gunzipSync as nodeGunzip, gzipSync as nodeGzip, zstdCompressSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { CellSegmenter } from "./cell-segmenter.ts";
 import { createBunGlobal, installBunShim, webStream } from "./bun-shim.ts";
@@ -157,5 +157,18 @@ describe("the Bun global", () => {
     }).toThrow("Bun.serve is not available in the browser shim");
     expect(Reflect.get(bun, "then")).toBeUndefined();
     expect(Reflect.get(bun, "diff")).toBeUndefined();
+  });
+
+  it("decompresses Zstandard frames synchronously and asynchronously into Buffers", async () => {
+    const payload = "permission rules: allow read\n".repeat(4);
+    const compressed = zstdCompressSync(Buffer.from(payload, "utf8"));
+
+    const syncOut = bun.zstdDecompressSync(compressed);
+    expect(Buffer.isBuffer(syncOut)).toBe(true);
+    expect(syncOut.toString("utf8")).toBe(payload);
+
+    const asyncOut = await bun.zstdDecompress(new Uint8Array(compressed));
+    expect(Buffer.isBuffer(asyncOut)).toBe(true);
+    expect(asyncOut.toString("utf8")).toBe(payload);
   });
 });

@@ -53,6 +53,8 @@ export const scenarioSchema = z.object({
   bundleUrl: z.string(),
   /** Bun's embedded text assets for that bundle, keyed by their `/$bunfs/` id. */
   assets: z.record(z.string(), z.string()),
+  /** Optional base64-encoded embedded binary assets for that bundle, keyed by their `/$bunfs/` id. */
+  binaryAssets: z.record(z.string(), z.string()).optional(),
   /** The session whose file system the process runs on, shared live with every tab that has the session open; absent means a file system in memory, seeded from `files`. */
   session: z.string().optional(),
   /** Which browser provider backs `session` (`"idb"` multi-tab default, `"opfs"`, or `"fsa"` mounted at `cwd`). */

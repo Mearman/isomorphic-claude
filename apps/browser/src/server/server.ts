@@ -134,13 +134,21 @@ function pathSegments(url: string): readonly string[] {
     });
 }
 
+/** Root-level files served directly beside `index.html`. */
+const ROOT_FILES = new Set([
+  "runner.html",
+  "app-version.json",
+  "coi-serviceworker.js",
+  "shim-prelude.js",
+]);
+
 /** Which directory and path under it a request URL names, or `undefined` for a URL the server does not serve. */
 function route(url: string, options: Readonly<ServerOptions>): Resolved | undefined {
   const segments = pathSegments(url);
   const [first, ...rest] = segments;
   if (segments.length === 1 && first === "")
     return { dir: options.pageDir, segments: ["index.html"] };
-  if (segments.length === 1 && (first === "runner.html" || first === "app-version.json")) {
+  if (segments.length === 1 && first !== undefined && ROOT_FILES.has(first)) {
     return { dir: options.pageDir, segments };
   }
   if (first === "assets" && rest.length > 0 && rest.every((segment) => segment !== "")) {

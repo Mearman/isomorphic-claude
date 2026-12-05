@@ -151,7 +151,20 @@ describe("bundleBrowser", () => {
       },
     });
 
-    expect(details[0]).toMatch(/^transforming modules \(\d+\/2 embedded, \d+ shims\)$/u);
+    expect(
+      details.some((detail) =>
+        /^resolving imports \(\d+ resolved\)$|^transforming modules \(\d+\/2 embedded, \d+\.\d MB, \d+ shims(?:, \d+ imports resolved)?\)$/u.test(
+          detail,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      details.some((detail) =>
+        /^transforming modules \(\d+\/2 embedded, \d+\.\d MB, \d+ shims(?:, \d+ imports resolved)?\)$/u.test(
+          detail,
+        ),
+      ),
+    ).toBe(true);
     expect(details.at(-1)).toBe("linking bundle");
   });
 

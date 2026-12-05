@@ -113,8 +113,15 @@ export async function createShimPack(root: string): Promise<ShimPack> {
   return { files, resolutions };
 }
 
-/** The sources, relative to `src`, whose logic decides what a bundle contains besides the shims: the bundler plugin, the executable's graph extractor and the in-browser build. */
-const BUNDLER_SOURCES = ["build/bundle.ts", "build/bun-extract.ts", "latest/browser-build.ts"];
+/** The sources, relative to `src`, whose logic decides what a bundle contains besides the shims: the bundler plugin, the executable's graph extractor, the in-browser build and the chunk rewriter. */
+const BUNDLER_SOURCES = [
+  "build/bundle.ts",
+  "build/bun-extract.ts",
+  "build/embedded-assets.ts",
+  "latest/browser-build.ts",
+  "latest/chunk-rewrite.ts",
+  "latest/shim-exports.ts",
+];
 
 /** The text of the bundler's sources, in a fixed order. */
 export function bundlerSources(): string[] {
