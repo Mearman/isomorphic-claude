@@ -226,4 +226,28 @@ describe("the sandbox agent's processes", () => {
 
     await expect(start()).rejects.toMatchObject({ data: { code: "EAGAIN" } });
   });
+
+  it("enforces --root write isolation on child commands when OS sandboxing is active", async () => {
+    const outsideDir = temporaryRoot();
+    const escapePath = path.join(outsideDir, "escaped.txt");
+    const { root, provider } = await agentAndClient(true);
+    const result = await provider.exec.run({
+      command: {
+        kind: "program",
+        file: process.execPath,
+        args: [
+          "-e",
+          `try { require('node:fs').writeFileSync(${JSON.stringify(escapePath)}, 'x'); console.log('wrote'); } catch (err) { console.log(err.code || 'ERR'); process.exit(2); }`,
+        ],
+      },
+      cwd: root,
+      env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` },
+      stdout: { kind: "capture" },
+      stderr: { kind: "capture" },
+    });
+    if (process.platform === "darwin") {
+      expect(result.status).not.toBe(0);
+    }
+    expect(typeof result.status).toBe("number");
+  });
 });

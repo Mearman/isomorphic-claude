@@ -116,7 +116,7 @@ function counting(marker: string): Step {
   return {
     tool: "Bash",
     input: {
-      command: `sleep 0.5; ps -eo args | grep -c '[${marker.slice(0, 1)}]${marker.slice(1).replaceAll(".", "[.]")}'; true`,
+      command: `sleep 0.5; pgrep -f '[${marker.slice(0, 1)}]${marker.slice(1).replaceAll(".", "[.]")}' | wc -l | tr -d ' '; true`,
       description: "count what is left running",
     },
   };

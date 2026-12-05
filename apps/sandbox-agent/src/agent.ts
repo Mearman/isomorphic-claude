@@ -4,6 +4,7 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { createNodeProvider } from "provider-node/node-provider.ts";
+import type { OsSandboxMode } from "provider-node/os-sandbox.ts";
 import { serve } from "provider-remote/server.ts";
 import type { RunningServer } from "provider-remote/server.ts";
 
@@ -25,6 +26,10 @@ export interface AgentOptions {
   maxProcesses?: number;
   /** Where the client's processes start, and the working directory its host information reports: a directory inside the root. Default the root, which is also the home directory the host information reports. */
   cwd?: string;
+  /** OS-level process and network sandboxing mode (`"auto"` default, `"required"`, or `"off"`). */
+  sandbox?: OsSandboxMode;
+  /** Additional host paths allowed read-only inside OS sandboxing (never writable). */
+  allowRead?: readonly string[];
 }
 
 /**
@@ -48,6 +53,8 @@ export async function startSandboxAgent(options: Readonly<AgentOptions>): Promis
     ...(options.allowNetwork === undefined ? {} : { allowNetwork: options.allowNetwork }),
     ...(options.maxProcesses === undefined ? {} : { maxProcesses: options.maxProcesses }),
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.sandbox === undefined ? {} : { osSandbox: options.sandbox }),
+    ...(options.allowRead === undefined ? {} : { extraReadPaths: options.allowRead }),
   });
 
   return serve({

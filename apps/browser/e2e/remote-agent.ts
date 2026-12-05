@@ -34,6 +34,10 @@ export interface AgentStart {
 
 /** Starts the sandbox agent as a separate process confined to `root`, with the token in its environment, and reads its port from the line it prints. */
 export async function startAgent(root: string, start: Readonly<AgentStart> = {}): Promise<Agent> {
+  const allowRead = [
+    path.join(REPOSITORY, "package.json"),
+    path.join(REPOSITORY, "e2e", "mcp-echo-server.ts"),
+  ];
   const child = spawn(
     process.execPath,
     [
@@ -41,6 +45,7 @@ export async function startAgent(root: string, start: Readonly<AgentStart> = {})
       "--root",
       root,
       "--allow-exec",
+      ...allowRead.flatMap((entry) => ["--allow-read", entry]),
       ...(start.allowNet === true ? ["--allow-net"] : []),
       ...(start.cwd === undefined ? [] : ["--cwd", start.cwd]),
     ],

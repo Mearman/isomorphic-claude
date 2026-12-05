@@ -8,7 +8,8 @@ import type { Sink } from "providers-contract/operations.ts";
 import type { SyncCapability } from "providers-contract/provider.ts";
 import type { Confinement } from "./confine.ts";
 import { guarded } from "./errors.ts";
-import { createProcessTable } from "./node-processes.ts";
+import { createProcessTable, resolvesExecutable } from "./node-processes.ts";
+import type { OsSandbox } from "./os-sandbox.ts";
 
 const BYTES_PER_KIBIBYTE = 1024;
 const MAX_OUTPUT_MEBIBYTES = 256;
@@ -43,16 +44,25 @@ export interface NodeExec {
   endAll: () => void;
 }
 
+/** Options configuring {@link createNodeExec}. */
+export interface NodeExecOptions {
+  readonly maxProcesses?: number;
+  readonly osSandbox?: Readonly<OsSandbox>;
+}
+
 /** The `exec` capability, running programs in directories inside `confinement`, holding at most `maxProcesses` background processes. */
 export function createNodeExec(
   confinement: Readonly<Confinement>,
-  maxProcesses: number = DEFAULT_MAX_PROCESSES,
+  options: Readonly<NodeExecOptions> = {},
 ): NodeExec {
+  const maxProcesses = options.maxProcesses ?? DEFAULT_MAX_PROCESSES;
+  const { osSandbox } = options;
   const table = createProcessTable({
     checkCwd: (cwd) => {
       confinement.check(cwd, "spawn");
     },
     maxProcesses,
+    ...(osSandbox === undefined ? {} : { osSandbox }),
   });
   const exec: SyncCapability<"exec"> = {
     start: table.start,
@@ -66,7 +76,10 @@ export function createNodeExec(
         request.command.kind === "shell"
           ? ([SHELL, ["-c", request.command.line]] as const)
           : ([request.command.file, request.command.args] as const);
-      const result = spawnSync(file, [...args], {
+      if (!resolvesExecutable(file, request.env))
+        throw providerError("ENOENT", "spawn", { path: file });
+      const wrapped = osSandbox?.wrapCommand(file, args) ?? { file, args };
+      const result = spawnSync(wrapped.file, [...wrapped.args], {
         cwd: request.cwd,
         env: request.env,
         ...(request.stdin === undefined ? {} : { input: request.stdin }),

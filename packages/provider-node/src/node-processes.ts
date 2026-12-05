@@ -11,6 +11,7 @@ import { RETAINED_OUTPUT_BYTES } from "providers-contract/process-constants.ts";
 import type { SignalName } from "providers-contract/process-constants.ts";
 import type { ProcessExit, ReadResult } from "providers-contract/operations.ts";
 import type { RequestOf } from "providers-contract/provider.ts";
+import type { OsSandbox } from "./os-sandbox.ts";
 
 const SHELL = "bash";
 /** Where a program is looked for when the environment it is started with names no `PATH`, as the C library does. */
@@ -93,11 +94,15 @@ interface Entry {
 }
 
 /** Whether `file` names a program that can run: a path that is executable, or a name found on `PATH`. */
-function resolves(file: string, environment: Readonly<Record<string, string>>): boolean {
+export function resolvesExecutable(
+  file: string,
+  environment: Readonly<Record<string, string>>,
+): boolean {
   const candidates = file.includes("/")
     ? [file]
     : (environment["PATH"] ?? DEFAULT_PATH)
         .split(path.delimiter)
+        .filter((directory) => directory !== "")
         .map((directory) => path.join(directory, file));
 
   return candidates.some((candidate) => {
@@ -117,6 +122,8 @@ export interface ProcessTableOptions {
   checkCwd: (cwd: string) => void;
   /** The most processes, running or finished and unreleased, the table holds. */
   maxProcesses: number;
+  /** Optional OS-level confinement wrapper applied around spawned processes. */
+  osSandbox?: OsSandbox;
 }
 
 /** The background operations of `exec`, and the means to end every process. */
@@ -165,8 +172,10 @@ export function createProcessTable(options: Readonly<ProcessTableOptions>): Proc
         request.command.kind === "shell"
           ? ([SHELL, ["-c", request.command.line]] as const)
           : ([request.command.file, request.command.args] as const);
-      if (!resolves(file, request.env)) throw providerError("ENOENT", "spawn", { path: file });
-      const child = spawn(file, [...args], {
+      if (!resolvesExecutable(file, request.env))
+        throw providerError("ENOENT", "spawn", { path: file });
+      const wrapped = options.osSandbox?.wrapCommand(file, args) ?? { file, args };
+      const child = spawn(wrapped.file, [...wrapped.args], {
         cwd: request.cwd,
         env: request.env,
         detached: true,
