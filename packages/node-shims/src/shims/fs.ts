@@ -459,12 +459,19 @@ export function linkSync(existing: PathLike, newPath: PathLike): void {
   }
 }
 
+/** Converts a Node timestamp (seconds or Date) to epoch milliseconds for the provider contract. */
+function timeMillis(value: number | Date): number {
+  return value instanceof Date ? value.getTime() : value * MS_PER_SECOND;
+}
+
 /** Like `utimesSync`, for a symlink itself and not what it points to. */
 export function lutimesSync(target: PathLike, atime: number | Date, mtime: number | Date): void {
-  const millis = (value: number | Date): number =>
-    value instanceof Date ? value.getTime() : value * MS_PER_SECOND;
   try {
-    provider().lutimes({ path: abs(target), atimeMs: millis(atime), mtimeMs: millis(mtime) });
+    provider().lutimes({
+      path: abs(target),
+      atimeMs: timeMillis(atime),
+      mtimeMs: timeMillis(mtime),
+    });
   } catch (error) {
     rethrow(error, "lutime", target);
   }
@@ -670,12 +677,29 @@ export function cpSync(
 
 /** Sets a node's access and modification times, in seconds or as dates. */
 export function utimesSync(target: PathLike, atime: number | Date, mtime: number | Date): void {
-  const millis = (value: number | Date): number =>
-    value instanceof Date ? value.getTime() : value * MS_PER_SECOND;
   try {
-    provider().utimes({ path: abs(target), atimeMs: millis(atime), mtimeMs: millis(mtime) });
+    provider().utimes({
+      path: abs(target),
+      atimeMs: timeMillis(atime),
+      mtimeMs: timeMillis(mtime),
+    });
   } catch (error) {
     rethrow(error, "utime", target);
+  }
+}
+
+/** Sets an open file descriptor's access and modification times, in seconds or as dates. */
+export function futimesSync(fd: number, atime: number | Date, mtime: number | Date): void {
+  const file = openFiles.get(fd);
+  if (file === undefined) throw mkErr("EBADF", "futime", String(fd));
+  try {
+    provider().utimes({
+      path: file.path,
+      atimeMs: timeMillis(atime),
+      mtimeMs: timeMillis(mtime),
+    });
+  } catch (error) {
+    rethrow(error, "futime", file.path);
   }
 }
 
@@ -876,6 +900,7 @@ export const rename = callbackForm(renameSync);
 export const copyFile = callbackForm(copyFileSync);
 export const utimes = callbackForm(utimesSync);
 export const lutimes = callbackForm(lutimesSync);
+export const futimes = callbackForm(futimesSync);
 export const link = callbackForm(linkSync);
 export const statfs = callbackForm(statfsSync);
 export const opendir = callbackForm(opendirSync);
@@ -997,6 +1022,7 @@ const handleOps = {
   close: closeSync,
   readAll: readAllDescriptor,
   writeBytes: writeBytesToDescriptor,
+  utimes: futimesSync,
 };
 
 /** The promise forms of the file system functions. */
@@ -1290,6 +1316,7 @@ export default {
   copyFileSync,
   utimesSync,
   lutimesSync,
+  futimesSync,
   linkSync,
   statfsSync,
   opendirSync,
@@ -1322,6 +1349,7 @@ export default {
   copyFile,
   utimes,
   lutimes,
+  futimes,
   link,
   statfs,
   opendir,

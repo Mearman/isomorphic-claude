@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import fs, { Dirent, fdatasync, fdatasyncSync } from "./fs.ts";
+import fs, { Dirent, fdatasync, fdatasyncSync, futimes, futimesSync } from "./fs.ts";
 import fsPromises from "./fs-promises.ts";
 
 /** What both file systems are driven through: only the calls the scenarios make, loosely typed so that Node's and the shim's overloads both satisfy it. */
@@ -564,6 +564,41 @@ describe("the directory, copy, link, time and size calls", () => {
       expect(namedError).toBeNull();
     } finally {
       fs.closeSync(fd);
+    }
+  });
+
+  it("sets timestamps via futimesSync, futimes callback, and FileHandle.utimes", async () => {
+    const base = shimBase();
+    const target = `${base}/timed.txt`;
+    fs.writeFileSync(target, "data");
+    const fd = fs.openSync(target, "r+");
+    try {
+      fs.futimesSync(fd, 120, 240);
+      expect(fs.statSync(target).mtimeMs).toBe(240_000);
+
+      futimesSync(fd, new Date(360_000), new Date(480_000));
+      expect(fs.statSync(target).mtimeMs).toBe(480_000);
+
+      const callbackError = await new Promise<Error | null>((resolve) => {
+        futimes(fd, 500, 600, (error) => {
+          resolve(error);
+        });
+      });
+      expect(callbackError).toBeNull();
+      expect(fs.statSync(target).mtimeMs).toBe(600_000);
+    } finally {
+      fs.closeSync(fd);
+    }
+    expect(() => {
+      fs.futimesSync(fd, 1, 2);
+    }).toThrow("EBADF");
+
+    const handle = await fsPromises.open(target, "r+");
+    try {
+      await handle.utimes(new Date(700_000), new Date(800_000));
+      expect(fs.statSync(target).mtimeMs).toBe(800_000);
+    } finally {
+      await handle.close();
     }
   });
 });

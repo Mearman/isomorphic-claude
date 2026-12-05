@@ -146,5 +146,6 @@ describe("the Bun global", () => {
       Reflect.apply(serve, undefined, []);
     }).toThrow("Bun.serve is not available in the browser shim");
     expect(Reflect.get(bun, "then")).toBeUndefined();
+    expect(Reflect.get(bun, "diff")).toBeUndefined();
   });
 });

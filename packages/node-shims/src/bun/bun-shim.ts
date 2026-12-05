@@ -335,13 +335,14 @@ export function webStream(input: Readable): ReadableStream<Uint8Array> {
   });
 }
 
-/** Property names a runtime probes on any object and expects to be absent rather than a function. */
+/** Property names a runtime probes on any object and expects to be absent rather than a function; `diff` is an optional namespace whose presence makes the CLI call `Bun.diff.lines` instead of falling back to JS diff. */
 const PROBED = new Set<string | symbol>([
   "then",
   "toJSON",
   "$$typeof",
   "asymmetricMatch",
   "nodeType",
+  "diff",
 ]);
 
 /**

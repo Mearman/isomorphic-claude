@@ -23,6 +23,8 @@ export interface HandleOps<S> {
   readAll: (fd: number) => Uint8Array;
   /** Writes bytes at the descriptor's position. */
   writeBytes: (fd: number, bytes: Uint8Array) => void;
+  /** Sets the descriptor's access and modification times, in seconds or as dates. */
+  utimes: (fd: number, atime: number | Date, mtime: number | Date) => void;
 }
 
 /** A handle on an open file, as `fs.promises.open` returns. */
@@ -90,7 +92,9 @@ export class FileHandle<S> {
     return Promise.resolve();
   }
 
-  async utimes(): Promise<void> {
+  async utimes(atime: number | Date, mtime: number | Date): Promise<void> {
+    this.ops.utimes(this.fd, atime, mtime);
+
     return Promise.resolve();
   }
 
