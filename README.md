@@ -134,8 +134,14 @@ The repository is a bare-root pnpm workspace. Every workspace package is marked 
 | `packages/providers-contract` | Async, versioned, Zod-validated tool-provider contract, wire protocol, and executable conformance suite                                |
 | `packages/provider-memory`    | In-memory POSIX file system and JavaScript shell, coreutils, and ripgrep subset                                                        |
 | `packages/provider-idb`       | IndexedDB-backed file system provider for reload persistence and lock-free multi-tab session sharing                                   |
-| `packages/provider-node`      | Real-machine provider confining file access to a root directory with `bash` and optional network access                                |
+| `packages/provider-opfs`      | Origin Private File System provider with `SyncAccessHandle` worker and cross-tab locks                                                 |
+| `packages/provider-fsa`       | Local directory File System Access handle provider and `/work` overlay mount composition                                               |
+| `packages/provider-node`      | Real-machine provider confining file access to a root directory with `bash`, Seatbelt/bwrap sandboxing, and optional network access    |
 | `packages/provider-remote`    | Client provider over WebSocket or duplex stream, using a worker and `SharedArrayBuffer` bridge for synchronous Node shims              |
+| `packages/provider-unkernel`  | Opt-in Unkernel Linux 7.x Dedicated Worker execution provider (JSPI-gated, offline by default, 9p mount coherency, `vmFetch`)          |
+| `packages/wasm-tools`         | In-browser Wasm/JS coding tools (`isomorphic-git`, `ripgrep`-wasm, `esbuild-wasm`, QuickJS) over any `providers-contract` tree         |
+| `packages/preview-sandbox`    | Framework-free opaque `<iframe sandbox="allow-scripts">` preview host over revocable `MessageChannel` broker and WebMCP                |
+| `packages/isobox`             | Unified `createIsobox({ storage, runtime, policy })` facade composing browser storage, Wasm tools, Unkernel, remote, and previews      |
 
 ### UI stack and Storybook
 

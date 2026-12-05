@@ -60,6 +60,11 @@ describe("the package boundary", () => {
       "packages/provider-remote/src/client.ts",
       'import "provider-memory/memory-provider.ts";',
     ],
+    [
+      "a provider imports another provider: the unkernel provider imports the memory provider",
+      "packages/provider-unkernel/src/unkernel-provider.ts",
+      'import "provider-memory/memory-provider.ts";',
+    ],
   ])("fails when %s", async (_name, file, code) => {
     const rules = await rulesReportedFor(
       `${code}\nexport const probe = 1;\n`,
@@ -81,6 +86,12 @@ describe("the package boundary", () => {
   it.each([
     ["providers-contract", "packages/providers-contract/src/provider.ts", "../../../"],
     ["provider-memory", "packages/provider-memory/src/memory-provider.ts", "../../../"],
+    ["provider-opfs", "packages/provider-opfs/src/session.ts", "../../../"],
+    ["provider-fsa", "packages/provider-fsa/src/session.ts", "../../../"],
+    ["provider-unkernel", "packages/provider-unkernel/src/unkernel-provider.ts", "../../../"],
+    ["wasm-tools", "packages/wasm-tools/src/toolkit.ts", "../../../"],
+    ["preview-sandbox", "packages/preview-sandbox/src/sandbox.ts", "../../../"],
+    ["isobox", "packages/isobox/src/isobox.ts", "../../../"],
     ["node-shims", "packages/node-shims/src/shims/provider.ts", "../../../../"],
     ["apps/sandbox-agent", "apps/sandbox-agent/src/agent.ts", "../../../"],
   ])(
@@ -135,5 +146,34 @@ describe("the package boundary", () => {
         expect(parsed.exports?.["./*"]).toBe("./src/*");
       }
     }
+  });
+
+  it("keeps GPL-2.0 unkernel optional and strictly dynamically loaded behind isobox and provider-unkernel", () => {
+    const unkernelManifest: unknown = JSON.parse(
+      readFileSync(path.join(ROOT, "packages/provider-unkernel/package.json"), "utf8"),
+    );
+    const isoboxManifest: unknown = JSON.parse(
+      readFileSync(path.join(ROOT, "packages/isobox/package.json"), "utf8"),
+    );
+    const manifestSchema = z.object({
+      dependencies: z.record(z.string(), z.string()).optional(),
+      peerDependenciesMeta: z
+        .record(z.string(), z.object({ optional: z.literal(true) }))
+        .optional(),
+    });
+    const parsedUnkernel = manifestSchema.parse(unkernelManifest);
+    const parsedIsobox = manifestSchema.parse(isoboxManifest);
+    expect(parsedUnkernel.dependencies?.["unkernel"]).toBeUndefined();
+    expect(parsedUnkernel.peerDependenciesMeta?.["unkernel"]?.optional).toBe(true);
+    expect(parsedIsobox.dependencies?.["provider-unkernel"]).toBeUndefined();
+    expect(parsedIsobox.peerDependenciesMeta?.["provider-unkernel"]?.optional).toBe(true);
+
+    const isoboxSource = readFileSync(path.join(ROOT, "packages/isobox/src/isobox.ts"), "utf8");
+    const unkernelSupport = readFileSync(
+      path.join(ROOT, "packages/provider-unkernel/src/support.ts"),
+      "utf8",
+    );
+    expect(isoboxSource).not.toMatch(/^\s*import\s+(?!type\b).*["'](?:provider-)?unkernel/mu);
+    expect(unkernelSupport).not.toMatch(/^\s*import\s+(?!type\b).*["']unkernel/mu);
   });
 });
