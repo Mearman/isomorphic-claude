@@ -1,7 +1,13 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CellSegmenter } from "node-shims/bun/cell-segmenter.ts";
 import { installVmInterpreter } from "node-shims/interpreter/install.ts";
-import type { FrameMessage, Scenario, TerminalInput } from "../host/protocol.ts";
+import {
+  CLI_EXECUTABLE,
+  type FrameMessage,
+  type Scenario,
+  type TerminalInput,
+} from "../host/protocol.ts";
 import {
   connectInput,
   directBrowserFetch,
@@ -314,6 +320,8 @@ describe("runProcess", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     globalThis.__EXIT = undefined;
+    globalThis.__PROCESS_INIT = undefined;
+    globalThis.__BUN_INIT = undefined;
   });
 
   /** Starts a run of `given` and returns the messages it has posted, which grow as it goes, and its end. */
@@ -375,5 +383,11 @@ describe("runProcess", () => {
     await vi.advanceTimersByTimeAsync(1000);
     await ended;
     expect(outcomes(posted)).toMatchObject([{ exit: 0 }]);
+    expect(globalThis.__PROCESS_INIT?.execPath).toBe(CLI_EXECUTABLE);
+    expect(globalThis.__PROCESS_INIT?.embeddedPrograms).toEqual(["rg"]);
+    expect(globalThis.__BUN_INIT).toEqual({
+      isStandaloneExecutable: true,
+      ant: { CellSegmenter },
+    });
   });
 });

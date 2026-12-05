@@ -278,24 +278,37 @@ describe("coreutils, git, ps and tmux stubs", () => {
     expect(run("grep", ["needle", "f.txt"], base).stdout).toBe("needle\n");
   });
 
-  it("runs the process's own executable started as rg as its embedded ripgrep, and as nothing else", () => {
+  it("runs the process's own executable under an argv0 only when embeddedPrograms enables it", () => {
     const base = vfsDirectory({ "f.txt": "needle\nhay\n" });
     const own = globalThis.process.execPath;
-    const embedded = spawnSync(own, ["needle", "f.txt"], {
+    const unconfigured = spawnSync(own, ["needle", "f.txt"], {
       cwd: base,
       argv0: "rg",
       encoding: "utf8",
     });
-    const plain = spawnSync(own, ["needle", "f.txt"], { cwd: base, encoding: "utf8" });
-    const other = spawnSync(`${base}/elsewhere`, ["needle", "f.txt"], {
-      cwd: base,
-      argv0: "rg",
-      encoding: "utf8",
-    });
+    expect(unconfigured.status).toBeNull();
 
-    expect([embedded.status, embedded.stdout]).toEqual([0, "needle\n"]);
-    expect(plain.status).toBeNull();
-    expect(other.status).toBeNull();
+    const previousInit = globalThis.__PROCESS_INIT;
+    globalThis.__PROCESS_INIT = { ...previousInit, embeddedPrograms: ["rg"] };
+    try {
+      const embedded = spawnSync(own, ["needle", "f.txt"], {
+        cwd: base,
+        argv0: "rg",
+        encoding: "utf8",
+      });
+      const plain = spawnSync(own, ["needle", "f.txt"], { cwd: base, encoding: "utf8" });
+      const other = spawnSync(`${base}/elsewhere`, ["needle", "f.txt"], {
+        cwd: base,
+        argv0: "rg",
+        encoding: "utf8",
+      });
+
+      expect([embedded.status, embedded.stdout]).toEqual([0, "needle\n"]);
+      expect(plain.status).toBeNull();
+      expect(other.status).toBeNull();
+    } finally {
+      globalThis.__PROCESS_INIT = previousInit;
+    }
   });
 
   it("runs a script on PATH by its name ahead of the built-in program of that name", () => {

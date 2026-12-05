@@ -2,7 +2,8 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { gunzipSync as nodeGunzip, gzipSync as nodeGzip } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { createBunGlobal, webStream } from "./bun-shim.ts";
+import { CellSegmenter } from "./cell-segmenter.ts";
+import { createBunGlobal, installBunShim, webStream } from "./bun-shim.ts";
 
 const bun = createBunGlobal();
 const WIDE_CHARACTER_WIDTH = 2;
@@ -96,7 +97,7 @@ describe("the Bun global", () => {
     expect(text).toBe("hi");
   });
 
-  it("presents the standalone executable, whose fetch sessions send through the global fetch of the moment", async () => {
+  it("defaults isStandaloneExecutable to false and ant to absent until BunInit provides them", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {
       asked.push(`${init?.method ?? "GET"} ${typeof input === "string" ? input : "a request"}`);
@@ -108,9 +109,18 @@ describe("the Bun global", () => {
         method: "POST",
       });
 
-      expect(bun.isStandaloneExecutable).toBe(true);
+      expect(bun.isStandaloneExecutable).toBe(false);
+      expect(() => {
+        const ant: unknown = Reflect.get(bun, "ant");
+        if (typeof ant === "function") Reflect.apply(ant, undefined, []);
+      }).toThrow("Bun.ant is not available in the browser shim");
       expect(await reply.text()).toBe("relayed");
       expect(asked).toEqual(["POST https://api.example.com/v1/messages"]);
+
+      vi.stubGlobal("__BUN_INIT", { isStandaloneExecutable: true, ant: { CellSegmenter } });
+      const configured = installBunShim();
+      expect(configured.isStandaloneExecutable).toBe(true);
+      expect(configured.ant?.CellSegmenter).toBe(CellSegmenter);
     } finally {
       vi.unstubAllGlobals();
     }

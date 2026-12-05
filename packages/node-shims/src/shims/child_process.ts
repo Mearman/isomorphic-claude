@@ -26,7 +26,7 @@ export interface SpawnOptions extends RunOptions {
   input?: string | undefined;
   /** An encoding name makes the results text; "buffer" or none leaves Buffers (`spawnSync`, `execFile`). */
   encoding?: string | null | undefined;
-  /** The name the program is started under (its `argv[0]`); the CLI's own executable started as `rg` is its embedded ripgrep. */
+  /** The name the program is started under (its `argv[0]`); when configured via `__PROCESS_INIT.embeddedPrograms`, starting `process.execPath` with that `argv0` runs the embedded program. */
   argv0?: string | undefined;
   /** Runs the command line through a shell, as Node does: `true` is `/bin/sh`, a string names the shell, and the command and its arguments are joined with spaces into the one line it is given with `-c`. Claude Code starts its hook commands this way. */
   shell?: boolean | string | undefined;
@@ -216,14 +216,12 @@ function isArgumentList(value: unknown): value is readonly string[] {
 /** The shell Node runs a command line through when `shell` is `true`. */
 const DEFAULT_SHELL = "/bin/sh";
 
-/** The programs Claude Code's standalone executable carries inside itself, each run by starting the executable under the program's name: its ripgrep. Started so, the process's own executable runs the shims' program of that name. */
-const EMBEDDED_PROGRAMS: ReadonlySet<string> = new Set(["rg"]);
-
-/** The program a spawn in `cwd` runs: an embedded program when the process's own executable is started under that program's name, else the command as given. */
+/** The program a spawn in `cwd` runs: an embedded program configured via `__PROCESS_INIT.embeddedPrograms` when the process's own executable is started under that program's name, else the command as given. */
 function programOf(command: string, { argv0, cwd }: Readonly<SpawnOptions>): string {
+  const embedded = globalThis.__PROCESS_INIT?.embeddedPrograms;
   const own =
     argv0 !== undefined &&
-    EMBEDDED_PROGRAMS.has(argv0) &&
+    embedded?.includes(argv0) === true &&
     path.resolve(cwd ?? globalThis.process.cwd(), command) === globalThis.process.execPath;
 
   return own ? argv0 : command;

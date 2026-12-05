@@ -13,7 +13,7 @@ import semver from "semver";
 import sliceAnsi from "slice-ansi";
 import stringWidth from "string-width";
 import { BUN_VERSION } from "./bun-version.ts";
-import { CellSegmenter } from "./cell-segmenter.ts";
+import type { CellSegmenter } from "./cell-segmenter.ts";
 import stripAnsi from "strip-ansi";
 import wrapAnsi from "wrap-ansi";
 import YAML from "yaml";
@@ -97,17 +97,29 @@ export interface BunApi {
   spawn: (command: readonly string[] | SpawnOptions, options?: SpawnOptions) => Subprocess;
   file: (filePath: string) => BunFile;
   readonly unsafe: Record<string, never>;
-  /** The members of Anthropic's own Bun build that the terminal renderer takes: the segmenter, written in JavaScript. */
-  readonly ant: { readonly CellSegmenter: typeof CellSegmenter };
+  /** Optional host-specific `ant` helpers (such as `CellSegmenter`) injected through `BunInit`. */
+  readonly ant?: { readonly CellSegmenter?: typeof CellSegmenter };
   readonly YAML: {
     parse: (text: string) => unknown;
     stringify: (value: unknown, replacer: unknown, indent?: number) => string;
   };
   readonly stdin: { stream: () => ReadableStream<Uint8Array>; text: () => Promise<string> };
-  /** The connection pool of Anthropic's own Bun build that a standalone CLI sends its requests through. */
   readonly FetchSession: typeof FetchSession;
   readonly isStandaloneExecutable: boolean;
   readonly main: string | undefined;
+}
+
+/** Optional runtime configuration read from `globalThis.__BUN_INIT` when installing `globalThis.Bun`. */
+export interface BunInit {
+  /** Whether `Bun.isStandaloneExecutable` reports `true`. Defaults to `false`. */
+  readonly isStandaloneExecutable?: boolean;
+  /** Optional `Bun.ant` hooks injected by the host runtime. */
+  readonly ant?: { readonly CellSegmenter?: typeof CellSegmenter };
+}
+
+declare global {
+  /** Set by a runtime host before loading a bundle to opt into standalone or host-specific Bun hooks. */
+  var __BUN_INIT: BunInit | undefined;
 }
 
 /** Looks `command` up in the directories of `options.PATH` (default: the process's), returning the first executable regular file; a command that names a path (it holds a `/`) is that file alone, resolved against the working directory, as the `which` command treats one. */
@@ -278,7 +290,7 @@ class FetchSession {
 }
 
 /** The implemented members. */
-function createImplementation(): BunApi {
+function createImplementation(init: Readonly<BunInit> = {}): BunApi {
   return {
     version: BUN_VERSION,
     stringWidth: (text, options) => stringWidth(text, options),
@@ -299,7 +311,7 @@ function createImplementation(): BunApi {
     spawn,
     file,
     unsafe: {},
-    ant: { CellSegmenter },
+    ...(init.ant === undefined ? {} : { ant: init.ant }),
     YAML: {
       parse: (text) => parseYaml(text),
       stringify: (value, _replacer, indent) =>
@@ -312,8 +324,7 @@ function createImplementation(): BunApi {
       text: async () => new Response(webStream(process.stdin)).text(),
     },
     FetchSession,
-    // The bundle is the script of Claude Code's standalone executable, and the process presents itself as that executable (`process.execPath`), so the CLI takes the paths it takes there: its embedded ripgrep, its own HTTP sessions.
-    isStandaloneExecutable: true,
+    isStandaloneExecutable: init.isStandaloneExecutable ?? false,
     main: process.argv[1],
   };
 }
@@ -349,8 +360,8 @@ const PROBED = new Set<string | symbol>([
  * Creates the `Bun` global: the implemented members as `BunApi` describes, and for every other property name a function that throws `Bun.<name> is not available in the browser shim`.
  * @returns A new global object; `installBunShim` assigns one to `globalThis.Bun`.
  */
-export function createBunGlobal(): BunApi {
-  const implemented = createImplementation();
+export function createBunGlobal(init: Readonly<BunInit> = globalThis.__BUN_INIT ?? {}): BunApi {
+  const implemented = createImplementation(init);
 
   return new Proxy(implemented, {
     get(target, property, receiver): unknown {
@@ -366,11 +377,11 @@ export function createBunGlobal(): BunApi {
 }
 
 /**
- * Defines `globalThis.Bun` as `createBunGlobal()`.
+ * Defines `globalThis.Bun` as `createBunGlobal(init)`.
  * @returns The installed global.
  */
-export function installBunShim(): BunApi {
-  const bun = createBunGlobal();
+export function installBunShim(init?: Readonly<BunInit>): BunApi {
+  const bun = createBunGlobal(init);
   Reflect.set(globalThis, "Bun", bun);
 
   return bun;

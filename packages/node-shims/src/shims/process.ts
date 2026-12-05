@@ -17,11 +17,13 @@ export interface ProcessOutput {
   stderr: string;
 }
 
-/** What the host page sets in `__PROCESS_INIT`. */
+/** What the host sets in `__PROCESS_INIT`. */
 export interface ProcessInit {
   argv?: string[];
   /** The path of the executable the process presents itself as started from, as `process.execPath`. */
   execPath?: string;
+  /** Programs embedded in the executable that `child_process` dispatches when spawned as `process.execPath` with matching `argv0`. */
+  embeddedPrograms?: readonly string[];
   env?: Record<string, string | undefined>;
   cwd?: string;
   /** Present for a terminal session: the size of the terminal in cells. */

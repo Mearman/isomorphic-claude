@@ -1,3 +1,4 @@
+import { CellSegmenter } from "node-shims/bun/cell-segmenter.ts";
 import { installVmInterpreter } from "node-shims/interpreter/install.ts";
 import { exitOf, consoleLine, describeError } from "./dump.ts";
 import {
@@ -280,10 +281,15 @@ export async function runProcess({
   globalThis.__PROCESS_INIT = {
     argv: ["node", "/$bunfs/root/cli", ...scenario.args],
     execPath: CLI_EXECUTABLE,
+    embeddedPrograms: ["rg"],
     env: scenario.env,
     cwd: scenario.cwd,
     ...(scenario.tty === undefined ? {} : { tty: scenario.tty }),
     ...(scenario.tty === undefined && scenario.stdin === "open" ? { stdin: "open" as const } : {}),
+  };
+  globalThis.__BUN_INIT = {
+    isStandaloneExecutable: true,
+    ant: { CellSegmenter },
   };
   if (scenario.tty !== undefined) {
     globalThis.__TTY_WRITE = (bytes) => {
