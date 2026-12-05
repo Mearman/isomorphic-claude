@@ -49,10 +49,18 @@ async function send(page: Page, port: number, prompt: string): Promise<void> {
   await page.click("#run");
   await waitForPage(
     page,
-    () => document.querySelector("#status")?.textContent.trim() === "running",
+    () => {
+      const status = document.querySelector("#status")?.textContent.trim() ?? "";
+
+      return status === "running" || status.startsWith("no exit");
+    },
     "the run to start",
     STARTED_TIMEOUT_MS,
   );
+  const status = await textOf(page, "status");
+  if (status !== "running") {
+    throw new Error(`the run did not start; the page showed status "${status}"`);
+  }
 }
 
 /** Sends `prompt` and waits for the status of the run it starts. */
@@ -182,7 +190,13 @@ export async function runStorage(): Promise<Outcome[]> {
     const tabE = await tabA.openTab("?session=s3");
     const tabF = await tabA.openTab("?session=s3");
     errors.push(...tabE.errors, ...tabF.errors);
-    await send(tabE.page, held.port, "from tab E");
+    await namingTabs(
+      send(tabE.page, held.port, "from tab E"),
+      new Map([
+        ["E", tabE.page],
+        ["F", tabF.page],
+      ]),
+    );
     const seenWhileRunning = await poll(tabF.page, "files", ["/work/b.txt"]);
     const statusDuring = await shown(tabE.page, "status");
     check(
