@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
+import { Group, Paper, Text } from "@mantine/core";
 import { Field, TextAreaField } from "../controls/Field.tsx";
-import * as styles from "./options.css.ts";
 import { CredentialControl } from "./CredentialControl.tsx";
 import { MachineControl } from "./MachineControl.tsx";
 import type { MachineChoice } from "claude-runtime/host/machine.ts";
@@ -48,6 +48,8 @@ const MODEL_SIZE = 14;
 const EFFORT_SIZE = 7;
 const LIMIT_SIZE = 3;
 const FLAGS_SIZE = 24;
+/** Minimum width in pixels for the environment variable textarea so it wraps cleanly onto a new line when crowded. */
+const ENV_MIN_WIDTH = 140;
 
 /** The gateway port, model, effort, time limit, extra flags and extra environment variables of the next message, as the person typed them, the machine its tools work on, and the version control. */
 export function Options({
@@ -61,104 +63,108 @@ export function Options({
   const remote = machine?.settings.kind === "remote";
 
   return (
-    <div className={styles.options}>
-      {credential === undefined ? null : (
-        <CredentialControl credential={credential.settings} onChange={credential.onChange} />
-      )}
-      <Field
-        label="gateway port"
-        inputId="gateway"
-        size={GATEWAY_SIZE}
-        inputMode="numeric"
-        value={options.gateway}
-        onChange={(value) => {
-          onChange("gateway", value);
-        }}
-      />
-      <Field
-        label="model"
-        inputId="model"
-        size={MODEL_SIZE}
-        value={options.model}
-        onChange={(value) => {
-          onChange("model", value);
-        }}
-      />
-      <Field
-        label="effort"
-        inputId="effort"
-        size={EFFORT_SIZE}
-        value={options.effort}
-        onChange={(value) => {
-          onChange("effort", value);
-        }}
-      />
-      <Field
-        label="limit (min)"
-        inputId="limit"
-        size={LIMIT_SIZE}
-        inputMode="numeric"
-        value={options.limit}
-        onChange={(value) => {
-          onChange("limit", value);
-        }}
-      />
-      <Field
-        label="extra flags"
-        inputId="flags"
-        size={FLAGS_SIZE}
-        placeholder="--max-turns 3"
-        value={options.flags}
-        onChange={(value) => {
-          onChange("flags", value);
-        }}
-      />
-      <TextAreaField
-        aria-label="extra environment variables, one NAME=value per line"
-        inputId="env"
-        placeholder="NAME=value"
-        value={options.env}
-        onChange={(value) => {
-          onChange("env", value);
-        }}
-      />
-      {machine === undefined ? null : (
-        <MachineControl
-          machine={machine.settings}
-          onChange={machine.onChange}
-          {...(machine.hasLocalDirectory === undefined
-            ? {}
-            : { hasLocalDirectory: machine.hasLocalDirectory })}
-          {...(machine.localPermission === undefined
-            ? {}
-            : { localPermission: machine.localPermission })}
-          {...(machine.onChooseDirectory === undefined
-            ? {}
-            : { onChooseDirectory: machine.onChooseDirectory })}
-          {...(machine.onGrantDirectory === undefined
-            ? {}
-            : { onGrantDirectory: machine.onGrantDirectory })}
+    <Paper withBorder radius="md" p="xs">
+      <Group gap="sm" align="center" wrap="wrap">
+        {credential === undefined ? null : (
+          <CredentialControl credential={credential.settings} onChange={credential.onChange} />
+        )}
+        <Field
+          label="gateway port"
+          inputId="gateway"
+          size={GATEWAY_SIZE}
+          inputMode="numeric"
+          value={options.gateway}
+          onChange={(value) => {
+            onChange("gateway", value);
+          }}
         />
-      )}
-      {code === undefined ? null : (
-        <VersionControl
-          code={code.settings}
-          releases={code.releases}
-          {...(code.error === undefined ? {} : { error: code.error })}
-          onChange={code.onChange}
+        <Field
+          label="model"
+          inputId="model"
+          size={MODEL_SIZE}
+          value={options.model}
+          onChange={(value) => {
+            onChange("model", value);
+          }}
         />
-      )}
-      <span id="machine-note">
-        {remote
-          ? "The tools run on the sandbox agent's machine: its own files, shell, git and programs, not the files on the right."
-          : machine?.settings.kind === "local"
-            ? "No real shell, git, node or network: the CLI reads and edits your chosen local directory at /work."
-            : "No real shell, git, node or network: the CLI sees only the files on the right."}{" "}
-        Each message is a new process that resumes the conversation.
-        {hasRelay
-          ? ""
-          : " Static hosting: requests to Anthropic go directly from this browser with your API key."}
-      </span>
-    </div>
+        <Field
+          label="effort"
+          inputId="effort"
+          size={EFFORT_SIZE}
+          value={options.effort}
+          onChange={(value) => {
+            onChange("effort", value);
+          }}
+        />
+        <Field
+          label="limit (min)"
+          inputId="limit"
+          size={LIMIT_SIZE}
+          inputMode="numeric"
+          value={options.limit}
+          onChange={(value) => {
+            onChange("limit", value);
+          }}
+        />
+        <Field
+          label="extra flags"
+          inputId="flags"
+          size={FLAGS_SIZE}
+          placeholder="--max-turns 3"
+          value={options.flags}
+          onChange={(value) => {
+            onChange("flags", value);
+          }}
+        />
+        <TextAreaField
+          aria-label="extra environment variables, one NAME=value per line"
+          inputId="env"
+          placeholder="NAME=value"
+          size="xs"
+          miw={ENV_MIN_WIDTH}
+          value={options.env}
+          onChange={(value) => {
+            onChange("env", value);
+          }}
+        />
+        {machine === undefined ? null : (
+          <MachineControl
+            machine={machine.settings}
+            onChange={machine.onChange}
+            {...(machine.hasLocalDirectory === undefined
+              ? {}
+              : { hasLocalDirectory: machine.hasLocalDirectory })}
+            {...(machine.localPermission === undefined
+              ? {}
+              : { localPermission: machine.localPermission })}
+            {...(machine.onChooseDirectory === undefined
+              ? {}
+              : { onChooseDirectory: machine.onChooseDirectory })}
+            {...(machine.onGrantDirectory === undefined
+              ? {}
+              : { onGrantDirectory: machine.onGrantDirectory })}
+          />
+        )}
+        {code === undefined ? null : (
+          <VersionControl
+            code={code.settings}
+            releases={code.releases}
+            {...(code.error === undefined ? {} : { error: code.error })}
+            onChange={code.onChange}
+          />
+        )}
+        <Text id="machine-note" span size="xs" c="dimmed">
+          {remote
+            ? "The tools run on the sandbox agent's machine: its own files, shell, git and programs, not the files on the right."
+            : machine?.settings.kind === "local"
+              ? "No real shell, git, node or network: the CLI reads and edits your chosen local directory at /work."
+              : "No real shell, git, node or network: the CLI sees only the files on the right."}{" "}
+          Each message is a new process that resumes the conversation.
+          {hasRelay
+            ? ""
+            : " Static hosting: requests to Anthropic go directly from this browser with your API key."}
+        </Text>
+      </Group>
+    </Paper>
   );
 }

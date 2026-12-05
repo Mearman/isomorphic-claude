@@ -1,9 +1,14 @@
 import { useState, type ReactElement } from "react";
-import { Anchor, Tooltip } from "@mantine/core";
+import { Anchor, Badge, Box, Group, Text, Title, Tooltip } from "@mantine/core";
 import { describeVersionAge, type AppVersionInfo } from "../app-version.ts";
 import { Button } from "../controls/Button.tsx";
 import { describeSource, type Source } from "../latest/source.ts";
-import * as layout from "./layout.css.ts";
+import { statusDot } from "../page.css.ts";
+
+/** Font weight for the main page title. */
+const TITLE_WEIGHT = 600;
+/** Regular font weight for monospace status and version badges. */
+const BADGE_WEIGHT = 400;
 
 /** The properties of a {@link Header}. */
 export interface HeaderProps {
@@ -29,11 +34,11 @@ export interface HeaderProps {
 function VersionBadge({
   id,
   info,
-  className,
+  inline = false,
 }: Readonly<{
   id?: string;
   info: AppVersionInfo;
-  className: string;
+  inline?: boolean;
 }>): ReactElement {
   const [hoveredAt, setHoveredAt] = useState(() => Date.now());
   const refreshAge = (): void => {
@@ -46,22 +51,65 @@ function VersionBadge({
       withArrow
       events={{ hover: true, focus: true, touch: true }}
     >
-      {info.releaseUrl === null ? (
-        <span {...(id === undefined ? {} : { id })} className={className} onMouseEnter={refreshAge}>
-          {info.version}
-        </span>
-      ) : (
-        <Anchor
+      {inline ? (
+        info.releaseUrl === null ? (
+          <Text
+            {...(id === undefined ? {} : { id })}
+            span
+            ff="monospace"
+            fz="xs"
+            onMouseEnter={refreshAge}
+          >
+            {info.version}
+          </Text>
+        ) : (
+          <Anchor
+            {...(id === undefined ? {} : { id })}
+            href={info.releaseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            c="inherit"
+            td="underline"
+            ff="monospace"
+            fz="xs"
+            onMouseEnter={refreshAge}
+            onFocus={refreshAge}
+          >
+            {info.version}
+          </Anchor>
+        )
+      ) : info.releaseUrl === null ? (
+        <Badge
           {...(id === undefined ? {} : { id })}
-          className={className}
+          component="span"
+          variant="default"
+          size="sm"
+          radius="sm"
+          ff="monospace"
+          tt="none"
+          fw={BADGE_WEIGHT}
+          onMouseEnter={refreshAge}
+        >
+          {info.version}
+        </Badge>
+      ) : (
+        <Badge
+          {...(id === undefined ? {} : { id })}
+          component="a"
           href={info.releaseUrl}
           target="_blank"
           rel="noopener noreferrer"
+          variant="default"
+          size="sm"
+          radius="sm"
+          ff="monospace"
+          tt="none"
+          fw={BADGE_WEIGHT}
           onMouseEnter={refreshAge}
           onFocus={refreshAge}
         >
           {info.version}
-        </Anchor>
+        </Badge>
       )}
     </Tooltip>
   );
@@ -79,17 +127,34 @@ export function Header({
   onSwitchVersion,
 }: HeaderProps): ReactElement {
   return (
-    <header className={layout.header}>
-      <h1 className={layout.title}>Claude Code in the browser</h1>
-      {appVersion === null ? null : (
-        <VersionBadge id="app-version" info={appVersion} className={layout.appVersion} />
-      )}
-      <span id="status" className={layout.status} {...(running ? { "data-running": true } : {})}>
+    <Group component="header" align="center" gap="sm" wrap="wrap">
+      <Title order={1} size="h5" fw={TITLE_WEIGHT}>
+        Claude Code in the browser
+      </Title>
+      {appVersion === null ? null : <VersionBadge id="app-version" info={appVersion} />}
+      <Badge
+        id="status"
+        variant={running ? "light" : "default"}
+        size="sm"
+        radius="sm"
+        ff="monospace"
+        tt="none"
+        fw={BADGE_WEIGHT}
+        maw="100%"
+        {...(running
+          ? {
+              color: "terracotta",
+              leftSection: <Box component="span" aria-hidden="true" className={statusDot} />,
+              "data-running": true,
+            }
+          : {})}
+      >
         {status}
-      </span>
+      </Badge>
       {fallbackVersion === null || onSwitchVersion === undefined ? null : (
         <Button
           id="use-verified-version"
+          size="xs"
           variant="plain"
           onClick={() => {
             onSwitchVersion(fallbackVersion);
@@ -99,20 +164,20 @@ export function Header({
         </Button>
       )}
       {source === null ? null : (
-        <span id="source" className={layout.source}>
+        <Text id="source" span size="xs" ff="monospace" c="dimmed">
           {describeSource(source)}
-        </span>
+        </Text>
       )}
       {availableUpdate === null ? null : (
-        <span id="app-update" className={layout.updateNotice} role="status">
-          <span>
-            Update <VersionBadge info={availableUpdate} className={layout.updateLink} /> available
-          </span>
-          <Button variant="primary" onClick={onApplyUpdate}>
+        <Group id="app-update" role="status" gap="xs" align="center" ml="auto" wrap="nowrap">
+          <Text span size="xs" ff="monospace" c="terracotta">
+            Update <VersionBadge info={availableUpdate} inline /> available
+          </Text>
+          <Button id="app-update-reload" variant="primary" size="xs" onClick={onApplyUpdate}>
             Reload
           </Button>
-        </span>
+        </Group>
       )}
-    </header>
+    </Group>
   );
 }

@@ -1,7 +1,10 @@
 import type { ReactElement } from "react";
+import { Code } from "@mantine/core";
 import { Disclosure } from "../controls/Disclosure.tsx";
-import * as styles from "./files.css.ts";
 import type { Turn } from "../state.ts";
+
+/** Vertical gap between the summary button and the raw output code block. */
+const OUTPUT_OFFSET = 4;
 
 /** The properties of a {@link RawOutput}. */
 export interface RawOutputProps {
@@ -16,10 +19,10 @@ export function RawOutput({ turns }: RawOutputProps): ReactElement {
   const text = stdout + (stderr === "" ? "" : `\n--- stderr ---\n${stderr}`);
 
   return (
-    <Disclosure className={styles.raw} summary="Raw output and messages from the CLI">
-      <pre id="raw" className={styles.rawOutput}>
+    <Disclosure fz="xs" c="dimmed" summary="Raw output and messages from the CLI">
+      <Code id="raw" block mah="20vh" mt={OUTPUT_OFFSET}>
         {text}
-      </pre>
+      </Code>
     </Disclosure>
   );
 }

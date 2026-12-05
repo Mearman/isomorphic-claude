@@ -1,11 +1,19 @@
-import type { ReactElement, Ref } from "react";
+import { useId, type ReactElement, type Ref } from "react";
 import {
+  Group,
+  Text,
   Textarea as MantineTextarea,
   TextInput as MantineTextInput,
   type TextareaProps as MantineTextareaProps,
   type TextInputProps as MantineTextInputProps,
 } from "@mantine/core";
-import { field, fieldLabel, fieldStack, input, textArea } from "./controls.css.ts";
+
+/** Gap between an inline field label and its input control. */
+const LABEL_GAP = 6;
+/** Minimum visible row count for autosizing multi-line fields. */
+const MIN_ROWS = 1;
+/** Maximum visible row count before an autosizing multi-line field scrolls internally. */
+const MAX_ROWS = 10;
 
 /** The properties of a {@link Field}. */
 export interface FieldProps extends Omit<
@@ -24,7 +32,7 @@ export interface FieldProps extends Omit<
 /** The properties of a {@link TextAreaField}. */
 export interface TextAreaFieldProps extends Omit<
   MantineTextareaProps,
-  "className" | "classNames" | "onChange" | "size" | "style" | "styles" | "vars"
+  "className" | "classNames" | "onChange" | "style" | "styles" | "vars"
 > {
   /** The id of the text box itself, which a test or a script drives. */
   readonly inputId?: string;
@@ -32,23 +40,30 @@ export interface TextAreaFieldProps extends Omit<
   readonly onChange?: (value: string) => void;
 }
 
-/** A line of text a person types, with its label beside it. */
+/** A line of text a person types, with its label inline beside it. */
 export function Field({ label, inputId, size, onChange, ...rest }: FieldProps): ReactElement {
+  const generatedId = useId();
+  const resolvedId = inputId ?? generatedId;
+
   return (
-    <MantineTextInput
-      {...rest}
-      label={label}
-      {...(inputId === undefined ? {} : { id: inputId })}
-      {...(size === undefined ? {} : { inputSize: String(size) })}
-      {...(onChange === undefined
-        ? {}
-        : {
-            onChange: (event) => {
-              onChange(event.currentTarget.value);
-            },
-          })}
-      classNames={{ root: field, label: fieldLabel, input }}
-    />
+    <Group gap={LABEL_GAP} wrap="nowrap" align="center">
+      <Text component="label" htmlFor={resolvedId} size="xs" c="dimmed" textWrap="nowrap">
+        {label}
+      </Text>
+      <MantineTextInput
+        {...rest}
+        id={resolvedId}
+        size="xs"
+        {...(size === undefined ? {} : { inputSize: String(size) })}
+        {...(onChange === undefined
+          ? {}
+          : {
+              onChange: (event) => {
+                onChange(event.currentTarget.value);
+              },
+            })}
+      />
+    </Group>
   );
 }
 
@@ -63,7 +78,11 @@ export function TextAreaField({
     <MantineTextarea
       {...rest}
       variant="unstyled"
-      rows={1}
+      autosize
+      minRows={MIN_ROWS}
+      maxRows={MAX_ROWS}
+      flex={1}
+      miw={0}
       {...(inputId === undefined ? {} : { id: inputId })}
       {...(inputRef === undefined ? {} : { ref: inputRef })}
       {...(onChange === undefined
@@ -73,7 +92,6 @@ export function TextAreaField({
               onChange(event.currentTarget.value);
             },
           })}
-      classNames={{ root: fieldStack, wrapper: fieldStack, input: textArea }}
     />
   );
 }

@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { Group } from "@mantine/core";
 import { Button } from "../controls/Button.tsx";
 
 /** One session the page holds, as the switcher lists it. */
@@ -23,12 +24,14 @@ export interface SessionsProps {
 /** The sessions of this tab: one button for each, and a button that starts another. A session that is not shown goes on running. */
 export function Sessions({ sessions, onNew, onSwitch }: SessionsProps): ReactElement {
   return (
-    <nav id="sessions" aria-label="Sessions">
+    <Group component="nav" id="sessions" aria-label="Sessions" gap="xs" wrap="wrap">
       {sessions.map((entry, index) => (
         <Button
           key={entry.name}
+          size="xs"
+          variant={entry.shown ? "primary" : "plain"}
           data-session={entry.name}
-          aria-pressed={entry.shown}
+          aria-current={entry.shown ? "true" : undefined}
           onClick={() => {
             onSwitch(index);
           }}
@@ -36,9 +39,9 @@ export function Sessions({ sessions, onNew, onSwitch }: SessionsProps): ReactEle
           {entry.name} · {entry.status}
         </Button>
       ))}
-      <Button id="new-session" onClick={onNew}>
+      <Button id="new-session" size="xs" onClick={onNew}>
         New session
       </Button>
-    </nav>
+    </Group>
   );
 }

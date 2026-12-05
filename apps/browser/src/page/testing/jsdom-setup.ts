@@ -39,4 +39,15 @@ if (typeof window !== "undefined") {
       value: () => undefined,
     });
   }
+
+  if (typeof document !== "undefined" && typeof document.fonts === "undefined") {
+    Object.defineProperty(document, "fonts", {
+      writable: true,
+      configurable: true,
+      value: {
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      },
+    });
+  }
 }

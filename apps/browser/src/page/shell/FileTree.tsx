@@ -1,9 +1,13 @@
 import type { ReactElement } from "react";
-import * as styles from "./files.css.ts";
+import { Code, Divider, Paper, Stack, Text } from "@mantine/core";
 import type { Files } from "claude-runtime/host/protocol.ts";
 
 /** The prefix of the paths the page shows: the CLI's working directory. */
 const WORK_PREFIX = "/work/";
+/** Maximum height of each file preview before scrolling internally. */
+const FILE_MAX_HEIGHT = 220;
+/** Vertical padding around each file path header. */
+const PATH_PADDING_Y = 4;
 
 /** The properties of a {@link FileTree}. */
 export interface FileTreeProps {
@@ -17,13 +21,18 @@ export function FileTree({ files }: FileTreeProps): ReactElement {
     .sort(([left], [right]) => left.localeCompare(right));
 
   return (
-    <div id="files">
+    <Stack id="files" gap="xs">
       {shown.map(([path, text]) => (
-        <div key={path} className={styles.file}>
-          <div className={styles.path}>{path}</div>
-          <pre className={styles.body}>{text}</pre>
-        </div>
+        <Paper key={path} withBorder radius="md">
+          <Text component="div" px="xs" py={PATH_PADDING_Y} ff="monospace" fz="xs" c="dimmed">
+            {path}
+          </Text>
+          <Divider />
+          <Code block mah={FILE_MAX_HEIGHT} bg="transparent">
+            {text}
+          </Code>
+        </Paper>
       ))}
-    </div>
+    </Stack>
   );
 }

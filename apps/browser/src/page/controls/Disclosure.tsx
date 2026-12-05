@@ -1,10 +1,17 @@
 import { useId, type ReactElement, type ReactNode } from "react";
-import { Box, Collapse, UnstyledButton } from "@mantine/core";
+import { Box, Collapse, UnstyledButton, type BoxProps } from "@mantine/core";
 import { useUncontrolled } from "@mantine/hooks";
-import { disclosureTrigger } from "./controls.css.ts";
+
+/** Opacity applied to the summary trigger when toggling is disabled. */
+const DISABLED_OPACITY = 0.45;
+/** Compact padding around the clickable summary button. */
+const TRIGGER_PADDING = 2;
 
 /** The properties of a {@link Disclosure}. */
-export interface DisclosureProps {
+export interface DisclosureProps extends Omit<
+  BoxProps,
+  "children" | "className" | "style" | "vars"
+> {
   /** What is always in view and opens the rest when pressed. */
   readonly summary: ReactNode;
   readonly children: ReactNode;
@@ -16,10 +23,6 @@ export interface DisclosureProps {
   readonly onExpandedChange?: (expanded: boolean) => void;
   /** Disables toggling the disclosure. */
   readonly disabled?: boolean;
-  /** The look of the whole disclosure, which a caller sets to mark a state. */
-  readonly className?: string;
-  /** The look of the panel that opens. */
-  readonly panelClassName?: string;
 }
 
 /** A summary that opens to show more beneath it, and closes again. */
@@ -30,8 +33,7 @@ export function Disclosure({
   defaultExpanded,
   onExpandedChange,
   disabled = false,
-  className,
-  panelClassName,
+  ...boxProps
 }: DisclosureProps): ReactElement {
   const panelId = useId();
   const [isExpanded, setExpanded] = useUncontrolled({
@@ -42,9 +44,14 @@ export function Disclosure({
   });
 
   return (
-    <Box {...(className === undefined ? {} : { className })}>
+    <Box {...boxProps}>
       <UnstyledButton
-        className={disclosureTrigger}
+        fz="inherit"
+        ff="inherit"
+        c="inherit"
+        p={TRIGGER_PADDING}
+        bdrs="xs"
+        opacity={disabled ? DISABLED_OPACITY : undefined}
         disabled={disabled}
         aria-expanded={isExpanded}
         aria-controls={panelId}
@@ -60,7 +67,6 @@ export function Disclosure({
         keepMounted
         keepMountedMode="display-none"
         transitionDuration={0}
-        {...(panelClassName === undefined ? {} : { className: panelClassName })}
       >
         {children}
       </Collapse>

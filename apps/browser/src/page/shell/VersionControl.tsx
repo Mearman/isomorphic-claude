@@ -1,14 +1,15 @@
 import type { ReactElement } from "react";
+import { Badge, Text, type MantineColor } from "@mantine/core";
 import { DEFAULT_VERSION_TAG, PLATFORMS } from "claude-runtime/latest/registry.ts";
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
 import {
   classifyClaudeVersion,
   describeVersionCompatibility,
+  type VersionStatus,
 } from "claude-runtime/latest/versions.ts";
 import { Choice } from "../controls/Choice.tsx";
 import { Field } from "../controls/Field.tsx";
 import type { CodeChoice } from "claude-runtime/host/scenario.ts";
-import * as styles from "./options.css.ts";
 
 /** The properties of a {@link VersionControl}. */
 export interface VersionControlProps {
@@ -22,6 +23,17 @@ export interface VersionControlProps {
 }
 
 const REGISTRY_SIZE = 26;
+/** Regular font weight for the monospace compatibility badge. */
+const COMPAT_WEIGHT = 400;
+
+/** Mantine semantic palette colour for each Claude Code version compatibility status. */
+const COMPAT_COLORS: Readonly<Record<VersionStatus, MantineColor>> = {
+  verified: "gray",
+  tag: "terracotta",
+  "untested-newer": "terracotta",
+  "untested-older": "terracotta",
+  "known-broken": "red",
+};
 
 /** The versions to choose from: the newest release's tag first, then every listed version, and the chosen one when the registry has not listed it. */
 export function versionChoices(code: CodeChoice, releases: readonly ListedRelease[]): string[] {
@@ -51,9 +63,19 @@ export function VersionControl({
           onChange({ version });
         }}
       />
-      <span id="version-compat" data-compat={compatibility.status} className={styles.compat}>
+      <Badge
+        id="version-compat"
+        data-compat={compatibility.status}
+        size="sm"
+        variant="light"
+        color={COMPAT_COLORS[compatibility.status]}
+        radius="sm"
+        ff="monospace"
+        tt="none"
+        fw={COMPAT_WEIGHT}
+      >
         {describeVersionCompatibility(code.version)}
-      </span>
+      </Badge>
       <Field
         label="registry"
         inputId="registry"
@@ -64,9 +86,9 @@ export function VersionControl({
         }}
       />
       {error === undefined ? null : (
-        <span id="releases-error" role="status">
+        <Text id="releases-error" span role="status" size="xs" c="var(--mantine-color-error)">
           could not list releases: {error}
-        </span>
+        </Text>
       )}
       <Choice
         label="platform"

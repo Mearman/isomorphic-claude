@@ -1,5 +1,13 @@
 import type { ReactElement, ReactNode } from "react";
-import * as layout from "./layout.css.ts";
+import { Box, Stack, Title } from "@mantine/core";
+import * as styles from "../page.css.ts";
+
+/** Maximum page width in pixels, matching the compact reading measure. */
+const APP_MAX_WIDTH = 1180;
+/** Heading level for the files sidebar title. */
+const SIDE_HEADING_ORDER = 2;
+/** Font weight for the uppercase files sidebar title. */
+const SIDE_HEADING_WEIGHT = 600;
 
 /** The properties of a {@link PageFrame}. */
 export interface PageFrameProps {
@@ -24,15 +32,35 @@ export function PageFrame({
   children,
 }: PageFrameProps): ReactElement {
   return (
-    <div className={layout.app}>
-      {header}
+    <Box
+      className={styles.appGrid}
+      maw={APP_MAX_WIDTH}
+      mx="auto"
+      px="md"
+      pt="sm"
+      pb="md"
+      h={{ base: "auto", sm: "100vh" }}
+    >
+      <Box className={styles.gridFullRow}>{header}</Box>
       {transcript}
-      <aside className={layout.side}>
-        <h2 className={layout.sideTitle}>Files in /work</h2>
+      <Box component="aside" className={styles.scrollPane}>
+        <Title
+          order={SIDE_HEADING_ORDER}
+          fz="xs"
+          fw={SIDE_HEADING_WEIGHT}
+          c="dimmed"
+          tt="uppercase"
+          lts="0.04em"
+          mb="xs"
+        >
+          Files in /work
+        </Title>
         {files}
-      </aside>
-      <div className={layout.bottom}>{composer}</div>
+      </Box>
+      <Stack gap="xs" className={styles.gridFullRow}>
+        {composer}
+      </Stack>
       {children}
-    </div>
+    </Box>
   );
 }

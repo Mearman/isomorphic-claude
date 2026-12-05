@@ -21,8 +21,6 @@ import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
 import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
 import { resolveThemeVariables, theme } from "./theme.ts";
-import "./shell/layout.css.ts";
-import "./tokens.css.ts";
 
 if (!(await ensureCrossOriginIsolation())) {
   const root = document.getElementById("root");

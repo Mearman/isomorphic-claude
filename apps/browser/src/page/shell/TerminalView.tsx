@@ -1,8 +1,9 @@
 import { useEffect, useRef, type ReactElement } from "react";
+import { Box } from "@mantine/core";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { scrollPane } from "../page.css.ts";
 import { TERMINAL_SIZE, type TerminalLink } from "../terminal-link.ts";
-import * as styles from "./terminal.css.ts";
 
 /** The properties of a {@link TerminalView}. */
 export interface TerminalViewProps {
@@ -39,5 +40,5 @@ export function TerminalView({ link }: TerminalViewProps): ReactElement {
     };
   }, [link]);
 
-  return <div id="terminal" ref={host} className={styles.terminal} />;
+  return <Box id="terminal" ref={host} className={scrollPane} />;
 }

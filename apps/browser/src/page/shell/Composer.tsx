@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactElement } from "react";
+import { Group, Paper } from "@mantine/core";
 import { Button } from "../controls/Button.tsx";
 import { TextAreaField } from "../controls/Field.tsx";
-import * as styles from "./composer.css.ts";
 
 /** The properties of a {@link Composer}. */
 export interface ComposerProps {
@@ -38,32 +38,35 @@ export function Composer({
   }, [running]);
 
   return (
-    <div className={styles.box}>
-      <TextAreaField
-        inputId="prompt"
-        inputRef={prompt}
-        aria-label="Prompt"
-        placeholder="Ask Claude Code to read, search or change the files. Enter sends, Shift+Enter adds a line."
-        value={draft}
-        onChange={onDraft}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          if ((!running || accepting) && !disabled) onSend();
-        }}
-      />
-      <Button
-        id="run"
-        variant="primary"
-        disabled={(running && !accepting) || disabled}
-        onClick={onSend}
-      >
-        Send
-      </Button>
-      {children}
-      <Button id="reset" disabled={running || disabled} onClick={onReset}>
-        New chat
-      </Button>
-    </div>
+    <Paper withBorder radius="md" p="xs">
+      <Group align="flex-end" gap="xs" wrap="nowrap">
+        <TextAreaField
+          inputId="prompt"
+          inputRef={prompt}
+          aria-label="Prompt"
+          placeholder="Ask Claude Code to read, search or change the files. Enter sends, Shift+Enter adds a line."
+          value={draft}
+          onChange={onDraft}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if ((!running || accepting) && !disabled) onSend();
+          }}
+        />
+        <Button
+          id="run"
+          variant="primary"
+          size="xs"
+          disabled={(running && !accepting) || disabled}
+          onClick={onSend}
+        >
+          Send
+        </Button>
+        {children}
+        <Button id="reset" size="xs" disabled={running || disabled} onClick={onReset}>
+          New chat
+        </Button>
+      </Group>
+    </Paper>
   );
 }

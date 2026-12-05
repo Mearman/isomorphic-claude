@@ -4,12 +4,11 @@ import {
   type ButtonProps as MantineButtonProps,
   type ElementProps,
 } from "@mantine/core";
-import { buttonLabel, buttonVariant } from "./controls.css.ts";
 
 /** How much a button asks for the eye. */
 export type ButtonVariant = "plain" | "primary";
 
-/** The properties of a {@link Button}: those of Mantine's button, which this component styles. */
+/** The properties of a {@link Button}: those of Mantine's button, defaulted to compact size and the page's plain/primary variants. */
 export interface ButtonProps
   extends
     Omit<MantineButtonProps, "className" | "classNames" | "style" | "styles" | "variant" | "vars">,
@@ -18,12 +17,8 @@ export interface ButtonProps
 }
 
 /** Something a person presses to act. Pressing is one event for a mouse, a touch, the keyboard and assistive technology. */
-export function Button({ variant = "plain", ...rest }: ButtonProps): ReactElement {
+export function Button({ variant = "plain", size = "xs", ...rest }: ButtonProps): ReactElement {
   return (
-    <MantineButton
-      {...rest}
-      variant={variant === "primary" ? "filled" : "default"}
-      classNames={{ root: buttonVariant[variant], label: buttonLabel }}
-    />
+    <MantineButton {...rest} size={size} variant={variant === "primary" ? "filled" : "default"} />
   );
 }

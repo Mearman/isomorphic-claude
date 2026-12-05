@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
+import { Group, List, ListItem, Paper, Stack, Text } from "@mantine/core";
 import { Button } from "../controls/Button.tsx";
+import * as styles from "../page.css.ts";
 import type { HostState, InputAnswer, PermissionAnswer } from "../sdk-host.ts";
-import * as styles from "./host.css.ts";
 
 /** The properties of a {@link HostPanel}. */
 export interface HostPanelProps {
@@ -19,56 +20,73 @@ const INPUT_LIMIT = 200;
 /** What the page shows while it hosts a run as an SDK host: each permission request the CLI is waiting on, with Allow and Deny, each MCP server's request for input, with Decline and Cancel, what the CLI asked the page to show, and the control that ends the run's input so it finishes and exits. */
 export function HostPanel({ host, onAnswer, onInput, onEndInput }: HostPanelProps): ReactElement {
   return (
-    <section id="host" className={styles.panel} aria-label="SDK host">
-      {host.pending.map((request) => (
-        <div key={request.requestId} className={styles.request} data-request={request.requestId}>
-          <span className={styles.asked}>
-            {request.toolName} {JSON.stringify(request.input).slice(0, INPUT_LIMIT)}
-          </span>
-          <Button
-            onClick={() => {
-              onAnswer(request.requestId, "allow");
-            }}
+    <Paper component="section" id="host" aria-label="SDK host" withBorder radius="md" p="sm">
+      <Stack gap="xs">
+        {host.pending.map((request) => (
+          <Group
+            key={request.requestId}
+            data-request={request.requestId}
+            gap="xs"
+            align="center"
+            wrap="nowrap"
           >
-            Allow
-          </Button>
-          <Button
-            onClick={() => {
-              onAnswer(request.requestId, "deny");
-            }}
-          >
-            Deny
-          </Button>
-        </div>
-      ))}
-      {host.inputs.map((request) => (
-        <div key={request.requestId} className={styles.request} data-input={request.requestId}>
-          <span className={styles.asked}>
-            {request.server} asks: {request.message}
-          </span>
-          {(["decline", "cancel"] as const).map((answer) => (
+            <Text span flex={1} miw={0} ff="monospace" fz="sm" className={styles.wrapAnywhere}>
+              {request.toolName} {JSON.stringify(request.input).slice(0, INPUT_LIMIT)}
+            </Text>
             <Button
-              key={answer}
-              disabled={onInput === undefined}
+              size="xs"
               onClick={() => {
-                onInput?.(request.requestId, answer);
+                onAnswer(request.requestId, "allow");
               }}
             >
-              {answer === "decline" ? "Decline" : "Cancel"}
+              Allow
             </Button>
-          ))}
-        </div>
-      ))}
-      {host.shown.length === 0 ? null : (
-        <ul id="host-shown" className={styles.shown}>
-          {host.shown.map((text, index) => (
-            <li key={`${String(index)}:${text}`}>{text}</li>
-          ))}
-        </ul>
-      )}
-      <Button id="end-input" disabled={host.ended} onClick={onEndInput}>
-        End input
-      </Button>
-    </section>
+            <Button
+              size="xs"
+              onClick={() => {
+                onAnswer(request.requestId, "deny");
+              }}
+            >
+              Deny
+            </Button>
+          </Group>
+        ))}
+        {host.inputs.map((request) => (
+          <Group
+            key={request.requestId}
+            data-input={request.requestId}
+            gap="xs"
+            align="center"
+            wrap="nowrap"
+          >
+            <Text span flex={1} miw={0} ff="monospace" fz="sm" className={styles.wrapAnywhere}>
+              {request.server} asks: {request.message}
+            </Text>
+            {(["decline", "cancel"] as const).map((answer) => (
+              <Button
+                key={answer}
+                size="xs"
+                disabled={onInput === undefined}
+                onClick={() => {
+                  onInput?.(request.requestId, answer);
+                }}
+              >
+                {answer === "decline" ? "Decline" : "Cancel"}
+              </Button>
+            ))}
+          </Group>
+        ))}
+        {host.shown.length === 0 ? null : (
+          <List id="host-shown" size="sm" c="dimmed" withPadding>
+            {host.shown.map((text, index) => (
+              <ListItem key={`${String(index)}:${text}`}>{text}</ListItem>
+            ))}
+          </List>
+        )}
+        <Button id="end-input" size="xs" disabled={host.ended} onClick={onEndInput}>
+          End input
+        </Button>
+      </Stack>
+    </Paper>
   );
 }

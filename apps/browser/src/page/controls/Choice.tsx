@@ -1,31 +1,25 @@
 import { useId, type ReactElement } from "react";
 import {
-  Box,
   Combobox,
   ComboboxChevron,
   ComboboxDropdown,
   ComboboxOption,
   ComboboxOptions,
   ComboboxTarget,
+  Group,
   InputBase,
-  InputLabel,
+  Text,
   useCombobox,
 } from "@mantine/core";
-import {
-  choiceItem,
-  choiceList,
-  choicePopover,
-  choiceTrigger,
-  choiceWrapper,
-  field,
-  fieldLabel,
-} from "./controls.css.ts";
 
 /** Width reserved on the right of the trigger for the chevron indicator. */
-const CHEVRON_SECTION_WIDTH = 20;
-
+const CHEVRON_SECTION_WIDTH = 22;
 /** Gap in pixels between the trigger button and the options dropdown. */
 const DROPDOWN_OFFSET = 4;
+/** Gap between the inline label and the trigger button. */
+const LABEL_GAP = 6;
+/** Font weight highlighting the active option inside the dropdown. */
+const ACTIVE_FONT_WEIGHT = 600;
 
 /** The properties of a {@link Choice}. */
 export interface ChoiceProps<Value extends string> {
@@ -60,6 +54,7 @@ export function Choice<Value extends string>({
   return (
     <Combobox
       store={combobox}
+      size="xs"
       keepMounted={false}
       width="max-content"
       position="bottom-start"
@@ -70,10 +65,17 @@ export function Choice<Value extends string>({
         combobox.closeDropdown();
       }}
     >
-      <Box className={field}>
-        <InputLabel id={labelId} htmlFor={buttonId} className={fieldLabel}>
+      <Group gap={LABEL_GAP} wrap="nowrap" align="center">
+        <Text
+          component="label"
+          id={labelId}
+          htmlFor={buttonId}
+          size="xs"
+          c="dimmed"
+          textWrap="nowrap"
+        >
           {label}
-        </InputLabel>
+        </Text>
         <ComboboxTarget targetType="button" withAriaAttributes={false}>
           <InputBase
             id={buttonId}
@@ -81,12 +83,13 @@ export function Choice<Value extends string>({
             type="button"
             size="xs"
             pointer
+            miw="max-content"
             rightSection={<ComboboxChevron size="xs" />}
             rightSectionWidth={CHEVRON_SECTION_WIDTH}
             rightSectionPointerEvents="none"
-            classNames={{ wrapper: choiceWrapper, input: choiceTrigger }}
             aria-haspopup="listbox"
             aria-expanded={combobox.dropdownOpened}
+            aria-labelledby={labelId}
             onClick={() => {
               combobox.toggleDropdown();
             }}
@@ -94,16 +97,16 @@ export function Choice<Value extends string>({
             {value}
           </InputBase>
         </ComboboxTarget>
-      </Box>
-      <ComboboxDropdown className={choicePopover}>
-        <ComboboxOptions labelledBy={labelId} className={choiceList}>
+      </Group>
+      <ComboboxDropdown>
+        <ComboboxOptions labelledBy={labelId}>
           {values.map((candidate) => (
             <ComboboxOption
               key={candidate}
               value={candidate}
               active={candidate === value}
               aria-selected={candidate === value}
-              className={choiceItem}
+              fw={candidate === value ? ACTIVE_FONT_WEIGHT : undefined}
             >
               {candidate}
             </ComboboxOption>
