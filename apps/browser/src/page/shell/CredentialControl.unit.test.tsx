@@ -45,4 +45,24 @@ describe("CredentialControl", () => {
     expect(onChange).toHaveBeenCalledWith({ value: "k" });
     expect(onChange).toHaveBeenCalledWith({ kind: "oauthToken" });
   });
+
+  it("renders a test button and live status result without requiring the bundle", async () => {
+    const onTest = vi.fn<() => void>();
+    renderWithMantine(
+      <CredentialControl
+        credential={{ kind: "apiKey", value: "sk-ant-x" }}
+        onChange={ignore}
+        onTest={onTest}
+        testResult={{ kind: "ok", summary: "Credential accepted (3 models)" }}
+      />,
+    );
+
+    const button = document.getElementById("test-credential");
+    if (button === null) throw new Error("missing #test-credential");
+    await userEvent.click(button);
+    expect(onTest).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("credential-test-result")?.textContent).toContain(
+      "Credential accepted (3 models)",
+    );
+  });
 });

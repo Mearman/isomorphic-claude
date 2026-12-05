@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Group, Paper, Text } from "@mantine/core";
 import { Field, TextAreaField } from "../controls/Field.tsx";
+import type { CredentialTestResult } from "../credential-check.ts";
 import { CredentialControl } from "./CredentialControl.tsx";
 import { MachineControl } from "./MachineControl.tsx";
 import type { MachineChoice } from "claude-runtime/host/machine.ts";
@@ -20,6 +21,9 @@ export interface OptionsProps {
   readonly credential?: {
     readonly settings: Credential;
     readonly onChange: (patch: Partial<Credential>) => void;
+    readonly testing?: boolean;
+    readonly testResult?: CredentialTestResult | null;
+    readonly onTest?: () => void;
   };
   /** The machine control; without it the row has none and a run's tools always work on the machine in memory. */
   readonly machine?: {
@@ -66,7 +70,13 @@ export function Options({
     <Paper withBorder radius="md" p="xs">
       <Group gap="sm" align="center" wrap="wrap">
         {credential === undefined ? null : (
-          <CredentialControl credential={credential.settings} onChange={credential.onChange} />
+          <CredentialControl
+            credential={credential.settings}
+            onChange={credential.onChange}
+            {...(credential.testing === undefined ? {} : { testing: credential.testing })}
+            {...(credential.testResult === undefined ? {} : { testResult: credential.testResult })}
+            {...(credential.onTest === undefined ? {} : { onTest: credential.onTest })}
+          />
         )}
         <Field
           label="gateway port"

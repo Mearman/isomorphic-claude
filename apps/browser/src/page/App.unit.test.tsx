@@ -822,6 +822,36 @@ describe("App choosing a Claude Code version", () => {
       expect(window.__SCENARIO?.relay).toBeUndefined();
       expect(window.__SCENARIO?.loopback).toBeUndefined();
     });
+
+    it("tests a typed credential without calling loadCode and clears the result on edits", async () => {
+      const loader = vi.fn<CodeLoader>(instantLoader);
+      const originalFetch = globalThis.fetch;
+      const fetchMock = vi.fn(async () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ data: [{ id: "claude-sonnet" }] }), { status: 200 }),
+        ),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      try {
+        renderApp({ loadCode: loader, hasRelay: true });
+        await enter("oauthToken");
+        await userEvent.click(document.getElementById("test-credential") ?? document.body);
+        await act(async () => {
+          await pause(0);
+        });
+
+        expect(loader).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(document.getElementById("credential-test-result")?.textContent).toContain(
+          "Credential accepted (1 model)",
+        );
+
+        await userEvent.type(document.getElementById("credential") ?? document.body, "x");
+        expect(document.getElementById("credential-test-result")).toBeNull();
+      } finally {
+        vi.stubGlobal("fetch", originalFetch);
+      }
+    });
   });
 
   describe("app version and auto-update", () => {

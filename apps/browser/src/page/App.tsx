@@ -16,6 +16,7 @@ import type { PageSession } from "./persistence.ts";
 import { DEFAULT_DRAFT, hostOf, initialState, needsCode, reduce, type Run } from "./state.ts";
 import { buildKeyOf, type AppVersionInfo } from "./app-version.ts";
 import { applyAppUpdate, useAutoUpdate, type UpdateChecker } from "./auto-update.ts";
+import { testCredential, type CredentialTestResult } from "./credential-check.ts";
 import { RunnerFrame } from "./RunnerFrame.tsx";
 import { Sessions } from "./shell/Sessions.tsx";
 import { Toggle } from "./controls/Toggle.tsx";
@@ -193,6 +194,31 @@ export function App({
   const [localPermission, setLocalPermission] = useState<"none" | "granted" | "prompt" | "denied">(
     "none",
   );
+  const [testingCredential, setTestingCredential] = useState(false);
+  const [credentialTestResult, setCredentialTestResult] = useState<CredentialTestResult | null>(
+    null,
+  );
+  const credentialTestNumber = useRef(0);
+  const resetCredentialTest = useCallback(() => {
+    credentialTestNumber.current += 1;
+    setTestingCredential(false);
+    setCredentialTestResult(null);
+  }, []);
+  const runCredentialTest = useCallback(async () => {
+    credentialTestNumber.current += 1;
+    const mine = credentialTestNumber.current;
+    setTestingCredential(true);
+    const result = await testCredential({
+      credential: state.credential,
+      gatewayPort: state.options.gateway,
+      origin: window.location.origin,
+      hasRelay: state.hasRelay,
+      hasHeldSignIn: Object.keys(state.held).length > 0,
+    });
+    if (credentialTestNumber.current !== mine) return;
+    setCredentialTestResult(result);
+    setTestingCredential(false);
+  }, [state.credential, state.options.gateway, state.hasRelay, state.held]);
   useEffect(() => {
     if (loadingStage === null) return undefined;
     const startedAt = Date.now();
@@ -518,6 +544,7 @@ export function App({
             onSend={send}
             onReset={() => {
               clock.current += 1;
+              resetCredentialTest();
               if (!running) void session?.replaceFiles(STARTING_FILES);
               dispatch({ type: "reset" });
             }}
@@ -573,12 +600,19 @@ export function App({
           <Options
             options={state.options}
             onChange={(key, value) => {
+              if (key === "gateway") resetCredentialTest();
               dispatch({ type: "option", key, value });
             }}
             credential={{
               settings: state.credential,
               onChange: (patch) => {
+                resetCredentialTest();
                 dispatch({ type: "credential", patch });
+              },
+              testing: testingCredential,
+              testResult: credentialTestResult,
+              onTest: () => {
+                void runCredentialTest();
               },
             }}
             machine={{

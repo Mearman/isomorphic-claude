@@ -84,4 +84,28 @@ describe("Options", () => {
     expect(document.getElementById("machine-note")?.textContent).toContain("sandbox agent");
     expect(document.getElementById("machine-port")).not.toBeNull();
   });
+
+  it("threads credential testing state and result to CredentialControl", async () => {
+    const onTest = vi.fn<() => void>();
+    renderWithMantine(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        credential={{
+          settings: { kind: "apiKey", value: "sk-ant-x" },
+          onChange: vi.fn<(patch: object) => void>(),
+          onTest,
+          testResult: { kind: "ok", summary: "Credential accepted (2 models)" },
+        }}
+      />,
+    );
+
+    const button = document.getElementById("test-credential");
+    if (button === null) throw new Error("missing #test-credential");
+    await userEvent.click(button);
+    expect(onTest).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("credential-test-result")?.textContent).toContain(
+      "Credential accepted (2 models)",
+    );
+  });
 });

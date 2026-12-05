@@ -28,3 +28,12 @@ export const AuthToken: Story = { args: { credential: { kind: "authToken", value
 
 /** Claude Code's own sign-in: no secret field. */
 export const SignIn: Story = { args: { credential: { kind: "signIn", value: "" } } };
+
+/** An instant test result shown beside the test button. */
+export const TestedOk: Story = {
+  args: {
+    credential: { kind: "oauthToken", value: "sk-ant-oat01-example" },
+    onTest: fn<() => void>(),
+    testResult: { kind: "ok", summary: "Credential accepted (12 models)" },
+  },
+};
