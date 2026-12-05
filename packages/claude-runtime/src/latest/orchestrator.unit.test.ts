@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryCache } from "./cache.ts";
+import { createMemoryCache, createMemoryDownloadCache } from "./cache.ts";
 import type { BundleCache } from "./cache.ts";
 import { StageError } from "./errors.ts";
 import { loadClaudeCode } from "./orchestrator.ts";
@@ -225,6 +225,48 @@ describe("loadClaudeCode", () => {
       stage: "smoke",
       message:
         "TypeError: undefined is not a function (missing browser shims: node:inspector, bun:sqlite)",
+    });
+  });
+
+  it("caches downloaded binaries before build and reuses them across retries and new shim builds", async () => {
+    const downloadCache = createMemoryDownloadCache();
+    const firstBundleCache = createMemoryCache();
+    const secondBundleCache = createMemoryCache();
+
+    // First attempt saves download before a smoke failure so retry skips the network download.
+    await expect(
+      loadClaudeCode({
+        steps: steps({
+          smoke: async () => Promise.reject(new Error("smoke failure")),
+        }),
+        cache: firstBundleCache,
+        downloadCache,
+      }),
+    ).rejects.toMatchObject({ stage: "smoke" });
+
+    // Simulate a new app/shim release (empty secondBundleCache) reusing the same downloadCache.
+    const retrySteps = steps();
+    const retryProgress: LoadProgress[] = [];
+    const result = await loadClaudeCode({
+      steps: retrySteps,
+      cache: secondBundleCache,
+      downloadCache,
+      onProgress: (p) => {
+        retryProgress.push(p);
+      },
+    });
+
+    expect(result).toMatchObject({ fromCache: false, bundle: "latest-bundle" });
+    expect(retrySteps.calls).toEqual(["resolve", "build", "smoke"]);
+    expect(retryProgress).toContainEqual({
+      kind: "download-cache",
+      hit: true,
+      version: "2.0.0",
+    });
+    expect(retryProgress).toContainEqual({
+      kind: "detail",
+      stage: "download",
+      detail: "loaded from browser cache",
     });
   });
 });

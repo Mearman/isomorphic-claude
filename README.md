@@ -65,7 +65,7 @@ The `/relay` allow-list is controlled solely by the server: Anthropic's hosts (`
 
 ### Versions and caching
 
-Built bundles are cached in the browser's origin private file system (OPFS) keyed by Claude Code version and a hash of the shim sources and bundler. Any change to the shims or bundler invalidates stale builds and removes entries from earlier builds. Revisiting a cached version skips downloading and bundling, though it still runs the boot smoke test. A version that cannot be loaded is not replaced by another: the status reports the failing stage and message, and choosing another version or sending again retries.
+Built bundles are cached in the browser's origin private file system (OPFS) keyed by Claude Code version and a hash of the shim sources and bundler. Any change to the shims or bundler invalidates stale builds and removes entries from earlier builds. Verified downloaded executables are also cached in OPFS independently of the shim hash (keeping recent binaries within a bounded 500 MB and two-release budget, always retaining the newest download) so app updates or build retries skip the download and only re-patch locally. Revisiting a cached version skips downloading and bundling, though it still runs the boot smoke test. A version that cannot be loaded is not replaced by another: the status reports the failing stage and message, and choosing another version or sending again retries.
 
 ## Using the page
 

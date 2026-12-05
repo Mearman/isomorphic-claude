@@ -1,5 +1,10 @@
-import { openOpfsCache, createMemoryCache } from "claude-runtime/latest/cache.ts";
-import type { BundleCache } from "claude-runtime/latest/cache.ts";
+import {
+  createMemoryCache,
+  createMemoryDownloadCache,
+  openOpfsCache,
+  openOpfsDownloadCache,
+} from "claude-runtime/latest/cache.ts";
+import type { BundleCache, DownloadCache } from "claude-runtime/latest/cache.ts";
 import { loadClaudeCode } from "claude-runtime/latest/orchestrator.ts";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import { packLayout } from "claude-runtime/latest/pack.ts";
@@ -41,6 +46,15 @@ async function openCache(): Promise<BundleCache> {
   }
 }
 
+/** The pre-patching binary download cache in OPFS, or one in memory when OPFS is unavailable. */
+async function openDownloads(): Promise<DownloadCache> {
+  try {
+    return await openOpfsDownloadCache(navigator.storage);
+  } catch {
+    return createMemoryDownloadCache();
+  }
+}
+
 /**
  * Runs a load under a lock shared by every tab of the origin, so tabs asking for the same version take turns: the first downloads and builds, the others then find its bundle in the cache instead of each building one at once (a build holds a full Claude Code bundle in memory). Without the Web Locks API the load runs unguarded.
  * @param name - The lock name, one per version and shim build.
@@ -61,9 +75,11 @@ async function exclusively<T>(name: string, load: () => Promise<T>): Promise<T> 
  */
 export function createPageLoader(): CodeLoader {
   let cache: Promise<BundleCache> | undefined;
+  let downloads: Promise<DownloadCache> | undefined;
 
   return async (request, onProgress) => {
     cache ??= openCache();
+    downloads ??= openDownloads();
     const steps = createLatestSteps({
       registry: {
         fetch: async (input, init) => fetch(input, init),
@@ -76,13 +92,14 @@ export function createPageLoader(): CodeLoader {
       run: createSmokeRun,
     });
 
-    const opened = await cache;
+    const [opened, openedDownloads] = await Promise.all([cache, downloads]);
     const lockName = `claude-code-load-${await pageShimKey()}-${request.version}`;
 
     return exclusively(lockName, async () =>
       loadClaudeCode({
         steps,
         cache: opened,
+        downloadCache: openedDownloads,
         onProgress,
       }),
     );

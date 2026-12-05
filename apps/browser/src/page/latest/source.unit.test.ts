@@ -178,6 +178,36 @@ describe("applyProgress", () => {
       applyProgress(loading, { kind: "failed", reason: { stage: "bundle", message: "m" } }),
     ).toBe(loading);
   });
+
+  it("records a pre-patching download cache hit and preserves downloadFromCache across build stages", () => {
+    const cached = applyProgress(LOADING_START, {
+      kind: "download-cache",
+      hit: true,
+      version: "2.1.336",
+    });
+    expect(cached).toEqual({
+      stage: "download",
+      read: 0,
+      total: undefined,
+      detail: "loaded from browser cache",
+      downloadFromCache: true,
+    });
+
+    const extracting = applyProgress(cached, start("extract"));
+    expect(extracting).toEqual({
+      stage: "extract",
+      read: 0,
+      total: undefined,
+      downloadFromCache: true,
+    });
+
+    const missed = applyProgress(LOADING_START, {
+      kind: "download-cache",
+      hit: false,
+      version: "2.1.336",
+    });
+    expect(missed).toBe(LOADING_START);
+  });
 });
 
 describe("sourceOf", () => {

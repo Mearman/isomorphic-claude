@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryCache, createOpfsCache, openOpfsCache } from "./cache.ts";
-import type { DirectoryHandleLike } from "./cache.ts";
+import {
+  createMemoryCache,
+  createMemoryDownloadCache,
+  createOpfsCache,
+  createOpfsDownloadCache,
+  downloadCacheKey,
+  openOpfsCache,
+  openOpfsDownloadCache,
+} from "./cache.ts";
+import type { BinaryDirectoryHandleLike, DirectoryHandleLike } from "./cache.ts";
 
 /** A shim key of the shape the page computes: sixteen hex digits. */
 const SHIM = "0123456789abcdef";
@@ -140,5 +148,167 @@ describe("createOpfsCache", () => {
 
   it("rejects a shim key that could name a path", () => {
     expect(() => createOpfsCache(fakeDirectory(), "../x")).toThrow();
+  });
+});
+
+/** A fake OPFS directory for raw binary executables and their JSON index. */
+function fakeBinaryDirectory(
+  initial = new Map<string, Uint8Array>(),
+): BinaryDirectoryHandleLike & { files: Map<string, Uint8Array> } {
+  const files = new Map(initial);
+
+  return {
+    files,
+    keys: () =>
+      (async function* names() {
+        await Promise.resolve();
+        yield* [...files.keys()];
+      })(),
+    removeEntry: async (name) => {
+      files.delete(name);
+
+      return Promise.resolve();
+    },
+    getFileHandle: async (name, options) => {
+      if (!files.has(name) && options?.create !== true) {
+        const error = new Error("not found");
+        error.name = "NotFoundError";
+
+        return Promise.reject(error);
+      }
+
+      return Promise.resolve({
+        getFile: async () =>
+          Promise.resolve({
+            arrayBuffer: async () => {
+              const stored = files.get(name) ?? new Uint8Array();
+              const copy = new Uint8Array(stored.byteLength);
+              copy.set(stored);
+
+              return Promise.resolve(copy.buffer);
+            },
+            text: async () =>
+              Promise.resolve(new TextDecoder().decode(files.get(name) ?? new Uint8Array())),
+          }),
+        createWritable: async () =>
+          Promise.resolve({
+            write: async (data: Uint8Array<ArrayBuffer> | string) => {
+              const bytes =
+                typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
+              files.set(`${name}.pending`, bytes);
+
+              return Promise.resolve();
+            },
+            close: async () => {
+              files.set(name, files.get(`${name}.pending`) ?? new Uint8Array());
+              files.delete(`${name}.pending`);
+
+              return Promise.resolve();
+            },
+          }),
+      });
+    },
+  };
+}
+
+describe("downloadCacheKey", () => {
+  it("builds a path-safe key incorporating package, version, and integrity", () => {
+    const key = downloadCacheKey({
+      platformPackage: "@anthropic-ai/claude-code-linux-x64",
+      version: "2.1.336",
+      integrity: "sha512-abc+def/ghi==",
+    });
+    expect(key).toMatch(/^[A-Za-z0-9._-]+$/u);
+    expect(key).not.toContain("..");
+    expect(key).not.toContain("/");
+    expect(key).toContain("2.1.336");
+  });
+
+  it("changes when integrity changes", () => {
+    const first = downloadCacheKey({
+      platformPackage: "@anthropic-ai/claude-code-linux-x64",
+      version: "2.1.336",
+      integrity: "sha512-aaaa",
+    });
+    const second = downloadCacheKey({
+      platformPackage: "@anthropic-ai/claude-code-linux-x64",
+      version: "2.1.336",
+      integrity: "sha512-bbbb",
+    });
+    expect(first).not.toBe(second);
+  });
+});
+
+describe("createMemoryDownloadCache", () => {
+  it("stores binary entries and evicts the oldest past the retention cap", async () => {
+    const cache = createMemoryDownloadCache(2);
+    await cache.put("k1", new Uint8Array([1, 2]));
+    await cache.put("k2", new Uint8Array([3, 4]));
+    await cache.put("k3", new Uint8Array([5, 6]));
+
+    expect(await cache.get("k1")).toBeUndefined();
+    expect(await cache.get("k2")).toEqual(new Uint8Array([3, 4]));
+    expect(await cache.get("k3")).toEqual(new Uint8Array([5, 6]));
+  });
+});
+
+describe("createOpfsDownloadCache", () => {
+  it("stores verified executables as .bin files and prunes stale entries past maxEntries", async () => {
+    const directory = fakeBinaryDirectory();
+    const cache = createOpfsDownloadCache(directory, 2);
+
+    expect(await cache.get("rel-1")).toBeUndefined();
+    await cache.put("rel-1", new Uint8Array([10, 20]));
+    await cache.put("rel-2", new Uint8Array([30, 40]));
+    await cache.put("rel-3", new Uint8Array([50, 60]));
+
+    expect(await cache.get("rel-1")).toBeUndefined();
+    expect(await cache.get("rel-2")).toEqual(new Uint8Array([30, 40]));
+    expect(await cache.get("rel-3")).toEqual(new Uint8Array([50, 60]));
+    expect([...directory.files.keys()].toSorted()).toEqual([
+      "index.json",
+      "rel-2.bin",
+      "rel-3.bin",
+    ]);
+  });
+
+  it("evicts older binaries when maxBytes is exceeded while always keeping the newest entry", async () => {
+    const directory = fakeBinaryDirectory();
+    const cache = createOpfsDownloadCache(directory, { maxEntries: 5, maxBytes: 4 });
+
+    await cache.put("rel-1", new Uint8Array([1, 2, 3]));
+    await cache.put("rel-2", new Uint8Array([4, 5, 6]));
+
+    expect(await cache.get("rel-1")).toBeUndefined();
+    expect(await cache.get("rel-2")).toEqual(new Uint8Array([4, 5, 6]));
+
+    // Even when a single newest binary exceeds maxBytes, it stays cached alone.
+    await cache.put("rel-3", new Uint8Array([7, 8, 9, 10, 11]));
+    expect(await cache.get("rel-2")).toBeUndefined();
+    expect(await cache.get("rel-3")).toEqual(new Uint8Array([7, 8, 9, 10, 11]));
+  });
+
+  it("rejects a traversal key", async () => {
+    const cache = createOpfsDownloadCache(fakeBinaryDirectory());
+    await expect(cache.get("../secret")).rejects.toThrow();
+    await expect(cache.put("a/b", new Uint8Array([1]))).rejects.toThrow();
+  });
+
+  it("opens its own directory independent of shim hash", async () => {
+    const opened: string[] = [];
+    const directory = fakeBinaryDirectory();
+    const cache = await openOpfsDownloadCache({
+      getDirectory: async () =>
+        Promise.resolve({
+          getDirectoryHandle: async (name) => {
+            opened.push(name);
+
+            return Promise.resolve(directory);
+          },
+        }),
+    });
+    await cache.put("rel-1", new Uint8Array([9]));
+    expect(opened).toEqual(["claude-code-downloads"]);
+    expect(directory.files.has("rel-1.bin")).toBe(true);
   });
 });

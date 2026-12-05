@@ -3,8 +3,8 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { startFakeRegistry } from "../testing/fake-registry.ts";
 import type { FakeRegistry, RegistryFault } from "../testing/fake-registry.ts";
 import { createBuildFixture } from "../testing/latest-fixtures.ts";
-import { createMemoryCache } from "./cache.ts";
-import type { BundleCache } from "./cache.ts";
+import { createMemoryCache, createMemoryDownloadCache } from "./cache.ts";
+import type { BundleCache, DownloadCache } from "./cache.ts";
 import type { LatestStage } from "./errors.ts";
 import { loadClaudeCode } from "./orchestrator.ts";
 import type { LoadProgress, LoadResult } from "./orchestrator.ts";
@@ -29,6 +29,7 @@ interface LoadCase {
   /** The version to load; the registry's `latest` when absent. */
   readonly version?: string;
   readonly cache?: BundleCache;
+  readonly downloadCache?: DownloadCache;
   readonly progress?: LoadProgress[];
 }
 
@@ -67,6 +68,7 @@ async function load(fault: RegistryFault, options: LoadCase = {}): Promise<LoadR
   return loadClaudeCode({
     steps,
     ...(options.cache === undefined ? {} : { cache: options.cache }),
+    ...(options.downloadCache === undefined ? {} : { downloadCache: options.downloadCache }),
     ...(options.progress === undefined
       ? {}
       : {
@@ -151,5 +153,26 @@ describe("loadClaudeCode against the fake registry", () => {
       version: "9.8.0",
       fromCache: true,
     });
+  });
+
+  it("reuses the pre-patching download cache without re-fetching the tarball when bundle cache misses", async () => {
+    const fake = await startFakeRegistry({});
+    started.push(fake);
+    const downloadCache = createMemoryDownloadCache();
+    await load("none", { registry: fake, cache: createMemoryCache(), downloadCache });
+    const tarballRequests = (): number =>
+      fake.requests.filter((request) => request.path.endsWith(".tgz")).length;
+    expect(tarballRequests()).toBe(1);
+
+    const progress: LoadProgress[] = [];
+    const rebuilt = await load("none", {
+      registry: fake,
+      cache: createMemoryCache(),
+      downloadCache,
+      progress,
+    });
+    expect(rebuilt).toMatchObject({ version: "9.9.9", fromCache: false });
+    expect(tarballRequests()).toBe(1);
+    expect(progress).toContainEqual({ kind: "download-cache", hit: true, version: "9.9.9" });
   });
 });

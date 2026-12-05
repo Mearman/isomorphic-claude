@@ -1,7 +1,7 @@
 /**
  * Loads one Claude Code release: resolve it, download the executable, extract and bundle it with the shims, smoke test the bundle and use it only if every stage passed, caching the built bundle by version. A failure rejects with the stage and message that caused it; there is nothing to fall back to.
  */
-import type { BundleCache } from "./cache.ts";
+import { downloadCacheKey, type BundleCache, type DownloadCache } from "./cache.ts";
 import { StageError, messageOf } from "./errors.ts";
 import type { LatestStage } from "./errors.ts";
 import type { BrowserBuild, BuildStage } from "./browser-build.ts";
@@ -43,6 +43,7 @@ export type LoadProgress =
     }
   | { readonly kind: "detail"; readonly stage: LatestStage; readonly detail: string }
   | { readonly kind: "cache"; readonly hit: boolean; readonly version: string }
+  | { readonly kind: "download-cache"; readonly hit: boolean; readonly version: string }
   | { readonly kind: "failed"; readonly reason: LoadFailure };
 
 /** The work of each stage, injected so the page, the tests and `createLatestSteps` can each supply theirs. */
@@ -71,6 +72,8 @@ export interface LoadOptions {
   readonly steps: LoadSteps;
   /** The cache of built bundles; without one nothing is cached. */
   readonly cache?: BundleCache;
+  /** Optional cache of verified downloaded executables before patching; without one each uncached build downloads again. */
+  readonly downloadCache?: DownloadCache;
   /** Receives progress. */
   readonly onProgress?: (progress: LoadProgress) => void;
 }
@@ -130,6 +133,76 @@ async function writeCache(
   }
 }
 
+/** Reads the pre-patching download cache; an unreadable cache is a miss, with a warning. */
+async function readDownloadCache(
+  cache: Readonly<DownloadCache>,
+  key: string,
+): Promise<{ binary: Uint8Array | undefined; warning?: string }> {
+  try {
+    return { binary: await cache.get(key) };
+  } catch (error) {
+    return {
+      binary: undefined,
+      warning: `the download cache could not be read: ${messageOf(error)}`,
+    };
+  }
+}
+
+/** Writes the pre-patching download cache; a refused write is a warning, never a failure. */
+async function writeDownloadCache(
+  cache: Readonly<DownloadCache>,
+  key: string,
+  bytes: Uint8Array,
+): Promise<string | undefined> {
+  try {
+    await cache.put(key, bytes);
+
+    return undefined;
+  } catch (error) {
+    return `the download cache could not be written: ${messageOf(error)}`;
+  }
+}
+
+/** Resolves the verified executable from `downloadCache` or by downloading, caching it before patching. */
+async function obtainBinary(
+  options: LoadOptions,
+  release: Release,
+  report: (progress: LoadProgress) => void,
+): Promise<{ binary: Uint8Array; warning: string | undefined }> {
+  const { steps, downloadCache } = options;
+  if (downloadCache === undefined) {
+    const downloaded = await stage("download", report, async () =>
+      steps.download(release, (read, total) => {
+        report({ kind: "download", read, total });
+      }),
+    );
+
+    return { binary: downloaded, warning: undefined };
+  }
+  const key = downloadCacheKey(release);
+  const { binary: cached, warning: readWarning } = await readDownloadCache(downloadCache, key);
+  report({ kind: "download-cache", hit: cached !== undefined, version: release.version });
+  if (cached !== undefined) {
+    report({ kind: "stage", stage: "download", phase: "start" });
+    report({ kind: "detail", stage: "download", detail: "loaded from browser cache" });
+    report({ kind: "stage", stage: "download", phase: "done" });
+
+    return { binary: cached, warning: readWarning };
+  }
+  let writeWarning: string | undefined;
+  const binary = await stage("download", report, async () => {
+    const downloaded = await steps.download(release, (read, total) => {
+      report({ kind: "download", read, total });
+    });
+    report({ kind: "detail", stage: "download", detail: "saving download to cache" });
+    writeWarning = await writeDownloadCache(downloadCache, key, downloaded);
+
+    return downloaded;
+  });
+
+  return { binary, warning: writeWarning ?? readWarning };
+}
+
 /** Resolves, downloads and builds the latest bundle unless the cache has it. */
 async function obtain(
   options: LoadOptions,
@@ -142,16 +215,12 @@ async function obtain(
 }> {
   const { steps, cache } = options;
   const release = await stage("packument", report, steps.resolve);
-  const { hit, warning } = await readCache(cache, release.version);
+  const { hit, warning: bundleReadWarning } = await readCache(cache, release.version);
   report({ kind: "cache", hit: hit !== undefined, version: release.version });
   if (hit !== undefined) {
-    return { loaded: hit, fromCache: true, warning, missing: [] };
+    return { loaded: hit, fromCache: true, warning: bundleReadWarning, missing: [] };
   }
-  const binary = await stage("download", report, async () =>
-    steps.download(release, (read, total) => {
-      report({ kind: "download", read, total });
-    }),
-  );
+  const { binary, warning: downloadCacheWarning } = await obtainBinary(options, release, report);
   let buildStage: BuildStage = "extract";
   const built = await steps
     .build(
@@ -178,7 +247,7 @@ async function obtain(
   return {
     loaded: { version: built.version, bundle: built.bundle, assets: built.assets },
     fromCache: false,
-    warning,
+    warning: bundleReadWarning ?? downloadCacheWarning,
     missing: built.missing,
   };
 }

@@ -32,6 +32,8 @@ export interface Loading {
   readonly total: number | undefined;
   /** A sub-step description inside `stage`, cleared when another stage starts. */
   readonly detail?: string;
+  /** Set when the unpatched executable came from the OPFS download cache rather than downloading over HTTP. */
+  readonly downloadFromCache?: boolean;
 }
 
 /** What the loader is doing before it has reported anything. */
@@ -76,10 +78,17 @@ export function describeLoading(loading: Loading, elapsedSeconds?: number): stri
  * @returns The new progress; a report that says nothing new returns `loading` itself.
  */
 export function applyProgress(loading: Loading, progress: LoadProgress): Loading {
+  const cachedDownloadFlag = loading.downloadFromCache === true ? { downloadFromCache: true } : {};
+
   switch (progress.kind) {
     case "stage":
       return progress.phase === "start"
-        ? { stage: progress.stage, read: loading.read, total: loading.total }
+        ? {
+            stage: progress.stage,
+            read: loading.read,
+            total: loading.total,
+            ...cachedDownloadFlag,
+          }
         : loading;
     case "download":
       return { stage: "download", read: progress.read, total: progress.total };
@@ -91,7 +100,18 @@ export function applyProgress(loading: Loading, progress: LoadProgress): Loading
             read: loading.read,
             total: loading.total,
             detail: progress.detail,
+            ...cachedDownloadFlag,
           };
+    case "download-cache":
+      return progress.hit
+        ? {
+            stage: "download",
+            read: loading.read,
+            total: loading.total,
+            detail: "loaded from browser cache",
+            downloadFromCache: true,
+          }
+        : loading;
     case "cache":
     case "failed":
       return loading;
