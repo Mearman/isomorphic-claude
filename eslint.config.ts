@@ -18,6 +18,22 @@ const PROVIDER_BOUNDARY = {
   message: "A provider does not import another provider: compose them in an app or a test.",
 };
 
+/** What reusable sandbox packages and apps/sandbox-agent must never import: Claude Code runtime and browser page code. */
+const ISOBOX_BOUNDARY = {
+  group: [
+    "**/packages/claude-runtime",
+    "**/packages/claude-runtime/**",
+    "claude-runtime",
+    "claude-runtime/**",
+    "**/apps/browser",
+    "**/apps/browser/**",
+    "claude-browser",
+    "claude-browser/**",
+  ],
+  message:
+    "Standalone isobox packages and apps/sandbox-agent must not import claude-runtime or apps/browser.",
+};
+
 export default defineConfig([
   {
     ignores: [
@@ -100,9 +116,30 @@ export default defineConfig([
     rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY] }] },
   },
   {
+    // Standalone sandbox packages must stay decoupled from Claude Code runtime and the browser app so they can extract cleanly into isobox.
+    files: [
+      "packages/providers-contract/**/*.{ts,tsx}",
+      "packages/provider-*/**/*.{ts,tsx}",
+      "packages/wasm-tools/**/*.{ts,tsx}",
+      "packages/preview-sandbox/**/*.{ts,tsx}",
+      "packages/isobox/**/*.{ts,tsx}",
+      "packages/node-shims/**/*.{ts,tsx}",
+    ],
+    rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY, ISOBOX_BOUNDARY] }] },
+  },
+  {
+    files: ["apps/sandbox-agent/**/*.{ts,tsx}"],
+    rules: { "no-restricted-imports": ["error", { patterns: [ISOBOX_BOUNDARY] }] },
+  },
+  {
     files: ["packages/provider-*/src/**/*.{ts,tsx}"],
     ignores: ["**/*.unit.test.ts", "**/testing/**"],
-    rules: { "no-restricted-imports": ["error", { patterns: [APP_BOUNDARY, PROVIDER_BOUNDARY] }] },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [APP_BOUNDARY, PROVIDER_BOUNDARY, ISOBOX_BOUNDARY] },
+      ],
+    },
   },
   {
     // The build, Vite's BASE_PATH and BASE_URL, the Bun shim and their tests read environment variables (BASE_PATH, BASE_URL, CLAUDE_BINARY, CLAUDE_CODE_VERSION, E2E_REGISTRY, E2E_NPM_CACHE, PATH, HOME, the sandbox agent's token, the PATH the remote run's agent searches for ripgrep, EFFECT_ONLY that narrows an effects run, MACHINE_ONLY that narrows a machine run and the PATH its agents search, TERMINAL_SLICE and TERMINAL_WITHOUT that narrow a terminal effects run) by design, and this repository has no turbo pipeline to declare it in.

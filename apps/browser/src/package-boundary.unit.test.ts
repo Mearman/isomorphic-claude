@@ -1,6 +1,8 @@
 import { ESLint } from "eslint";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 const ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 const LIBRARY_FILE = path.join(ROOT, "packages/claude-runtime/src/host/protocol.ts");
@@ -74,5 +76,64 @@ describe("the package boundary", () => {
     );
 
     expect(rules).not.toContain("no-restricted-imports");
+  });
+
+  it.each([
+    ["providers-contract", "packages/providers-contract/src/provider.ts", "../../../"],
+    ["provider-memory", "packages/provider-memory/src/memory-provider.ts", "../../../"],
+    ["node-shims", "packages/node-shims/src/shims/provider.ts", "../../../../"],
+    ["apps/sandbox-agent", "apps/sandbox-agent/src/agent.ts", "../../../"],
+  ])(
+    "forbids %s from importing claude-runtime or apps/browser",
+    async (_name, relativeFile, toRoot) => {
+      const target = path.join(ROOT, relativeFile);
+      const allRules = await Promise.all(
+        [
+          "claude-runtime/host/protocol.ts",
+          `${toRoot}packages/claude-runtime/src/host/protocol.ts`,
+          "claude-browser/src/page/App.tsx",
+          `${toRoot}apps/browser/src/page/App.tsx`,
+        ].map(async (specifier) =>
+          rulesReportedFor(`import "${specifier}";\nexport const probe = 1;\n`, target),
+        ),
+      );
+      for (const rules of allRules) {
+        expect(rules).toContain("no-restricted-imports");
+      }
+    },
+  );
+
+  it("keeps extractable package manifests private, clean, and free of runtime/app deps", () => {
+    const manifestSchema = z.object({
+      name: z.string(),
+      private: z.literal(true),
+      license: z.never().optional(),
+      exports: z.record(z.string(), z.string()).optional(),
+      dependencies: z.record(z.string(), z.string()).optional(),
+      peerDependencies: z.record(z.string(), z.string()).optional(),
+    });
+    const dirs = [
+      "packages/providers-contract",
+      "packages/node-shims",
+      "packages/wasm-tools",
+      "packages/preview-sandbox",
+      "packages/isobox",
+      "apps/sandbox-agent",
+      ...readdirSync(path.join(ROOT, "packages"))
+        .filter((name) => name.startsWith("provider-"))
+        .map((name) => path.join("packages", name)),
+    ].filter((relative) => existsSync(path.join(ROOT, relative, "package.json")));
+
+    for (const relative of dirs) {
+      const parsed = manifestSchema.parse(
+        JSON.parse(readFileSync(path.join(ROOT, relative, "package.json"), "utf8")),
+      );
+      const deps = Object.keys(parsed.dependencies ?? {});
+      expect(deps).not.toContain("claude-runtime");
+      expect(deps).not.toContain("claude-browser");
+      if (relative.startsWith("packages/")) {
+        expect(parsed.exports?.["./*"]).toBe("./src/*");
+      }
+    }
   });
 });
