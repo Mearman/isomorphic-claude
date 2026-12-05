@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type ReactElement } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Box, Code, Group, Paper, Stack, Text } from "@mantine/core";
 import { Disclosure } from "../controls/Disclosure.tsx";
 import type { Turn } from "../state.ts";
@@ -37,6 +37,8 @@ export interface TranscriptProps {
   readonly turns: readonly Turn[];
   /** Whether the newest turn is still being written, which shows its streaming text. */
   readonly running: boolean;
+  /** Optional in-pane banner (such as download/patching progress or sign-in links) rendered above the conversation. */
+  readonly banner?: ReactNode;
 }
 
 /** One assistant item: text, or a tool call that opens to show its answer. */
@@ -135,7 +137,7 @@ function TurnView({ turn, live }: { readonly turn: Turn; readonly live: boolean 
 }
 
 /** The conversation: each message as the person sent it, and under it what the CLI wrote, from its stream-json output. */
-export function Transcript({ turns, running }: TranscriptProps): ReactElement {
+export function Transcript({ turns, running, banner = null }: TranscriptProps): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   useLayoutEffect(() => {
@@ -158,6 +160,7 @@ export function Transcript({ turns, running }: TranscriptProps): ReactElement {
           element.scrollHeight - element.scrollTop - element.clientHeight < STICK_DISTANCE;
       }}
     >
+      {banner}
       {turns.map((turn, index) => (
         <TurnView
           key={`${String(index)}:${turn.prompt}`}

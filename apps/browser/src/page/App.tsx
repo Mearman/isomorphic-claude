@@ -7,6 +7,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import { Stack } from "@mantine/core";
 import type { ListedRelease } from "claude-runtime/latest/registry.ts";
 import type { CodeLoader, ReleaseLister } from "./latest/loader.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
@@ -25,6 +26,7 @@ import { HostPanel } from "./shell/HostPanel.tsx";
 import { Composer } from "./shell/Composer.tsx";
 import { FileTree } from "./shell/FileTree.tsx";
 import { Header } from "./shell/Header.tsx";
+import { LoadProgressCard } from "./shell/LoadProgressCard.tsx";
 import { Options } from "./shell/Options.tsx";
 import { PageFrame } from "./shell/PageFrame.tsx";
 import { RawOutput } from "./shell/RawOutput.tsx";
@@ -432,6 +434,25 @@ export function App({
     );
   };
 
+  const fallbackVersion =
+    state.failed !== null && state.code.version !== CLAUDE_VERSIONS.latestTested
+      ? CLAUDE_VERSIONS.latestTested
+      : null;
+  const loadProgress = (
+    <LoadProgressCard
+      version={state.code.version}
+      loading={state.loading}
+      failed={state.failed}
+      elapsedSeconds={loadingSeconds}
+      fallbackVersion={fallbackVersion}
+      onCancel={onStop}
+      onRetry={send}
+      onSwitchVersion={(version) => {
+        dispatch({ type: "code-setting", patch: { version } });
+      }}
+    />
+  );
+
   return (
     <PageFrame
       header={
@@ -444,11 +465,7 @@ export function App({
           onApplyUpdate={() => {
             if (availableUpdate !== null) triggerUpdate(availableUpdate);
           }}
-          fallbackVersion={
-            state.failed !== null && state.code.version !== CLAUDE_VERSIONS.latestTested
-              ? CLAUDE_VERSIONS.latestTested
-              : null
-          }
+          fallbackVersion={fallbackVersion}
           onSwitchVersion={(version) => {
             dispatch({ type: "code-setting", patch: { version } });
           }}
@@ -457,9 +474,14 @@ export function App({
       transcript={
         // With the Terminal toggle off and no run going, the conversation shows, an interactive run's turns included.
         terminal === undefined || (!running && !state.interactive) ? (
-          <Transcript turns={state.turns} running={running} />
-        ) : (
+          <Transcript turns={state.turns} running={running} banner={loadProgress} />
+        ) : state.loading === null && state.failed === null ? (
           <TerminalView key={terminal.run} link={terminal} />
+        ) : (
+          <Stack gap="sm" miw={0} mih={0}>
+            {loadProgress}
+            <TerminalView key={terminal.run} link={terminal} />
+          </Stack>
         )
       }
       files={<FileTree files={state.files} />}
@@ -468,7 +490,11 @@ export function App({
           {openSession === undefined ? null : (
             <Sessions
               sessions={[
-                { name: state.name, status: displayStatus, shown: true },
+                {
+                  name: state.name,
+                  status: state.loading !== null ? "preparing" : state.status,
+                  shown: true,
+                },
                 ...state.background.map((parked) => ({
                   name: parked.name,
                   status: parked.status,

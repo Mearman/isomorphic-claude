@@ -267,15 +267,22 @@ describe("App choosing a Claude Code version", () => {
       },
     ]);
     expect(status()).toBe("loading: packument");
+    expect(document.getElementById("load-progress")?.textContent).toContain(
+      "Preparing Claude Code",
+    );
     expect(document.querySelector("iframe")).toBeNull();
     expect(document.getElementById("stop")).not.toBeNull();
 
     progress({ kind: "download", read: 1_500_000, total: 3_000_000 });
     expect(status()).toBe("loading: download 1.5 of 3.0 MB");
+    expect(document.getElementById("load-progress")?.textContent).toContain(
+      "loading: download 1.5 of 3.0 MB",
+    );
     progress({ kind: "stage", stage: "smoke", phase: "start" });
     expect(status()).toBe("loading: smoke");
 
     await settle(loadedResult);
+    expect(document.getElementById("load-progress")).toBeNull();
 
     expect(source()).toBe("running Claude Code 9.9.9");
     expect(status()).toBe("running");
@@ -351,13 +358,40 @@ describe("App choosing a Claude Code version", () => {
     await fail(new StageError("download", "https://x/y.tgz answered 500"));
 
     expect(status()).toBe("could not load Claude Code: download: https://x/y.tgz answered 500");
+    expect(document.getElementById("load-error")?.textContent).toContain(
+      "https://x/y.tgz answered 500",
+    );
     expect(source()).toBeUndefined();
     expect(document.querySelector("iframe")).toBeNull();
 
-    await clickSend();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(calls).toHaveLength(2);
     await settle(loadedResult);
+    expect(document.getElementById("load-error")).toBeNull();
     expect(status()).toBe("running");
+  });
+
+  it("labels the active session as preparing while loading Claude Code", async () => {
+    const { loader, settle } = controlledLoader();
+    renderApp({
+      loadCode: loader,
+      openSession: async (name) =>
+        Promise.resolve({
+          id: name,
+          load: async () => Promise.resolve({ files: {}, turns: [], sessionId: null }),
+          adopt: () => undefined,
+          seed: async () => Promise.resolve(),
+          replaceFiles: async () => Promise.resolve(),
+          save: async () => Promise.resolve(),
+          watch: () => () => undefined,
+        } as unknown as PageSession),
+    });
+
+    await clickSend();
+    expect(document.getElementById("sessions")?.textContent).toContain("preparing");
+
+    await settle(loadedResult);
+    expect(document.getElementById("sessions")?.textContent).toContain("running");
   });
 
   it("loads once: a second message runs on the bundle already loaded", async () => {
