@@ -253,6 +253,7 @@ export const KNOWN_SHIM_EXPORTS: Readonly<Record<string, readonly string[]>> = {
   ],
   assert: [
     "AssertionError",
+    "CallTracker",
     "ok",
     "fail",
     "equal",
