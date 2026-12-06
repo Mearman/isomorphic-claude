@@ -185,4 +185,71 @@ describe("testCredential", () => {
     expect(staticSignIn.kind).toBe("error");
     expect(staticSignIn.detail).toContain("static hosting");
   });
+
+  it("validates custom relayUrl and routes signIn, gateway, and model probes through it when valid", async () => {
+    const fetchImpl = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>(async () =>
+      Promise.resolve(new Response(JSON.stringify({ data: [{ id: "m1" }] }), { status: 200 })),
+    );
+
+    const invalid = await testCredential({
+      credential: { kind: "apiKey", value: "sk-ant-api03-key" },
+      gatewayPort: "18081",
+      origin: "https://mearman.github.io",
+      hasRelay: false,
+      hasHeldSignIn: false,
+      relayUrl: "ftp://bad-relay",
+      fetchImpl,
+    });
+    expect(invalid).toEqual({ kind: "error", summary: "Relay URL must be a valid http(s) URL" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const signInWithRelay = await testCredential({
+      credential: { kind: "signIn", value: "" },
+      gatewayPort: "18081",
+      origin: "https://mearman.github.io",
+      hasRelay: false,
+      hasHeldSignIn: false,
+      relayUrl: "  https://relay.example.com/  ",
+    });
+    expect(signInWithRelay).toEqual({
+      kind: "info",
+      summary: "Ready for /login in Terminal mode",
+    });
+
+    const gatewayWithRelay = await testCredential({
+      credential: { kind: "gateway", value: "" },
+      gatewayPort: "18081",
+      origin: "https://mearman.github.io",
+      hasRelay: false,
+      hasHeldSignIn: false,
+      relayUrl: "https://relay.example.com/",
+      fetchImpl,
+    });
+    expect(gatewayWithRelay).toEqual({ kind: "ok", summary: "Gateway reachable (1 model)" });
+    expect(fetchImpl).toHaveBeenLastCalledWith("https://relay.example.com/gw/18081/v1/models", {
+      method: "GET",
+      headers: { "anthropic-version": "2023-06-01" },
+    });
+
+    const keyWithRelay = await testCredential({
+      credential: { kind: "apiKey", value: "sk-ant-api03-key" },
+      gatewayPort: "18081",
+      origin: "https://mearman.github.io",
+      hasRelay: false,
+      hasHeldSignIn: false,
+      relayUrl: "  http://127.0.0.1:4173/  ",
+      fetchImpl,
+    });
+    expect(keyWithRelay).toEqual({ kind: "ok", summary: "Credential accepted (1 model)" });
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      "http://127.0.0.1:4173/relay/https/api.anthropic.com/v1/models",
+      {
+        method: "GET",
+        headers: {
+          "anthropic-version": "2023-06-01",
+          "x-api-key": "sk-ant-api03-key",
+        },
+      },
+    );
+  });
 });

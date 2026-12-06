@@ -165,20 +165,23 @@ export interface RegisterBunfsOptions {
   readonly timeoutMs?: number;
 }
 
-/**
- * Instructs the active Service Worker to index one Bun binary (from OPFS `<key>.bin` or supplied bytes) before importing `/__bunfs__/<key>/__entry__.js`.
- */
-export async function registerBunfsWithWorker(
+/** Sends a one-shot MessageChannel command to a Service Worker and resolves when it replies `{ ok: true }`. */
+async function sendWorkerCommand(
   worker: Readonly<ServiceWorker>,
-  options: Readonly<RegisterBunfsOptions>,
+  options: Readonly<{
+    readonly message: Readonly<Record<string, unknown>>;
+    readonly timeoutMs: number;
+    readonly timeoutMessage: string;
+    readonly refusalMessage: string;
+  }>,
 ): Promise<void> {
-  const { key, binary, timeoutMs = REGISTER_BUNFS_TIMEOUT_MS } = options;
+  const { message, timeoutMs, timeoutMessage, refusalMessage } = options;
   const channel = new MessageChannel();
 
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       channel.port1.close();
-      reject(new Error("timed out waiting for service worker to mount Claude Code modules"));
+      reject(new Error(timeoutMessage));
     }, timeoutMs);
 
     channel.port1.addEventListener(
@@ -194,23 +197,72 @@ export async function registerBunfsWithWorker(
         }
         const error: unknown =
           typeof data === "object" && data !== null ? Reflect.get(data, "error") : undefined;
-        reject(
-          new Error(
-            typeof error === "string" ? error : "service worker refused to mount Claude Code",
-          ),
-        );
+        reject(new Error(typeof error === "string" ? error : refusalMessage));
       },
       { once: true },
     );
     channel.port1.start();
-    worker.postMessage(
-      {
-        type: "register-bunfs",
-        key,
-        ...(binary === undefined ? {} : { binary }),
-      },
-      [channel.port2],
-    );
+    worker.postMessage(message, [channel.port2]);
+  });
+}
+
+/**
+ * Instructs the active Service Worker to index one Bun binary (from OPFS `<key>.bin` or supplied bytes) before importing `/__bunfs__/<key>/__entry__.js`.
+ */
+export async function registerBunfsWithWorker(
+  worker: Readonly<ServiceWorker>,
+  options: Readonly<RegisterBunfsOptions>,
+): Promise<void> {
+  const { key, binary, timeoutMs = REGISTER_BUNFS_TIMEOUT_MS } = options;
+
+  return sendWorkerCommand(worker, {
+    message: {
+      type: "register-bunfs",
+      key,
+      ...(binary === undefined ? {} : { binary }),
+    },
+    timeoutMs,
+    timeoutMessage: "timed out waiting for service worker to mount Claude Code modules",
+    refusalMessage: "service worker refused to mount Claude Code",
+  });
+}
+
+/** Options for {@link clearBunfsInWorker}. */
+export interface ClearBunfsOptions {
+  /** Service Worker to notify; defaults to the active controller or registration worker when available. */
+  readonly worker?: Readonly<ServiceWorker> | null;
+  /** Maximum milliseconds to wait for confirmation; defaults to 5000. */
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Instructs the active Service Worker to clear any mounted `/__bunfs__/` releases from memory so cleared caches are not served stale. Resolves immediately when no Service Worker is active.
+ */
+export async function clearBunfsInWorker(options: Readonly<ClearBunfsOptions> = {}): Promise<void> {
+  const { timeoutMs = CONTROLLER_WAIT_MS } = options;
+  let worker = options.worker;
+  if (worker === undefined) {
+    if (
+      typeof window === "undefined" ||
+      !window.isSecureContext ||
+      !("serviceWorker" in navigator)
+    ) {
+      return;
+    }
+    const container = navigator.serviceWorker;
+    worker =
+      container.controller ??
+      (typeof Reflect.get(container, "getRegistration") === "function"
+        ? ((await container.getRegistration().catch(() => undefined))?.active ?? null)
+        : null);
+  }
+  if (worker === null) return;
+
+  await sendWorkerCommand(worker, {
+    message: { type: "clear-bunfs" },
+    timeoutMs,
+    timeoutMessage: "timed out waiting for service worker to clear mounted Claude Code modules",
+    refusalMessage: "service worker refused to clear mounted Claude Code modules",
   });
 }
 

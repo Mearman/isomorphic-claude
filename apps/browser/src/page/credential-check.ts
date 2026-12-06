@@ -3,7 +3,12 @@ import {
   RELAY_PREFIX,
   relayAddress,
 } from "claude-runtime/host/relay.ts";
-import { MAX_PORT, MIN_PORT, type Credential } from "claude-runtime/host/scenario.ts";
+import {
+  MAX_PORT,
+  MIN_PORT,
+  normalizeRelayUrl,
+  type Credential,
+} from "claude-runtime/host/scenario.ts";
 
 /** Structured result of testing a credential without loading the Claude Code bundle. */
 export interface CredentialTestResult {
@@ -19,6 +24,8 @@ export interface CredentialCheckInput {
   readonly origin: string;
   readonly hasRelay: boolean;
   readonly hasHeldSignIn: boolean;
+  /** Optional custom relay origin overriding `origin` and enabling relay-backed checks on static hosts. */
+  readonly relayUrl?: string;
   readonly fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
@@ -130,16 +137,22 @@ async function probeModelsEndpoint(
 export async function testCredential(
   input: Readonly<CredentialCheckInput>,
 ): Promise<CredentialTestResult> {
-  const { credential, gatewayPort, origin, hasRelay, hasHeldSignIn } = input;
+  const { credential, gatewayPort, origin, hasRelay, hasHeldSignIn, relayUrl = "" } = input;
+  const trimmedRelay = relayUrl.trim();
+  const cleanRelay = trimmedRelay === "" ? null : normalizeRelayUrl(trimmedRelay);
+  if (trimmedRelay !== "" && cleanRelay === null) {
+    return { kind: "error", summary: "Relay URL must be a valid http(s) URL" };
+  }
   const doFetch =
     input.fetchImpl ?? (async (target: string, init?: RequestInit) => fetch(target, init));
-  const cleanOrigin = trimOrigin(origin);
+  const cleanOrigin = cleanRelay ?? trimOrigin(origin);
+  const effectiveHasRelay = hasRelay || cleanRelay !== null;
 
   if (credential.kind === "signIn") {
     if (hasHeldSignIn) {
       return { kind: "ok", summary: "Sign-in credentials held in this tab" };
     }
-    if (!hasRelay) {
+    if (!effectiveHasRelay) {
       return {
         kind: "error",
         summary: "In-browser /login requires a relay server",
@@ -159,7 +172,7 @@ export async function testCredential(
         summary: `Gateway port must be between ${String(MIN_PORT)} and ${String(MAX_PORT)}`,
       };
     }
-    if (!hasRelay) {
+    if (!effectiveHasRelay) {
       return { kind: "error", summary: "Loopback gateway requires the local page server" };
     }
 
@@ -176,13 +189,13 @@ export async function testCredential(
     return { kind: "error", summary: "Enter a credential first" };
   }
 
-  const url = hasRelay
+  const url = effectiveHasRelay
     ? (relayAddress(`${cleanOrigin}${RELAY_PREFIX}`, ANTHROPIC_MODELS_URL) ?? ANTHROPIC_MODELS_URL)
     : ANTHROPIC_MODELS_URL;
 
   const headers: Record<string, string> = {
     "anthropic-version": ANTHROPIC_VERSION,
-    ...(hasRelay ? {} : { [DIRECT_BROWSER_ACCESS_HEADER]: "true" }),
+    ...(effectiveHasRelay ? {} : { [DIRECT_BROWSER_ACCESS_HEADER]: "true" }),
   };
   if (credential.kind === "apiKey") {
     headers["x-api-key"] = secret;

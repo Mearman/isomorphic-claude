@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import type { LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import type { FrameMessage } from "claude-runtime/host/protocol.ts";
-import { STARTING_FILES } from "claude-runtime/host/scenario.ts";
+import { defaultOptions, STARTING_FILES } from "claude-runtime/host/scenario.ts";
 import { assistant, init, lines } from "./stream.fixtures.ts";
 import {
   DEFAULT_DRAFT,
@@ -578,5 +578,110 @@ describe("static hosting without a local relay", () => {
     expect(state.run?.scenario.loopback).toBeUndefined();
     expect(state.run?.scenario.env["ANTHROPIC_API_KEY"]).toBe("sk-ant-test");
     expect(state.run?.scenario.env["ANTHROPIC_MODEL"]).toBeUndefined();
+  });
+
+  it("enables gateway, relay, loopback, and remote agent routing when a custom relay URL is configured", () => {
+    const booted = apply(
+      initialState({ hasRelay: false, relayUrl: "http://127.0.0.1:4173/" }),
+      { type: "code-start" },
+      { type: "code-done", result: loadedResult },
+    );
+
+    expect(booted.credential.kind).toBe("gateway");
+    expect(booted.options.model).toBe(defaultOptions.model);
+    expect(booted.options.relayUrl).toBe("http://127.0.0.1:4173/");
+
+    const sent = apply(
+      booted,
+      { type: "machine", patch: { kind: "remote", port: "41234", token: "agent-token" } },
+      { type: "send", origin: "https://mearman.github.io" },
+    );
+
+    expect(sent.run?.scenario.relay).toBe("http://127.0.0.1:4173/relay");
+    expect(sent.run?.scenario.loopback).toBe("ws://127.0.0.1:4173/loopback");
+    expect(sent.run?.scenario.env["ANTHROPIC_BASE_URL"]).toBe("http://127.0.0.1:4173/gw/18081");
+    expect(sent.run?.scenario.machine).toEqual({
+      kind: "remote",
+      url: "ws://127.0.0.1:4173/agent/41234",
+      token: "agent-token",
+    });
+  });
+
+  it("rejects sending when a custom relay URL is malformed", () => {
+    const state = apply(
+      loaded(),
+      { type: "option", key: "relayUrl", value: "not-a-url" },
+      { type: "send", origin: ORIGIN },
+    );
+
+    expect(state.run).toBeNull();
+    expect(state.status).toBe("the relay address must be a valid http or https URL");
+  });
+});
+
+describe("credential and model switching hygiene", () => {
+  it.each(["apiKey", "oauthToken", "authToken", "signIn"] as const)(
+    "clears the default gateway model when switching to %s and restores it on return to gateway",
+    (kind) => {
+      const switched = reduce(initialState(), { type: "credential", patch: { kind } });
+      expect(switched.options.model).toBe("");
+
+      const back = reduce(switched, { type: "credential", patch: { kind: "gateway" } });
+      expect(back.options.model).toBe(defaultOptions.model);
+    },
+  );
+
+  it("preserves a user-chosen model across credential switches and reset", () => {
+    const customised = apply(
+      initialState(),
+      { type: "option", key: "model", value: "claude-sonnet-4-6" },
+      { type: "credential", patch: { kind: "apiKey" } },
+    );
+    expect(customised.options.model).toBe("claude-sonnet-4-6");
+
+    const back = reduce(customised, { type: "credential", patch: { kind: "gateway" } });
+    expect(back.options.model).toBe("claude-sonnet-4-6");
+
+    const staticReset = reduce(initialState({ hasRelay: false }), { type: "reset" });
+    expect(staticReset.options.model).toBe("");
+
+    const gatewayReset = reduce(initialState(), { type: "reset" });
+    expect(gatewayReset.options.model).toBe(defaultOptions.model);
+  });
+
+  it("leaves options.model untouched when only credential value changes or kind is unchanged", () => {
+    const clearedGateway = apply(
+      initialState(),
+      { type: "option", key: "model", value: "" },
+      { type: "credential", patch: { kind: "gateway", value: "ignored" } },
+    );
+    expect(clearedGateway.options.model).toBe("");
+
+    const editedValue = reduce(initialState(), {
+      type: "credential",
+      patch: { value: "edited" },
+    });
+    expect(editedValue.options.model).toBe(defaultOptions.model);
+  });
+
+  it("clears source and chosen bundle on code-cache-cleared only when not loading", () => {
+    const withLoadedCode = reduce(reduce(initialState(), { type: "code-start" }), {
+      type: "code-done",
+      result: {
+        version: "2.1.337",
+        bundle: "export {};",
+        assets: {},
+        fromCache: false,
+      },
+    });
+    expect(withLoadedCode.source).toEqual({ version: "2.1.337", fromCache: false });
+    expect(withLoadedCode.chosen).not.toBeNull();
+
+    const cleared = reduce(withLoadedCode, { type: "code-cache-cleared" });
+    expect(cleared.source).toBeNull();
+    expect(cleared.chosen).toBeNull();
+
+    const loading = reduce(initialState(), { type: "code-start" });
+    expect(reduce(loading, { type: "code-cache-cleared" })).toBe(loading);
   });
 });

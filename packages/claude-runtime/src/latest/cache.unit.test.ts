@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  CACHE_DIRECTORY,
+  clearOpfsCaches,
   createMemoryCache,
   createMemoryDownloadCache,
   createOpfsCache,
   createOpfsDownloadCache,
+  DOWNLOAD_CACHE_DIRECTORY,
   downloadCacheKey,
+  inspectOpfsCaches,
   openOpfsCache,
   openOpfsDownloadCache,
 } from "./cache.ts";
-import type { BinaryDirectoryHandleLike, DirectoryHandleLike } from "./cache.ts";
+import type {
+  BinaryDirectoryHandleLike,
+  CacheDirectoryHandleLike,
+  DirectoryHandleLike,
+  StorageLike,
+} from "./cache.ts";
 
 /** A shim key of the shape the page computes: sixteen hex digits. */
 const SHIM = "0123456789abcdef";
@@ -310,5 +319,106 @@ describe("createOpfsDownloadCache", () => {
     await cache.put("rel-1", new Uint8Array([9]));
     expect(opened).toEqual(["claude-code-downloads"]);
     expect(directory.files.has("rel-1.bin")).toBe(true);
+  });
+});
+
+describe("inspectOpfsCaches and clearOpfsCaches", () => {
+  function fakeOpfsRoot(directories: Map<string, CacheDirectoryHandleLike>): StorageLike {
+    return {
+      getDirectory: async () =>
+        Promise.resolve({
+          getDirectoryHandle: async (name, options) => {
+            const existing = directories.get(name);
+            if (existing !== undefined) return Promise.resolve(existing);
+            if (!options.create) {
+              const error = new Error(`missing directory: ${name}`);
+              error.name = "NotFoundError";
+
+              return Promise.reject(error);
+            }
+            const created = fakeBinaryDirectory();
+            directories.set(name, created);
+
+            return Promise.resolve(created);
+          },
+        }),
+    };
+  }
+
+  it("returns zeroes and never creates directories when cache directories are absent", async () => {
+    const directories = new Map<string, CacheDirectoryHandleLike>();
+    const storage = fakeOpfsRoot(directories);
+
+    expect(await inspectOpfsCaches(storage)).toEqual({
+      downloadCount: 0,
+      downloadBytes: 0,
+      bundleCount: 0,
+      bundleBytes: 0,
+      totalBytes: 0,
+    });
+    await expect(clearOpfsCaches(storage)).resolves.toBeUndefined();
+    expect(directories.size).toBe(0);
+  });
+
+  it("inspects and clears only the download and bundle caches while preserving unrelated OPFS directories", async () => {
+    const downloadDir = fakeBinaryDirectory();
+    const bundleDir = fakeDirectory();
+    const sessionDir = fakeDirectory(new Map([["/work/keep.txt", "important"]]));
+    const directories = new Map<string, CacheDirectoryHandleLike>([
+      [DOWNLOAD_CACHE_DIRECTORY, downloadDir],
+      [CACHE_DIRECTORY, bundleDir],
+      ["session-data", sessionDir],
+    ]);
+    const storage = fakeOpfsRoot(directories);
+
+    await createOpfsDownloadCache(downloadDir, 4).put("rel-a", new Uint8Array([1, 2, 3, 4]));
+    await createOpfsDownloadCache(downloadDir, 4).put("rel-b", new Uint8Array([5, 6]));
+    await createOpfsCache(bundleDir, SHIM).put("1.0.0", VALUE);
+
+    const expectedBundleBytes = new TextEncoder().encode(JSON.stringify(VALUE)).byteLength;
+    expect(await inspectOpfsCaches(storage)).toEqual({
+      downloadCount: 2,
+      downloadBytes: 6,
+      bundleCount: 1,
+      bundleBytes: expectedBundleBytes,
+      totalBytes: 6 + expectedBundleBytes,
+    });
+
+    await clearOpfsCaches(storage);
+
+    expect(downloadDir.files.size).toBe(0);
+    expect(bundleDir.files.size).toBe(0);
+    expect(sessionDir.files.get("/work/keep.txt")).toBe("important");
+    expect(await inspectOpfsCaches(storage)).toEqual({
+      downloadCount: 0,
+      downloadBytes: 0,
+      bundleCount: 0,
+      bundleBytes: 0,
+      totalBytes: 0,
+    });
+  });
+
+  it("uses File.size directly when present on an OPFS file handle", async () => {
+    const sizedDir: CacheDirectoryHandleLike = {
+      keys: () =>
+        (async function* names() {
+          await Promise.resolve();
+          yield "rel-big.bin";
+        })(),
+      removeEntry: async () => Promise.resolve(),
+      getFileHandle: async () =>
+        Promise.resolve({
+          getFile: async () => Promise.resolve({ size: 123_456_789 }),
+        }),
+    };
+    const storage = fakeOpfsRoot(new Map([[DOWNLOAD_CACHE_DIRECTORY, sizedDir]]));
+
+    expect(await inspectOpfsCaches(storage)).toEqual({
+      downloadCount: 1,
+      downloadBytes: 123_456_789,
+      bundleCount: 0,
+      bundleBytes: 0,
+      totalBytes: 123_456_789,
+    });
   });
 });

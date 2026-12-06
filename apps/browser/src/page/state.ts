@@ -16,6 +16,7 @@ import {
   defaultCode,
   noCredential,
   defaultOptions,
+  normalizeRelayUrl,
   STARTING_FILES,
   validateOptions,
   type Credential,
@@ -145,6 +146,7 @@ export type Action =
   | { readonly type: "code-progress"; readonly progress: LoadProgress }
   | { readonly type: "code-done"; readonly result: LoadResult }
   | { readonly type: "code-failed"; readonly failed: LoadFailed }
+  | { readonly type: "code-cache-cleared" }
   | { readonly type: "send"; readonly origin: string; readonly session?: string | undefined }
   | { readonly type: "frame"; readonly message: FrameMessage; readonly run?: number }
   | { readonly type: "new-session"; readonly name: string }
@@ -166,18 +168,22 @@ export const DEFAULT_DRAFT = "Read /work/a.txt and tell me its second line.";
 /** How many characters of the first error a final status shows. */
 const ERROR_LIMIT = 160;
 
-/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). When `hasRelay` is false (static hosting with no local page server), the page defaults to an Anthropic API key with no local gateway model override. */
+/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). When `hasRelay` is false (static hosting with no local page server) and no valid custom `relayUrl` is supplied, the page defaults to an Anthropic API key with no local gateway model override. */
 export function initialState({
   code = defaultCode,
   name = "default",
   hasRelay = true,
   storage,
+  relayUrl = "",
 }: Readonly<{
   code?: CodeChoice;
   name?: string;
   hasRelay?: boolean;
   storage?: SessionStorageKind;
+  relayUrl?: string;
 }> = {}): State {
+  const effectiveHasRelay = hasRelay || normalizeRelayUrl(relayUrl) !== null;
+
   return {
     name,
     turns: [],
@@ -185,8 +191,12 @@ export function initialState({
     sessionId: null,
     status: "idle",
     draft: DEFAULT_DRAFT,
-    options: hasRelay ? defaultOptions : { ...defaultOptions, model: "" },
-    credential: hasRelay ? noCredential : { kind: "apiKey", value: "" },
+    options: {
+      ...defaultOptions,
+      ...(effectiveHasRelay ? {} : { model: "" }),
+      ...(relayUrl === "" ? {} : { relayUrl }),
+    },
+    credential: effectiveHasRelay ? noCredential : { kind: "apiKey", value: "" },
     hasRelay,
     held: {},
     machine: storage === undefined ? memoryMachine : { ...memoryMachine, storage },
@@ -323,7 +333,7 @@ function send(state: State, origin: string, session: string | undefined): State 
     hasRelay: state.hasRelay,
   });
   if (!checked.ok) return { ...state, status: checked.message };
-  const machine = machineOf(state.machine, origin);
+  const machine = machineOf(state.machine, checked.value.relayUrl ?? origin);
   if (typeof machine === "string") return { ...state, status: machine };
   const bundle = state.chosen;
   if (bundle === null) return state;
@@ -534,6 +544,23 @@ function restore(state: State, snapshot: Snapshot): State {
   };
 }
 
+/** Updates the credential and keeps the default gateway model aligned when switching between gateway and non-gateway kinds. */
+function updateCredential(state: State, patch: Partial<Credential>): State {
+  const credential = { ...state.credential, ...patch };
+  const nextKind = patch.kind;
+  if (nextKind === undefined || nextKind === state.credential.kind) {
+    return { ...state, credential };
+  }
+  if (state.credential.kind === "gateway" && state.options.model === defaultOptions.model) {
+    return { ...state, credential, options: { ...state.options, model: "" } };
+  }
+  if (nextKind === "gateway" && state.options.model === "") {
+    return { ...state, credential, options: { ...state.options, model: defaultOptions.model } };
+  }
+
+  return { ...state, credential };
+}
+
 /** Applies one action. A message from a frame whose run has ended is ignored. */
 export function reduce(state: State, action: Action): State {
   switch (action.type) {
@@ -542,7 +569,7 @@ export function reduce(state: State, action: Action): State {
     case "option":
       return { ...state, options: { ...state.options, [action.key]: action.value } };
     case "credential":
-      return { ...state, credential: { ...state.credential, ...action.patch } };
+      return updateCredential(state, action.patch);
     case "machine":
       return { ...state, machine: { ...state.machine, ...action.patch } };
     case "code-setting":
@@ -555,6 +582,8 @@ export function reduce(state: State, action: Action): State {
       return codeDone(state, action.result);
     case "code-failed":
       return codeFailed(state, action.failed);
+    case "code-cache-cleared":
+      return state.loading !== null ? state : { ...state, chosen: null, source: null };
     case "send":
       return send(state, action.origin, action.session);
     case "frame":

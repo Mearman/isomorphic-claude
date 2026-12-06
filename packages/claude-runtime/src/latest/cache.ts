@@ -41,6 +41,50 @@ export interface DirectoryHandleLike {
   getFileHandle: (name: string, options?: { create?: boolean }) => Promise<FileHandleLike>;
 }
 
+/** Subset of a file handle's `getFile()` payload read when measuring cached OPFS entries. */
+export interface CacheInspectFileLike {
+  readonly size?: number;
+  readonly arrayBuffer?: () => Promise<ArrayBuffer>;
+  readonly text?: () => Promise<string>;
+}
+
+/** Subset of `FileSystemFileHandle` used to inspect OPFS cache entries. */
+export interface CacheInspectFileHandleLike {
+  getFile: () => Promise<CacheInspectFileLike>;
+}
+
+/** Subset of `FileSystemDirectoryHandle` used to inspect or clear one OPFS cache directory. */
+export interface CacheDirectoryHandleLike {
+  keys: () => AsyncIterable<string>;
+  removeEntry: (name: string) => Promise<void>;
+  getFileHandle: (
+    name: string,
+    options?: { create?: boolean },
+  ) => Promise<CacheInspectFileHandleLike>;
+}
+
+/** Subset of the OPFS root directory handle used to open cache subdirectories. */
+export interface RootDirectoryHandleLike {
+  getDirectoryHandle: (
+    name: string,
+    options: Readonly<{ create: boolean }>,
+  ) => Promise<CacheDirectoryHandleLike>;
+}
+
+/** Subset of `navigator.storage` accepted by {@link inspectOpfsCaches} and {@link clearOpfsCaches}. */
+export interface StorageLike {
+  getDirectory: () => Promise<RootDirectoryHandleLike>;
+}
+
+/** Byte and entry counts across the OPFS download and bundle caches. */
+export interface OpfsCacheSummary {
+  readonly downloadCount: number;
+  readonly downloadBytes: number;
+  readonly bundleCount: number;
+  readonly bundleBytes: number;
+  readonly totalBytes: number;
+}
+
 /** A version string that cannot name anything outside the cache directory. */
 const Version = z.string().regex(/^[\w.+-]+$/, "not a version string");
 
@@ -309,15 +353,23 @@ async function readDownloadIndex(
   }
 }
 
+/** Whether `error` is an OPFS missing-entry error (`NotFoundError`). */
+function isNotFoundError(error: unknown): boolean {
+  return (
+    (error instanceof Error && error.name === "NotFoundError") ||
+    (typeof error === "object" && error !== null && Reflect.get(error, "name") === "NotFoundError")
+  );
+}
+
 /** Removes an OPFS file, ignoring a missing entry when it was already deleted. */
 async function removeIfPresent(
-  directory: Readonly<BinaryDirectoryHandleLike>,
+  directory: Readonly<Pick<CacheDirectoryHandleLike, "removeEntry">>,
   name: string,
 ): Promise<void> {
   try {
     await directory.removeEntry(name);
   } catch (error) {
-    if (error instanceof Error && error.name === "NotFoundError") return;
+    if (isNotFoundError(error)) return;
     throw error;
   }
 }
@@ -399,4 +451,102 @@ export async function openOpfsDownloadCache(
     await root.getDirectoryHandle(DOWNLOAD_CACHE_DIRECTORY, { create: true }),
     limits,
   );
+}
+
+/** Opens an existing OPFS cache subdirectory without creating it, returning `undefined` when absent. */
+async function openExistingDirectory(
+  root: Readonly<RootDirectoryHandleLike>,
+  directoryName: string,
+): Promise<CacheDirectoryHandleLike | undefined> {
+  try {
+    return await root.getDirectoryHandle(directoryName, { create: false });
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    throw error;
+  }
+}
+
+/** Measures the byte length of one OPFS file entry, returning `null` if it disappeared concurrently. */
+async function readEntrySize(
+  directory: Readonly<CacheDirectoryHandleLike>,
+  name: string,
+): Promise<number | null> {
+  let handle: CacheInspectFileHandleLike;
+  try {
+    handle = await directory.getFileHandle(name);
+  } catch (error) {
+    if (isNotFoundError(error)) return null;
+    throw error;
+  }
+  const file = await handle.getFile();
+  if (typeof file.size === "number") return file.size;
+  if (typeof file.arrayBuffer === "function") {
+    return (await file.arrayBuffer()).byteLength;
+  }
+  if (typeof file.text === "function") {
+    return new TextEncoder().encode(await file.text()).byteLength;
+  }
+
+  return 0;
+}
+
+/** Counts and totals entries inside one OPFS cache subdirectory matching `includeEntry`. */
+async function inspectCacheDirectory(
+  root: Readonly<RootDirectoryHandleLike>,
+  directoryName: string,
+  includeEntry: (name: string) => boolean,
+): Promise<{ readonly count: number; readonly bytes: number }> {
+  const directory = await openExistingDirectory(root, directoryName);
+  if (directory === undefined) return { count: 0, bytes: 0 };
+  const sizes: number[] = [];
+  for await (const name of directory.keys()) {
+    if (!includeEntry(name)) continue;
+    const size = await readEntrySize(directory, name);
+    if (size !== null) sizes.push(size);
+  }
+
+  return {
+    count: sizes.length,
+    bytes: sizes.reduce((sum, size) => sum + size, 0),
+  };
+}
+
+/** Removes every entry inside one OPFS cache subdirectory when that directory exists. */
+async function clearCacheDirectory(
+  root: Readonly<RootDirectoryHandleLike>,
+  directoryName: string,
+): Promise<void> {
+  const directory = await openExistingDirectory(root, directoryName);
+  if (directory === undefined) return;
+  const names: string[] = [];
+  for await (const name of directory.keys()) {
+    names.push(name);
+  }
+  await Promise.all(names.map(async (name) => removeIfPresent(directory, name)));
+}
+
+/** Reports entry counts and byte sizes held in the OPFS download and bundle caches without creating missing directories or touching other OPFS folders. */
+export async function inspectOpfsCaches(storage: Readonly<StorageLike>): Promise<OpfsCacheSummary> {
+  const root = await storage.getDirectory();
+  const [downloads, bundles] = await Promise.all([
+    inspectCacheDirectory(root, DOWNLOAD_CACHE_DIRECTORY, (name) => name !== DOWNLOAD_INDEX_FILE),
+    inspectCacheDirectory(root, CACHE_DIRECTORY, () => true),
+  ]);
+
+  return {
+    downloadCount: downloads.count,
+    downloadBytes: downloads.bytes,
+    bundleCount: bundles.count,
+    bundleBytes: bundles.bytes,
+    totalBytes: downloads.bytes + bundles.bytes,
+  };
+}
+
+/** Removes all cached downloaded executables and built bundles from OPFS while leaving unrelated OPFS directories (such as sessions) untouched. */
+export async function clearOpfsCaches(storage: Readonly<StorageLike>): Promise<void> {
+  const root = await storage.getDirectory();
+  await Promise.all([
+    clearCacheDirectory(root, DOWNLOAD_CACHE_DIRECTORY),
+    clearCacheDirectory(root, CACHE_DIRECTORY),
+  ]);
 }

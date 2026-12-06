@@ -18,6 +18,8 @@ export interface Options {
   readonly flags: string;
   /** Extra environment variables, as typed: one `NAME=value` per line. */
   readonly env: string;
+  /** Optional custom relay server URL, as typed; empty uses the page's own origin when it hosts a relay. */
+  readonly relayUrl?: string;
 }
 
 /** What the version control holds: which Claude Code version to run (a published version or a dist-tag such as `latest`), which registry to read it from and which platform package to take its code from. */
@@ -65,6 +67,8 @@ export interface RunOptions {
   readonly effort: string;
   /** The time limit of the run in minutes; absent means the run has none. */
   readonly minutes?: number;
+  /** Normalised custom relay server URL when configured; absent means use the page's own origin when it has a relay. */
+  readonly relayUrl?: string;
   /** The extra flags, split into words. */
   readonly flags: readonly string[];
   /** The extra environment variables. */
@@ -94,6 +98,7 @@ export const defaultOptions: Options = {
   limit: String(DEFAULT_MINUTES),
   flags: "",
   env: "",
+  relayUrl: "",
 };
 
 /** The flags the page owns in its default mode: the run is non-interactive with streamed JSON output, which the page parses, its input is the prompt or, when the page hosts the run as an SDK host, stream-json lines the page writes, and the page resumes the conversation itself. In exact mode the person may type any of them. */
@@ -271,12 +276,35 @@ function checkLimit(text: string): { readonly minutes?: number } | string {
     : "the time limit is a number of minutes above 0, or empty for no limit";
 }
 
-/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an empty limit means no limit and any other limit must be a number of minutes above zero. In exact mode the flags the page owns in its default mode may be typed too. */
+/** Normalises an optional custom relay server URL, returning `null` when empty or not a valid `http:` or `https:` URL with a host. */
+export function normalizeRelayUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.host === "") {
+    return null;
+  }
+
+  return url.toString().replace(/\/+$/u, "");
+}
+
+/** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an empty limit means no limit and any other limit must be a number of minutes above zero, and a non-empty relay address must be a valid http or https URL. In exact mode the flags the page owns in its default mode may be typed too. */
 export function validateOptions(
   options: Options,
   { credential = noCredential, exact = false, hasRelay = true }: ValidationContext = {},
 ): Validation {
-  const auth = authOf(options, credential, hasRelay);
+  const rawRelayUrl = (options.relayUrl ?? "").trim();
+  const normalizedRelay = rawRelayUrl === "" ? null : normalizeRelayUrl(rawRelayUrl);
+  if (rawRelayUrl !== "" && normalizedRelay === null) {
+    return { ok: false, message: "the relay address must be a valid http or https URL" };
+  }
+  const effectiveHasRelay = hasRelay || normalizedRelay !== null;
+  const auth = authOf(options, credential, effectiveHasRelay);
   if (typeof auth === "string") return { ok: false, message: auth };
   const flags = checkFlags(options.flags, exact);
   if (typeof flags === "string") return { ok: false, message: flags };
@@ -292,6 +320,7 @@ export function validateOptions(
       model: options.model.trim(),
       effort: options.effort.trim() || DEFAULT_EFFORT,
       ...limit,
+      ...(normalizedRelay === null ? {} : { relayUrl: normalizedRelay }),
       flags,
       env,
     },
@@ -435,8 +464,11 @@ export function buildScenario({
   exact = false,
   sdkHost = false,
 }: ScenarioInput): RunScenario {
+  const customRelay = options.relayUrl ?? "";
+  const effectiveRelayOrigin = customRelay !== "" ? customRelay : origin;
+  const effectiveHasRelay = hasRelay || customRelay !== "";
   const hosted = sdkHost && terminal === undefined;
-  const enableBrowserOpener = terminal !== undefined && hasRelay && !exact;
+  const enableBrowserOpener = terminal !== undefined && effectiveHasRelay && !exact;
   // A hosted run's messages go to its standard input, never into its arguments.
   const first = prompt === "" || hosted ? [] : [prompt];
   // The first message goes before the options: `--allowedTools` takes every word that follows it.
@@ -462,13 +494,18 @@ export function buildScenario({
       ...(exact ? {} : pageDefaults(options)),
       ...(enableBrowserOpener ? { BROWSER: BROWSER_OPENER } : {}),
       ...options.env,
-      ...authEnv(options.auth, origin),
+      ...authEnv(options.auth, effectiveRelayOrigin),
     },
     files: seedFiles(files, enableBrowserOpener),
     cwd: "/work",
     ...(options.minutes === undefined ? {} : { timeoutMs: options.minutes * MS_PER_MINUTE }),
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
-    ...(hasRelay ? { relay: `${origin}${RELAY_PREFIX}`, loopback: bridgeBase(origin) } : {}),
+    ...(effectiveHasRelay
+      ? {
+          relay: `${effectiveRelayOrigin}${RELAY_PREFIX}`,
+          loopback: bridgeBase(effectiveRelayOrigin),
+        }
+      : {}),
     ...(hosted ? { stdin: "open" as const } : {}),
   };
 }

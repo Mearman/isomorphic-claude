@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
 import {
+  clearBunfsInWorker,
   detectRelay,
   ensureChunkServiceWorker,
   ensureCrossOriginIsolation,
@@ -164,6 +165,49 @@ describe("registerBunfsWithWorker", () => {
     await expect(registerBunfsWithWorker(worker, { key: "missing" })).rejects.toThrow(
       "missing bin",
     );
+  });
+});
+
+describe("clearBunfsInWorker", () => {
+  it("resolves immediately when service workers are unavailable or inactive", async () => {
+    await expect(clearBunfsInWorker()).resolves.toBeUndefined();
+
+    setServiceWorker({ controller: null });
+    await expect(clearBunfsInWorker()).resolves.toBeUndefined();
+  });
+
+  it("posts clear-bunfs to the active controller and resolves on ok", async () => {
+    const posted: unknown[] = [];
+    const worker = {
+      postMessage: (message: unknown, transfer: readonly Transferable[]) => {
+        posted.push(message);
+        const port = transfer[0] as MessagePort;
+        queueMicrotask(() => {
+          port.postMessage({ ok: true });
+        });
+      },
+    } as unknown as ServiceWorker;
+    setServiceWorker({ controller: worker });
+
+    await expect(clearBunfsInWorker()).resolves.toBeUndefined();
+    expect(posted).toEqual([{ type: "clear-bunfs" }]);
+  });
+
+  it("falls back to registration.active and rejects when the worker refuses", async () => {
+    const active = {
+      postMessage: (_message: unknown, transfer: readonly Transferable[]) => {
+        const port = transfer[0] as MessagePort;
+        queueMicrotask(() => {
+          port.postMessage({ ok: false, error: "busy" });
+        });
+      },
+    } as unknown as ServiceWorker;
+    setServiceWorker({
+      controller: null,
+      getRegistration: async () => Promise.resolve({ active } as ServiceWorkerRegistration),
+    });
+
+    await expect(clearBunfsInWorker()).rejects.toThrow("busy");
   });
 });
 

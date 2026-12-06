@@ -324,11 +324,18 @@ globalThis.addEventListener("message", (event) => {
   if (!isMessageEvent(event)) return;
   const payload: unknown = event.data;
   if (typeof payload !== "object" || payload === null) return;
-  if (Reflect.get(payload, "type") !== "register-bunfs") return;
+  const messageType: unknown = Reflect.get(payload, "type");
+  const port = event.ports[0];
+  if (messageType === "clear-bunfs") {
+    mountedReleases.clear();
+    port?.postMessage({ ok: true });
+
+    return;
+  }
+  if (messageType !== "register-bunfs") return;
 
   const key: unknown = Reflect.get(payload, "key");
   const rawBinary: unknown = Reflect.get(payload, "binary");
-  const port = event.ports[0];
   if (typeof key !== "string" || key === "") {
     port?.postMessage({ ok: false, error: "register-bunfs requires a release key" });
 

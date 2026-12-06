@@ -5,6 +5,7 @@ import {
   defaultCode,
   defaultOptions,
   noCredential,
+  normalizeRelayUrl,
   STARTING_FILES,
   validateOptions,
   type Credential,
@@ -134,6 +135,41 @@ describe("validateOptions", () => {
       });
     },
   );
+
+  it("normalises optional custom relay URLs and enables the gateway when static hosting uses one", () => {
+    expect(normalizeRelayUrl("")).toBeNull();
+    expect(normalizeRelayUrl("   ")).toBeNull();
+    expect(normalizeRelayUrl("not a url")).toBeNull();
+    expect(normalizeRelayUrl("ftp://example.com")).toBeNull();
+    expect(normalizeRelayUrl("ws://127.0.0.1:4173")).toBeNull();
+    expect(normalizeRelayUrl("  http://127.0.0.1:4173///  ")).toBe("http://127.0.0.1:4173");
+    expect(normalizeRelayUrl("https://relay.example.com/prefix/")).toBe(
+      "https://relay.example.com/prefix",
+    );
+
+    expect(
+      validateOptions(options({ relayUrl: "ftp://127.0.0.1:4173" }), { hasRelay: false }),
+    ).toEqual({
+      ok: false,
+      message: "the relay address must be a valid http or https URL",
+    });
+
+    const checked = validateOptions(options({ relayUrl: "  http://127.0.0.1:4173/  " }), {
+      hasRelay: false,
+    });
+    expect(checked).toEqual({
+      ok: true,
+      value: {
+        auth: { kind: "gateway", port: 18081 },
+        model: defaultOptions.model,
+        effort: "medium",
+        minutes: 15,
+        relayUrl: "http://127.0.0.1:4173",
+        flags: [],
+        env: {},
+      },
+    });
+  });
 });
 
 describe("buildScenario", () => {
@@ -451,6 +487,22 @@ describe("buildScenario", () => {
 
     const exactInteractive = exact({ terminal: { cols: 80, rows: 24 }, hasRelay: true });
     expect(exactInteractive.env["BROWSER"]).toBeUndefined();
+  });
+
+  it("uses a custom relay URL for relay, loopback, gateway URL, and interactive browser opener even when hasRelay is false", () => {
+    const scenario = buildScenario({
+      ...input,
+      origin: "https://mearman.github.io",
+      hasRelay: false,
+      terminal: { cols: 80, rows: 24 },
+      options: { ...input.options, relayUrl: "https://relay.example.com" },
+    });
+
+    expect(scenario.relay).toBe("https://relay.example.com/relay");
+    expect(scenario.loopback).toBe("wss://relay.example.com/loopback");
+    expect(scenario.env["ANTHROPIC_BASE_URL"]).toBe("https://relay.example.com/gw/18081");
+    expect(scenario.env["BROWSER"]).toBe("/usr/bin/browser-open");
+    expect(scenario.files["/usr/bin/browser-open"]).toBe("#!shim\n");
   });
 });
 
