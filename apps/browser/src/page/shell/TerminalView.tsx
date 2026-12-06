@@ -11,6 +11,8 @@ import {
 } from "../terminal-urls.ts";
 
 const OUTPUT_SCAN_TAIL = 4096;
+/** Minimum terminal column count when resizing to fit narrow containers. */
+const MIN_TERMINAL_COLS = 40;
 
 /** The properties of a {@link TerminalView}. */
 export interface TerminalViewProps {
@@ -24,6 +26,44 @@ export interface TerminalViewProps {
 function openTerminalUrl(url: string): void {
   if (isSafeBrowserUrl(url)) {
     window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+/** Measures `#terminal` against `.xterm-screen` cell size and forwards changed dimensions. */
+function syncTerminalSize({
+  element,
+  entry,
+  terminal,
+  link,
+}: Readonly<{
+  element: HTMLElement;
+  entry: ResizeObserverEntry | undefined;
+  terminal: Terminal;
+  link: TerminalLink;
+}>): void {
+  const containerWidth =
+    entry !== undefined && entry.contentRect.width > 0
+      ? entry.contentRect.width
+      : element.clientWidth;
+  const containerHeight =
+    entry !== undefined && entry.contentRect.height > 0
+      ? entry.contentRect.height
+      : element.clientHeight;
+  if (!(containerWidth > 0 && containerHeight > 0)) return;
+  const screen = element.querySelector(".xterm-screen");
+  if (screen === null) return;
+  const screenWidth = screen.clientWidth;
+  const screenHeight = screen.clientHeight;
+  if (!(screenWidth > 0 && screenHeight > 0 && terminal.cols > 0 && terminal.rows > 0)) return;
+  const cellWidth = screenWidth / terminal.cols;
+  const cellHeight = screenHeight / terminal.rows;
+  if (!(cellWidth > 0 && cellHeight > 0)) return;
+  const cols = Math.max(MIN_TERMINAL_COLS, Math.floor(containerWidth / cellWidth));
+  // Preserve at least TERMINAL_SIZE.rows (30) so TUI dialogs never clip off the top in shorter viewports; scrollPane scrolls overflow while taller monitors still expand.
+  const rows = Math.max(TERMINAL_SIZE.rows, Math.floor(containerHeight / cellHeight));
+  if (cols !== terminal.cols || rows !== terminal.rows) {
+    terminal.resize(cols, rows);
+    link.input.send({ type: "resize", cols, rows });
   }
 }
 
@@ -73,9 +113,17 @@ export function TerminalView({ link, onSignInUrl }: TerminalViewProps): ReactEle
         }
       }
     });
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver((entries) => {
+            syncTerminalSize({ element, entry: entries[0], terminal, link });
+          });
+    observer?.observe(element);
     terminal.focus();
 
     return () => {
+      observer?.disconnect();
       stop();
       typed.dispose();
       linkProvider.dispose();

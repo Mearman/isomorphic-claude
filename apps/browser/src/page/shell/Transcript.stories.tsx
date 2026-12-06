@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fn } from "storybook/test";
+import { assistant, done, init, lines } from "../stream.fixtures.ts";
 import {
   failedTurn,
   manyToolsTurn,
@@ -17,15 +19,39 @@ import { Transcript } from "./Transcript.tsx";
 const meta = {
   title: "Shell/Transcript",
   component: Transcript,
-  args: { running: false, turns: [] },
+  args: { running: false, turns: [], onSelectPrompt: fn<(prompt: string) => void>() },
 } satisfies Meta<typeof Transcript>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Before the first message. */
+/** Before the first message, with relay auth guidance and starter prompts. */
 export const Empty: Story = {};
+
+/** Empty state when hosted statically without a local relay server. */
+export const EmptyStaticHosting: Story = { args: { hasRelay: false } };
+
+/** An answer formatted with headings, lists, links and a fenced code block. */
+export const MarkdownReply: Story = {
+  args: {
+    turns: [
+      {
+        prompt: "Inspect /work/a.txt",
+        stdout: lines(
+          init,
+          assistant({
+            type: "text",
+            text: '## Findings\n\n- Read `/work/a.txt` with **2** lines\n- See [reference](https://example.com)\n\n```ts\nexport const secondLine = "second line";\n```',
+          }),
+          done,
+        ),
+        stderr: "",
+        stopped: false,
+      },
+    ],
+  },
+};
 
 /** A message that has no answer yet. */
 export const Sent: Story = { args: { running: true, turns: [sentTurn] } };

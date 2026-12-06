@@ -8,6 +8,8 @@ const APP_MAX_WIDTH = 1180;
 const SIDE_HEADING_ORDER = 2;
 /** Font weight for the uppercase files sidebar title. */
 const SIDE_HEADING_WEIGHT = 600;
+/** Vertical padding on the files sidebar so its heading aligns with the transcript pane. */
+const SIDE_PADDING_Y = 4;
 
 /** The properties of a {@link PageFrame}. */
 export interface PageFrameProps {
@@ -43,7 +45,7 @@ export function PageFrame({
     >
       <Box className={styles.gridFullRow}>{header}</Box>
       {transcript}
-      <Box component="aside" className={styles.scrollPane}>
+      <Box component="aside" className={styles.scrollPane} miw={0} py={SIDE_PADDING_Y}>
         <Title
           order={SIDE_HEADING_ORDER}
           fz="xs"

@@ -1,6 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
-import { Box, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { memo, useLayoutEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
+import { Box, Code, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Button } from "../controls/Button.tsx";
 import { Disclosure } from "../controls/Disclosure.tsx";
+import { Markdown } from "../markdown.tsx";
 import type { Turn } from "../state.ts";
 import { parseOutput, type TranscriptItem } from "../output.ts";
 import * as styles from "../page.css.ts";
@@ -23,6 +25,18 @@ const TOOL_NAME_WEIGHT = 600;
 const TOOL_ROW_MARGIN = 6;
 /** Vertical gap between a tool summary button and its expanded output block. */
 const TOOL_OUTPUT_OFFSET = 4;
+/** Heading level for the empty-state onboarding card title. */
+const EMPTY_HEADING_ORDER = 2;
+/** Font weight for the empty-state onboarding card title. */
+const EMPTY_TITLE_WEIGHT = 600;
+/** Font weight for the starter prompts section label. */
+const EMPTY_LABEL_WEIGHT = 500;
+/** Starter prompt pills shown when the conversation has no turns. */
+const STARTER_PROMPTS = [
+  "Read /work/a.txt and tell me its second line.",
+  "Explain the files in /work",
+  "Write a unit-tested helper in /work",
+] as const;
 
 type ToolStatus = Extract<TranscriptItem, { kind: "tool" }>["status"];
 
@@ -39,15 +53,19 @@ export interface TranscriptProps {
   readonly running: boolean;
   /** Optional in-pane banner (such as download/patching progress or sign-in links) rendered above the conversation. */
   readonly banner?: ReactNode;
+  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  readonly hasRelay?: boolean;
+  /** Called when a starter prompt pill in the empty-state card is clicked. */
+  readonly onSelectPrompt?: (prompt: string) => void;
 }
 
-/** One assistant item: text, or a tool call that opens to show its answer. */
-function Item({ item }: { readonly item: TranscriptItem }): ReactElement {
+/** One assistant item: Markdown text, or a tool call that opens to show its answer. */
+function ItemView({ item }: { readonly item: TranscriptItem }): ReactElement {
   if (item.kind === "text") {
     return (
-      <Text component="div" size="md" className={styles.preWrap} py={TOOL_OUTPUT_OFFSET}>
-        {item.text}
-      </Text>
+      <Box py={TOOL_OUTPUT_OFFSET}>
+        <Markdown text={item.text} />
+      </Box>
     );
   }
 
@@ -89,9 +107,63 @@ function Item({ item }: { readonly item: TranscriptItem }): ReactElement {
   );
 }
 
+const Item = memo(ItemView);
+
+/** Onboarding card shown before the first message when no banner is displayed. */
+function EmptyState({
+  hasRelay,
+  onSelectPrompt,
+}: Readonly<{
+  hasRelay: boolean;
+  onSelectPrompt?: (prompt: string) => void;
+}>): ReactElement {
+  return (
+    <Paper id="empty-state" withBorder radius="md" p="md">
+      <Stack gap="sm">
+        <Title order={EMPTY_HEADING_ORDER} size="h5" fw={EMPTY_TITLE_WEIGHT}>
+          Start a conversation
+        </Title>
+        <Text size="sm" c="dimmed">
+          {hasRelay
+            ? "Authenticate below using the local gateway, an Anthropic API key, an OAuth token, or interactive Terminal mode for /login (which requires this local relay)."
+            : "Static hosting mode: enter your Anthropic API key below to send requests directly from this browser. Interactive /login requires a local relay server, which is unavailable here."}
+        </Text>
+        <Stack gap="xs">
+          <Text size="xs" fw={EMPTY_LABEL_WEIGHT} c="dimmed">
+            Starter prompts
+          </Text>
+          <Group gap="xs" wrap="wrap">
+            {STARTER_PROMPTS.map((prompt) => (
+              <Button
+                key={prompt}
+                size="xs"
+                variant="plain"
+                radius="xl"
+                onClick={() => {
+                  onSelectPrompt?.(prompt);
+                }}
+              >
+                {prompt}
+              </Button>
+            ))}
+          </Group>
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
+
 /** One message and the CLI's answer to it. */
 function TurnView({ turn, live }: { readonly turn: Turn; readonly live: boolean }): ReactElement {
   const parsed = useMemo(() => parseOutput(turn.stdout), [turn.stdout]);
+  const textOccurrences = new Map<string, number>();
+  const keyedItems = parsed.items.map((item) => {
+    if (item.kind === "tool") return { key: item.id, item };
+    const count = (textOccurrences.get(item.text) ?? 0) + 1;
+    textOccurrences.set(item.text, count);
+
+    return { key: `text:${String(count)}:${item.text}`, item };
+  });
 
   return (
     <Stack gap="xs">
@@ -105,13 +177,13 @@ function TurnView({ turn, live }: { readonly turn: Turn; readonly live: boolean 
           </Text>
         </Group>
       </Paper>
-      {parsed.items.map((item) => (
-        <Item key={item.kind === "tool" ? item.id : item.text} item={item} />
+      {keyedItems.map(({ key, item }) => (
+        <Item key={key} item={item} />
       ))}
       {live && parsed.partial !== "" ? (
-        <Text component="div" size="md" className={styles.preWrap} py={TOOL_OUTPUT_OFFSET}>
-          {parsed.partial}
-        </Text>
+        <Box py={TOOL_OUTPUT_OFFSET}>
+          <Markdown text={parsed.partial} />
+        </Box>
       ) : null}
       {parsed.notes.map((note) => (
         <Text key={note} component="div" size="xs" c="var(--mantine-color-error)">
@@ -137,7 +209,13 @@ function TurnView({ turn, live }: { readonly turn: Turn; readonly live: boolean 
 }
 
 /** The conversation: each message as the person sent it, and under it what the CLI wrote, from its stream-json output. */
-export function Transcript({ turns, running, banner = null }: TranscriptProps): ReactElement {
+export function Transcript({
+  turns,
+  running,
+  banner = null,
+  hasRelay = true,
+  onSelectPrompt,
+}: TranscriptProps): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   useLayoutEffect(() => {
@@ -145,11 +223,12 @@ export function Transcript({ turns, running, banner = null }: TranscriptProps): 
     if (element !== null && stuck.current) element.scrollTop = element.scrollHeight;
   });
 
+  const showEmpty = turns.length === 0 && (banner === null || banner === false);
+
   return (
     <Stack
       ref={box}
-      id="output"
-      gap="md"
+      gap={turns.length === 0 ? 0 : "md"}
       mih={TRANSCRIPT_MIN_HEIGHT}
       py={TOOL_OUTPUT_OFFSET}
       className={styles.scrollPane}
@@ -161,13 +240,21 @@ export function Transcript({ turns, running, banner = null }: TranscriptProps): 
       }}
     >
       {banner}
-      {turns.map((turn, index) => (
-        <TurnView
-          key={`${String(index)}:${turn.prompt}`}
-          turn={turn}
-          live={running && index === turns.length - 1}
+      {showEmpty ? (
+        <EmptyState
+          hasRelay={hasRelay}
+          {...(onSelectPrompt === undefined ? {} : { onSelectPrompt })}
         />
-      ))}
+      ) : null}
+      <Stack id="output" gap="md">
+        {turns.map((turn, index) => (
+          <TurnView
+            key={`${String(index)}:${turn.prompt}`}
+            turn={turn}
+            live={running && index === turns.length - 1}
+          />
+        ))}
+      </Stack>
     </Stack>
   );
 }

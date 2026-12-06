@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Turn } from "../state.ts";
 import {
   assistant,
@@ -114,5 +114,67 @@ describe("Transcript", () => {
     expect(screen.getByText("crash")).toBeTruthy();
     expect(screen.getByText("failed: bad key")).toBeTruthy();
     expect(screen.getByText("stopped")).toBeTruthy();
+  });
+
+  it("renders Markdown in completed text items and live streaming partial output", () => {
+    const completed = lines(
+      init,
+      assistant({
+        type: "text",
+        text: "## Summary\n\nSee **docs** and [site](https://example.com).\n\n```ts\nconst ok = true;\n```",
+      }),
+      done,
+    );
+    const streaming = lines(messageStart, delta("### Live\n\n- **item**"));
+    renderWithMantine(<Transcript running turns={[turn(completed), turn(streaming)]} />);
+
+    expect(screen.getByRole("heading", { level: 2, name: "Summary" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "site" }).getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(screen.getByText("const ok = true;")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "Live" })).toBeTruthy();
+    expect(screen.getByText("item").tagName).toBe("STRONG");
+  });
+
+  it("shows empty-state onboarding with relay auth info and starter prompts when turns and banner are empty", async () => {
+    const onSelectPrompt = vi.fn<(prompt: string) => void>();
+    renderWithMantine(<Transcript running={false} turns={[]} onSelectPrompt={onSelectPrompt} />);
+
+    const card = document.getElementById("empty-state");
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain("/login");
+    expect(card?.textContent).toContain("local relay");
+    expect(document.getElementById("output")?.textContent.trim()).toBe("");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Read /work/a.txt and tell me its second line." }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Explain the files in /work" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Write a unit-tested helper in /work" }),
+    );
+
+    expect(onSelectPrompt).toHaveBeenNthCalledWith(
+      1,
+      "Read /work/a.txt and tell me its second line.",
+    );
+    expect(onSelectPrompt).toHaveBeenNthCalledWith(2, "Explain the files in /work");
+    expect(onSelectPrompt).toHaveBeenNthCalledWith(3, "Write a unit-tested helper in /work");
+  });
+
+  it("shows static hosting guidance when hasRelay is false and hides empty-state when banner or turns exist", () => {
+    const view = renderWithMantine(<Transcript running={false} turns={[]} hasRelay={false} />);
+
+    const card = document.getElementById("empty-state");
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain("Static hosting");
+    expect(card?.textContent).toContain("/login");
+
+    view.rerender(
+      <Transcript running={false} turns={[]} hasRelay={false} banner={<div>Loading</div>} />,
+    );
+    expect(document.getElementById("empty-state")).toBeNull();
+    expect(screen.getByText("Loading")).toBeTruthy();
   });
 });
