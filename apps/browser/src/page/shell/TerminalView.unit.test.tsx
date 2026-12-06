@@ -197,15 +197,15 @@ describe("TerminalView", () => {
     expect(instance.resizeCalls).toHaveLength(1);
     expect(sent).toHaveLength(1);
 
-    // Small container clamps columns to 40 minimum and preserves TERMINAL_SIZE.rows so TUI dialogs stay visible.
+    // Small container preserves TERMINAL_SIZE (100x30) as minimum so TUI dialogs never wrap mid-word or clip off the top.
     triggerResize(160, 90);
     expect(instance.resizeCalls).toEqual([
       { cols: 120, rows: 40 },
-      { cols: 40, rows: TERMINAL_SIZE.rows },
+      { cols: TERMINAL_SIZE.cols, rows: TERMINAL_SIZE.rows },
     ]);
     expect(sent).toEqual([
       { type: "resize", cols: 120, rows: 40 },
-      { type: "resize", cols: 40, rows: TERMINAL_SIZE.rows },
+      { type: "resize", cols: TERMINAL_SIZE.cols, rows: TERMINAL_SIZE.rows },
     ]);
 
     view.unmount();

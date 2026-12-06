@@ -11,8 +11,6 @@ import {
 } from "../terminal-urls.ts";
 
 const OUTPUT_SCAN_TAIL = 4096;
-/** Minimum terminal column count when resizing to fit narrow containers. */
-const MIN_TERMINAL_COLS = 40;
 
 /** The properties of a {@link TerminalView}. */
 export interface TerminalViewProps {
@@ -58,8 +56,8 @@ function syncTerminalSize({
   const cellWidth = screenWidth / terminal.cols;
   const cellHeight = screenHeight / terminal.rows;
   if (!(cellWidth > 0 && cellHeight > 0)) return;
-  const cols = Math.max(MIN_TERMINAL_COLS, Math.floor(containerWidth / cellWidth));
-  // Preserve at least TERMINAL_SIZE.rows (30) so TUI dialogs never clip off the top in shorter viewports; scrollPane scrolls overflow while taller monitors still expand.
+  // Preserve at least TERMINAL_SIZE (100x30) so TUI dialogs never clip off the top or wrap mid-word on narrower panes; scrollPane scrolls overflow while wider or taller monitors still expand.
+  const cols = Math.max(TERMINAL_SIZE.cols, Math.floor(containerWidth / cellWidth));
   const rows = Math.max(TERMINAL_SIZE.rows, Math.floor(containerHeight / cellHeight));
   if (cols !== terminal.cols || rows !== terminal.rows) {
     terminal.resize(cols, rows);
