@@ -16,8 +16,8 @@ patchedDependencies:
   path-browserify-win32@2.0.1: patches/path-browserify-win32@2.0.1.patch
 
 overrides:
-  "cross-spawn": ">=7.1.1"
-  "glob@>=13.0.0 <=14.0.5": ">=14.0.6"
-  "katex": ">=0.18.2"
-  "minimatch@>=7.0.0 <11.0.8": ">=11.0.8"
-  "ws@>=8.0.0 <8.23.0": ">=8.23.0"
+  "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
+  "glob@>=13.0.0 <=14.0.5": "^14.0.6"
+  "katex@>=0.11.0 <0.18.2": ">=0.18.2 <1.0.0"
+  "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
+  "ws@>=8.0.0 <8.23.0": "^8.23.0"
