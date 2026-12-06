@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultCode, type CodeChoice } from "claude-runtime/host/scenario.ts";
 import { CLAUDE_VERSIONS, describeVersionCompatibility } from "claude-runtime/latest/versions.ts";
 import { renderWithMantine } from "../testing/render.tsx";
-import { VersionControl } from "./VersionControl.tsx";
+import { VersionAdvancedControls, VersionControl } from "./VersionControl.tsx";
 
 afterEach(cleanup);
 
@@ -101,5 +101,80 @@ describe("VersionControl", () => {
 
     await userEvent.click(screen.getByRole("option", { name: "linux-arm64" }));
     expect(onChange).toHaveBeenCalledWith({ platform: "linux-arm64" });
+  });
+
+  it("hides advanced controls when showAdvanced is false while keeping #version and #version-compat", () => {
+    renderWithMantine(
+      <VersionControl
+        code={defaultCode}
+        releases={RELEASES}
+        error="offline"
+        showAdvanced={false}
+        onChange={vi.fn<(patch: Partial<CodeChoice>) => void>()}
+      />,
+    );
+
+    expect(document.getElementById("version")).not.toBeNull();
+    expect(document.getElementById("version-compat")).not.toBeNull();
+    expect(document.getElementById("registry")).toBeNull();
+    expect(document.getElementById("releases-error")).toBeNull();
+    expect(document.getElementById("platform")).toBeNull();
+  });
+
+  it("renders VersionAdvancedControls independently with registry, error and platform", async () => {
+    const onChange = vi.fn<(patch: Partial<CodeChoice>) => void>();
+    renderWithMantine(
+      <VersionAdvancedControls code={defaultCode} error="timeout" onChange={onChange} />,
+    );
+
+    expect(document.getElementById("registry")).not.toBeNull();
+    expect(document.getElementById("releases-error")?.textContent).toContain("timeout");
+    await userEvent.click(screen.getByRole("button", { name: /platform/ }));
+    await userEvent.click(screen.getByRole("option", { name: "darwin-arm64" }));
+    expect(onChange).toHaveBeenCalledWith({ platform: "darwin-arm64" });
+  });
+
+  it("renders the OPFS cache summary and disables #clear-cache when empty or clearing", async () => {
+    const onClearCache = vi.fn<() => void>();
+    const { rerender } = renderWithMantine(
+      <VersionControl
+        code={defaultCode}
+        releases={RELEASES}
+        cacheSummary={{ totalBytes: 431_500_000, downloadCount: 2, bundleCount: 1 }}
+        onClearCache={onClearCache}
+        onChange={vi.fn<(patch: Partial<CodeChoice>) => void>()}
+      />,
+    );
+
+    expect(document.getElementById("version-cache")?.textContent).toBe("Cache: 431.5 MB");
+    const clearButton = document.getElementById("clear-cache");
+    if (clearButton === null) throw new Error("missing #clear-cache");
+    expect(clearButton.hasAttribute("disabled")).toBe(false);
+    await userEvent.click(clearButton);
+    expect(onClearCache).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <VersionControl
+        code={defaultCode}
+        releases={RELEASES}
+        cacheSummary={{ totalBytes: 431_500_000, downloadCount: 2, bundleCount: 1 }}
+        clearingCache
+        onClearCache={onClearCache}
+        onChange={vi.fn<(patch: Partial<CodeChoice>) => void>()}
+      />,
+    );
+    expect(document.getElementById("clear-cache")?.hasAttribute("disabled")).toBe(true);
+
+    rerender(
+      <VersionControl
+        code={defaultCode}
+        releases={RELEASES}
+        cacheSummary={{ totalBytes: 0, downloadCount: 0, bundleCount: 0 }}
+        onClearCache={onClearCache}
+        onChange={vi.fn<(patch: Partial<CodeChoice>) => void>()}
+      />,
+    );
+    expect(document.getElementById("version-cache")?.textContent).toBe("Cache: empty");
+    expect(document.getElementById("clear-cache")?.hasAttribute("disabled")).toBe(true);
   });
 });

@@ -37,3 +37,11 @@ export const TestedOk: Story = {
     testResult: { kind: "ok", summary: "Credential accepted (12 models)" },
   },
 };
+
+/** Static hosting without a local relay: Local gateway is omitted from the choices. */
+export const StaticHosting: Story = {
+  args: {
+    credential: { kind: "apiKey", value: "" },
+    hasRelay: false,
+  },
+};

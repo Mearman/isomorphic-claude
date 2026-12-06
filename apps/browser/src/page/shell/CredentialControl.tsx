@@ -16,6 +16,8 @@ export interface CredentialControlProps {
   readonly credential: Credential;
   /** Called with the part a person changed. */
   readonly onChange: (patch: Partial<Credential>) => void;
+  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  readonly hasRelay?: boolean;
   /** Whether an instant credential test is currently running. */
   readonly testing?: boolean;
   /** Latest instant credential test result, shown beside the control. */
@@ -26,6 +28,18 @@ export interface CredentialControlProps {
 
 /** The kinds a person can pick, gateway first. */
 const KINDS: readonly CredentialKind[] = ["gateway", "apiKey", "oauthToken", "authToken", "signIn"];
+
+/** The kinds available on static hosting without a local gateway relay. */
+const DIRECT_KINDS: readonly CredentialKind[] = KINDS.filter((kind) => kind !== "gateway");
+
+/** Human-readable display labels for each credential kind. */
+const KIND_LABELS: Readonly<Record<CredentialKind, string>> = {
+  gateway: "Local gateway",
+  apiKey: "API key",
+  oauthToken: "Setup token (OAuth)",
+  authToken: "Bearer token",
+  signIn: "Claude sign-in (/login)",
+};
 
 /** The label of the field each kind's secret is typed into. */
 const SECRET_LABELS: Readonly<Record<SecretKind, string>> = {
@@ -40,10 +54,12 @@ const SECRET_SIZE = 22;
 export function CredentialControl({
   credential,
   onChange,
+  hasRelay = true,
   testing = false,
   testResult = null,
   onTest,
 }: CredentialControlProps): ReactElement {
+  const selectableKinds = hasRelay || credential.kind === "gateway" ? KINDS : DIRECT_KINDS;
   const resultColor =
     testResult?.kind === "ok"
       ? "var(--mantine-color-success)"
@@ -56,8 +72,9 @@ export function CredentialControl({
       <Choice
         label="auth"
         triggerId="credential-kind"
-        values={KINDS}
+        values={selectableKinds}
         value={credential.kind}
+        labels={KIND_LABELS}
         onChange={(kind) => {
           onChange({ kind });
         }}

@@ -5,6 +5,7 @@ import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-h
 import {
   chooseKind,
   finished,
+  openAdvancedOptions,
   type Outcome,
   POLL_MS,
   sendAndFinish,
@@ -211,6 +212,7 @@ export async function runTerminal(): Promise<Outcome[]> {
     await firstStarts(page, mock, check);
     await chooseKind(page, "gateway");
     const origin = new URL(page.url()).origin;
+    await openAdvancedOptions(page);
     await page.fill(
       "#env",
       [
@@ -275,6 +277,7 @@ export async function runTerminal(): Promise<Outcome[]> {
 
     // A printed message on the gateway, then an interactive run in the same page with the skills sync asked for.
     await page.click("#interactive");
+    await openAdvancedOptions(page);
     await page.fill("#env", "");
     const shown = await textOf(page, "output");
     check(
@@ -309,6 +312,7 @@ export async function runTerminal(): Promise<Outcome[]> {
         outside.push(request.url());
     });
     const earlier = mock.requests.length;
+    await openAdvancedOptions(page);
     await page.fill(
       "#env",
       Object.entries(SYNC_SETTINGS)

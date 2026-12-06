@@ -88,3 +88,25 @@ export const WithUpdateAvailable: Story = {
     },
   },
 };
+
+/** Asserts that a button's visible text matches `expected`. */
+function assertButtonLabel(button: Readonly<HTMLElement>, expected: string): void {
+  const actual = button.textContent;
+  if (actual !== expected) {
+    throw new Error(`expected ${expected}, got ${actual}`);
+  }
+}
+
+/** Cycling the colour scheme button advances Auto, Light and Dark cleanly. */
+export const CycleColorScheme: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const toggle = canvas.getByRole("button", { name: /Theme:/ });
+    assertButtonLabel(toggle, "Theme: Auto");
+    await userEvent.click(toggle);
+    assertButtonLabel(toggle, "Theme: Light");
+    await userEvent.click(toggle);
+    assertButtonLabel(toggle, "Theme: Dark");
+    await userEvent.click(toggle);
+    assertButtonLabel(toggle, "Theme: Auto");
+  },
+};

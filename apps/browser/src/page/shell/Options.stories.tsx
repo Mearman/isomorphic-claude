@@ -1,7 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { defaultCode, defaultOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
+import {
+  defaultCode,
+  defaultOptions,
+  type CodeChoice,
+  type Credential,
+} from "claude-runtime/host/scenario.ts";
 import type { MachineChoice } from "claude-runtime/host/machine.ts";
+import { Toggle } from "../controls/Toggle.tsx";
 import { Options } from "./Options.tsx";
 
 /** The gateway port, model, effort and time limit of the next message, as the person typed them. */
@@ -75,5 +81,32 @@ export const WithSandboxAgent: Story = {
       settings: { kind: "remote", port: "41234", token: "example-token" },
       onChange: fn<(patch: Partial<MachineChoice>) => void>(),
     },
+  },
+};
+
+/** Direct Anthropic API key mode (hides `#gateway`), custom relay URL, cache summary and advanced toggles. */
+export const ApiKeyWithAdvancedControls: Story = {
+  args: {
+    credential: {
+      settings: { kind: "apiKey", value: "sk-ant-example" },
+      onChange: fn<(patch: Partial<Credential>) => void>(),
+    },
+    hasRelay: false,
+    relayUrl: "https://relay.example",
+    onRelayUrlChange: fn<(value: string) => void>(),
+    code: {
+      settings: defaultCode,
+      releases: [{ version: "2.1.9", tags: ["latest"] }],
+      onChange: fn<(patch: Partial<CodeChoice>) => void>(),
+    },
+    cache: {
+      summary: { totalBytes: 431_500_000, downloadCount: 2, bundleCount: 1 },
+      onClear: fn<() => void>(),
+    },
+    advancedToggles: (
+      <Toggle id="exact" active={false} onActiveChange={fn<(active: boolean) => void>()}>
+        Exact arguments
+      </Toggle>
+    ),
   },
 };

@@ -30,6 +30,8 @@ export interface ChoiceProps<Value extends string> {
   /** The values to choose from, in the order shown. */
   readonly values: readonly Value[];
   readonly value: Value;
+  /** Optional display labels keyed by value; falls back to the raw value when omitted. */
+  readonly labels?: Readonly<Record<Value, string>>;
   /** Called with the value a person picks. */
   readonly onChange: (value: Value) => void;
 }
@@ -40,6 +42,7 @@ export function Choice<Value extends string>({
   triggerId,
   values,
   value,
+  labels,
   onChange,
 }: ChoiceProps<Value>): ReactElement {
   const generatedId = useId();
@@ -91,12 +94,13 @@ export function Choice<Value extends string>({
             aria-haspopup="listbox"
             aria-expanded={combobox.dropdownOpened}
             aria-labelledby={`${labelId} ${valueId}`}
+            data-value={value}
             onClick={() => {
               combobox.toggleDropdown();
             }}
           >
             <Text component="span" id={valueId} inherit>
-              {value}
+              {labels?.[value] ?? value}
             </Text>
           </InputBase>
         </ComboboxTarget>
@@ -107,11 +111,12 @@ export function Choice<Value extends string>({
             <ComboboxOption
               key={candidate}
               value={candidate}
+              data-value={candidate}
               active={candidate === value}
               aria-selected={candidate === value}
               fw={candidate === value ? ACTIVE_FONT_WEIGHT : undefined}
             >
-              {candidate}
+              {labels?.[candidate] ?? candidate}
             </ComboboxOption>
           ))}
         </ComboboxOptions>

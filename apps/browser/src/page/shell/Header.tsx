@@ -1,5 +1,15 @@
 import { useState, type ReactElement } from "react";
-import { Anchor, Badge, Box, Group, Text, Title, Tooltip } from "@mantine/core";
+import {
+  Anchor,
+  Badge,
+  Box,
+  Group,
+  Text,
+  Title,
+  Tooltip,
+  useMantineColorScheme,
+  type MantineColorScheme,
+} from "@mantine/core";
 import { describeVersionAge, type AppVersionInfo } from "../app-version.ts";
 import { Button } from "../controls/Button.tsx";
 import { describeSource, type Source } from "../latest/source.ts";
@@ -9,6 +19,27 @@ import { statusDot } from "../page.css.ts";
 const TITLE_WEIGHT = 600;
 /** Regular font weight for monospace status and version badges. */
 const BADGE_WEIGHT = 400;
+
+/** Next colour scheme in the cycle from auto to light to dark. */
+const NEXT_COLOR_SCHEME: Readonly<Record<MantineColorScheme, MantineColorScheme>> = {
+  auto: "light",
+  light: "dark",
+  dark: "auto",
+};
+
+/** Short visible label shown on `#color-scheme-toggle` for each colour scheme. */
+const COLOR_SCHEME_LABELS: Readonly<Record<MantineColorScheme, string>> = {
+  auto: "Theme: Auto",
+  light: "Theme: Light",
+  dark: "Theme: Dark",
+};
+
+/** Accessible label for `#color-scheme-toggle` naming both the active scheme and the next step. */
+const COLOR_SCHEME_ARIA_LABELS: Readonly<Record<MantineColorScheme, string>> = {
+  auto: "Theme: Auto, switch to light mode",
+  light: "Theme: Light, switch to dark mode",
+  dark: "Theme: Dark, switch to auto mode",
+};
 
 /** The properties of a {@link Header}. */
 export interface HeaderProps {
@@ -115,7 +146,27 @@ function VersionBadge({
   );
 }
 
-/** The page title, optional app version and update notice, the newest run's status line, and the active Claude Code source. */
+/** Cycles Mantine's colour scheme across auto, light and dark modes. */
+function ColorSchemeToggle(): ReactElement {
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const nextScheme = NEXT_COLOR_SCHEME[colorScheme];
+
+  return (
+    <Button
+      id="color-scheme-toggle"
+      size="xs"
+      variant="plain"
+      aria-label={COLOR_SCHEME_ARIA_LABELS[colorScheme]}
+      onClick={() => {
+        setColorScheme(nextScheme);
+      }}
+    >
+      {COLOR_SCHEME_LABELS[colorScheme]}
+    </Button>
+  );
+}
+
+/** The page title, optional app version and update notice, the newest run's status line, the active Claude Code source, and the colour scheme toggle. */
 export function Header({
   status,
   running,
@@ -168,16 +219,19 @@ export function Header({
           {describeSource(source)}
         </Text>
       )}
-      {availableUpdate === null ? null : (
-        <Group id="app-update" role="status" gap="xs" align="center" ml="auto" wrap="nowrap">
-          <Text span size="xs" ff="monospace" c="terracotta">
-            Update <VersionBadge info={availableUpdate} inline /> available
-          </Text>
-          <Button id="app-update-reload" variant="primary" size="xs" onClick={onApplyUpdate}>
-            Reload
-          </Button>
-        </Group>
-      )}
+      <Group gap="xs" align="center" ml="auto" wrap="wrap">
+        {availableUpdate === null ? null : (
+          <Group id="app-update" role="status" gap="xs" align="center" wrap="nowrap">
+            <Text span size="xs" ff="monospace" c="terracotta">
+              Update <VersionBadge info={availableUpdate} inline /> available
+            </Text>
+            <Button id="app-update-reload" variant="primary" size="xs" onClick={onApplyUpdate}>
+              Reload
+            </Button>
+          </Group>
+        )}
+        <ColorSchemeToggle />
+      </Group>
     </Group>
   );
 }

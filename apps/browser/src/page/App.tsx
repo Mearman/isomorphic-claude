@@ -8,20 +8,33 @@ import {
   type ReactElement,
 } from "react";
 import { Stack } from "@mantine/core";
-import type { ListedRelease } from "claude-runtime/latest/registry.ts";
-import type { CodeLoader, ReleaseLister } from "./latest/loader.ts";
+import {
+  clearOpfsCaches,
+  inspectOpfsCaches,
+  type OpfsCacheSummary,
+} from "claude-runtime/latest/cache.ts";
 import type { Files, FrameMessage } from "claude-runtime/host/protocol.ts";
-import type { TerminalInput } from "claude-runtime/host/protocol.ts";
+import {
+  BASE_36,
+  diffModifiedWorkPaths,
+  filesOrStarting,
+  LiveRun,
+  LOADING_TICK_MS,
+  readOpfsCacheSummary,
+  useReleases,
+  type AppProps,
+} from "./app-helpers.tsx";
 import type { PageSession } from "./persistence.ts";
-import { DEFAULT_DRAFT, hostOf, initialState, needsCode, reduce, type Run } from "./state.ts";
+import { DEFAULT_DRAFT, hostOf, initialState, needsCode, reduce } from "./state.ts";
 import { buildKeyOf, type AppVersionInfo } from "./app-version.ts";
-import { applyAppUpdate, useAutoUpdate, type UpdateChecker } from "./auto-update.ts";
+import { applyAppUpdate, useAutoUpdate } from "./auto-update.ts";
 import { testCredential, type CredentialTestResult } from "./credential-check.ts";
-import { RunnerFrame } from "./RunnerFrame.tsx";
+import { clearBunfsInWorker } from "./isolation.ts";
+import { readStoredRelayUrl, writeStoredRelayUrl } from "./relay-storage.ts";
 import { Sessions } from "./shell/Sessions.tsx";
 import { Toggle } from "./controls/Toggle.tsx";
 import { TerminalView } from "./shell/TerminalView.tsx";
-import { createInputChannel, type Channel } from "./terminal-link.ts";
+import { createInputChannel } from "./terminal-link.ts";
 import { createTerminalLinks } from "./terminal-links.ts";
 import { HostPanel } from "./shell/HostPanel.tsx";
 import { Composer } from "./shell/Composer.tsx";
@@ -38,120 +51,13 @@ import { isSafeBrowserUrl } from "./terminal-urls.ts";
 import { StageError, type LatestStage } from "claude-runtime/latest/errors.ts";
 import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
 import { describeLoading } from "./latest/source.ts";
-import { STARTING_FILES, validateOptions, type CodeChoice } from "claude-runtime/host/scenario.ts";
-import { machineOf, storageOf, type SessionStorageKind } from "claude-runtime/host/machine.ts";
-
-/** The properties of the {@link App}. */
-export interface AppProps {
-  /** Loads the Claude Code version the person chose; the first message waits for it. */
-  readonly loadCode: CodeLoader;
-  /** Lists the releases the registry publishes for the chosen platform, for the version control. */
-  readonly listReleases: ReleaseLister;
-  /** The version choice the page opens on, such as the one its address names; the default choice without it. */
-  readonly initialCode?: CodeChoice;
-  /** The stored session the page opens, saves into after each run and re-reads when another tab writes it; without it nothing outlives the tab. */
-  readonly session?: PageSession;
-  /** Storage backend the initial session opened with (`"idb"` default, `"opfs"`, or `"fsa"`). */
-  readonly initialStorage?: SessionStorageKind;
-  /** Opens the stored session called `name`, for a session this tab starts beside the first; without it the tab holds one session. */
-  readonly openSession?: (name: string, storage?: SessionStorageKind) => Promise<PageSession>;
-  /** Whether the browser offers `window.showDirectoryPicker` (`false` in Firefox and Safari). */
-  readonly hasLocalDirectory?: boolean;
-  /** Prompts the person to pick a local directory for `sessionName` and mounts it at `/work`. */
-  readonly onPickDirectory?: (
-    sessionName: string,
-  ) => Promise<Readonly<{ name: string; session: PageSession }> | undefined>;
-  /** Restores a persisted directory handle for `sessionName`, requesting permission when `request` is true. */
-  readonly onRestoreDirectory?: (
-    sessionName: string,
-    request?: boolean,
-  ) => Promise<
-    | Readonly<{
-        name: string;
-        permission: "granted" | "prompt" | "denied";
-        session?: PageSession;
-      }>
-    | undefined
-  >;
-  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
-  readonly hasRelay?: boolean;
-  /** Running build and release metadata embedded in the page, shown in the header. */
-  readonly appVersion?: AppVersionInfo;
-  /** Checks whether a newer build has been deployed; omitted when update polling is off. */
-  readonly checkForUpdate?: UpdateChecker;
-  /** Applies an update (reloading the page); defaults to updating any service worker and reloading. */
-  readonly applyUpdate?: (target: Readonly<AppVersionInfo>) => void;
-  /** Interval in milliseconds between automatic update checks. */
-  readonly updateIntervalMs?: number;
-}
-
-/** One run's frame, whose messages carry the number of the run they came from, so the page tells a session shown from one that runs parked. */
-function LiveRun({
-  run,
-  onFrame,
-  input,
-}: Readonly<{
-  run: Run;
-  onFrame: (message: FrameMessage, run: number) => void;
-  input: Channel<TerminalInput> | undefined;
-}>): ReactElement {
-  const onMessage = useCallback(
-    (message: FrameMessage) => {
-      onFrame(message, run.id);
-    },
-    [onFrame, run.id],
-  );
-
-  return <RunnerFrame run={run} onMessage={onMessage} input={input} />;
-}
-
-/** The radix that writes a time as the short text a session name ends in. */
-const BASE_36 = 36;
-
-/** How long the registry and platform must stand still before the releases are listed again, so typing a registry does not ask for each prefix. */
-const LIST_DEBOUNCE_MS = 500;
-
-/** How often the loading status refreshes the elapsed seconds counter. */
-const LOADING_TICK_MS = 1000;
-
-/** The releases a registry lists for a platform, read again when either changes, and why they could not be read. */
-function useReleases(
-  list: ReleaseLister,
-  registry: string,
-  platform: CodeChoice["platform"],
-): { list: readonly ListedRelease[]; error: string | null } {
-  const [found, setFound] = useState<{ list: readonly ListedRelease[]; error: string | null }>({
-    list: [],
-    error: null,
-  });
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(() => {
-      list({ registry, platform }).then(
-        (releases) => {
-          if (current) setFound({ list: releases, error: null });
-        },
-        (error: unknown) => {
-          if (current) {
-            setFound({ list: [], error: error instanceof Error ? error.message : String(error) });
-          }
-        },
-      );
-    }, LIST_DEBOUNCE_MS);
-
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [list, registry, platform]);
-
-  return found;
-}
-
-/** What the page shows of a session's files: the starting files while the session holds none. */
-function filesOrStarting(files: Readonly<Files>): Files {
-  return Object.keys(files).length === 0 ? STARTING_FILES : files;
-}
+import {
+  normalizeRelayUrl,
+  STARTING_FILES,
+  validateOptions,
+  type CodeChoice,
+} from "claude-runtime/host/scenario.ts";
+import { machineOf, storageOf } from "claude-runtime/host/machine.ts";
 
 /** The chat page: a transcript of the conversation, the files the CLI sees, and the controls to send, stop and configure. The first message waits for the chosen Claude Code version to load, and falls back to the build-time bundle if anything fails. */
 export function App({
@@ -170,15 +76,14 @@ export function App({
   applyUpdate,
   updateIntervalMs,
 }: AppProps): ReactElement {
-  const [state, dispatch] = useReducer(
-    reduce,
-    {
+  const [state, dispatch] = useReducer(reduce, null, () =>
+    initialState({
       ...(initialCode === undefined ? {} : { code: initialCode }),
       ...(initialStorage === undefined ? {} : { storage: initialStorage }),
       ...(firstSession === undefined ? {} : { name: firstSession.id }),
       ...(hasRelay === undefined ? {} : { hasRelay }),
-    },
-    initialState,
+      relayUrl: readStoredRelayUrl(),
+    }),
   );
   // The stored sessions this tab has opened, by name; the one shown is the session every read and write below goes to.
   const [stores, setStores] = useState<ReadonlyMap<string, PageSession>>(
@@ -204,6 +109,44 @@ export function App({
     readonly run: number;
     readonly url: string;
   } | null>(null);
+  const effectiveHasRelay =
+    state.hasRelay || normalizeRelayUrl(state.options.relayUrl ?? "") !== null;
+  const [cacheSummary, setCacheSummary] = useState<OpfsCacheSummary | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [turnBaseline, setTurnBaseline] = useState<Files | null>(null);
+  const refreshCacheSummary = useCallback(() => {
+    void readOpfsCacheSummary().then((summary) => {
+      setCacheSummary(summary);
+    });
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void readOpfsCacheSummary().then((summary) => {
+      if (active) setCacheSummary(summary);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+  const handleClearCache = useCallback(() => {
+    const storage: StorageManager | undefined =
+      typeof navigator === "undefined" ? undefined : navigator.storage;
+    if (storage === undefined || typeof Reflect.get(storage, "getDirectory") !== "function") {
+      return;
+    }
+    setClearingCache(true);
+    void clearOpfsCaches(storage)
+      .then(async () => clearBunfsInWorker())
+      .then(async () => {
+        dispatch({ type: "code-cache-cleared" });
+        setCacheSummary(await inspectOpfsCaches(storage));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setClearingCache(false);
+      });
+  }, []);
   const credentialTestNumber = useRef(0);
   const resetCredentialTest = useCallback(() => {
     credentialTestNumber.current += 1;
@@ -220,11 +163,12 @@ export function App({
       origin: window.location.origin,
       hasRelay: state.hasRelay,
       hasHeldSignIn: Object.keys(state.held).length > 0,
+      ...(state.options.relayUrl === undefined ? {} : { relayUrl: state.options.relayUrl }),
     });
     if (credentialTestNumber.current !== mine) return;
     setCredentialTestResult(result);
     setTestingCredential(false);
-  }, [state.credential, state.options.gateway, state.hasRelay, state.held]);
+  }, [state.credential, state.options.gateway, state.options.relayUrl, state.hasRelay, state.held]);
   useEffect(() => {
     if (loadingStage === null) return undefined;
     const startedAt = Date.now();
@@ -258,6 +202,7 @@ export function App({
   }, [state.run]);
   // How many saves of this tab are still being written: a read that finished meanwhile may hold what a later save is about to replace, and adopting it would undo what the page shows.
   const saving = useRef(0);
+  const [savingCount, setSavingCount] = useState(0);
   // Ticks whenever this tab changes what it stores (a new conversation, a save starting, a save ending): a read of the store that began before a tick and ended after it saw an older state than the page shows, and is left out.
   const clock = useRef(0);
   const signature = JSON.stringify([state.turns, state.sessionId]);
@@ -276,12 +221,13 @@ export function App({
   );
   const hasAnyRun = running || state.background.some((parked) => parked.run !== null);
   const draftUntouched = state.draft.trim() === "" || state.draft === DEFAULT_DRAFT;
+  const historySafe = session !== undefined ? savingCount === 0 : state.turns.length === 0;
   const safeToAutoReload =
     restored &&
     !hasAnyRun &&
     draftUntouched &&
     state.credential.value === "" &&
-    state.turns.length === 0 &&
+    historySafe &&
     state.terminalRun === null &&
     state.background.length === 0;
   const availableUpdate = useAutoUpdate({
@@ -320,9 +266,11 @@ export function App({
     if (stored.current === signature) return;
     stored.current = signature;
     saving.current += 1;
+    setSavingCount((count) => count + 1);
     clock.current += 1;
     void session.save({ turns: state.turns, sessionId: state.sessionId }).finally(() => {
       saving.current -= 1;
+      setSavingCount((count) => Math.max(0, count - 1));
       clock.current += 1;
       reload();
     });
@@ -403,12 +351,14 @@ export function App({
       stored.current = "";
       clock.current += 1;
       setRestored(true);
+      setTurnBaseline(null);
       dispatch({ type: "new-session", name });
     });
   };
   const switchSession = (index: number): void => {
     stored.current = "";
     clock.current += 1;
+    setTurnBaseline(null);
     dispatch({ type: "switch", index });
   };
   const onStop = useCallback(() => {
@@ -417,11 +367,13 @@ export function App({
   }, []);
   const send = (): void => {
     const origin = window.location.origin;
+    const machineOrigin = normalizeRelayUrl(state.options.relayUrl ?? "") ?? origin;
     if (state.machine.kind === "local" && localPermission !== "granted") {
       return;
     }
     // The process works on the session's own files: a session that holds none yet is given the starting files first.
     const dispatchSend = (): void => {
+      setTurnBaseline(state.files);
       if (session === undefined) {
         dispatch({ type: "send", origin });
 
@@ -440,7 +392,7 @@ export function App({
         exact: state.exact,
         hasRelay: state.hasRelay,
       }).ok ||
-      typeof machineOf(state.machine, origin) === "string"
+      typeof machineOf(state.machine, machineOrigin) === "string"
     ) {
       dispatchSend();
 
@@ -458,6 +410,7 @@ export function App({
       (result) => {
         if (loadNumber.current !== mine) return;
         dispatch({ type: "code-done", result });
+        refreshCacheSummary();
         dispatchSend();
       },
       (error: unknown) => {
@@ -513,6 +466,38 @@ export function App({
     }
   }, []);
 
+  const handleSaveFile = useCallback(
+    (filePath: string, content: string) => {
+      if (running || state.machine.kind !== "memory") return;
+      const nextFiles: Files = { ...state.files, [filePath]: content };
+      clock.current += 1;
+      dispatch({ type: "files", files: nextFiles });
+      void session?.replaceFiles(nextFiles).then(() => {
+        reload();
+      });
+    },
+    [running, state.machine.kind, state.files, session, reload],
+  );
+  const handleDeleteFile = useCallback(
+    (filePath: string) => {
+      if (running || state.machine.kind !== "memory") return;
+      const nextFiles: Files = Object.fromEntries(
+        Object.entries(state.files).filter(([existing]) => existing !== filePath),
+      );
+      clock.current += 1;
+      dispatch({ type: "files", files: nextFiles });
+      void session?.replaceFiles(nextFiles).then(() => {
+        reload();
+      });
+    },
+    [running, state.machine.kind, state.files, session, reload],
+  );
+  const modifiedPaths = useMemo(
+    () =>
+      turnBaseline === null ? new Set<string>() : diffModifiedWorkPaths(turnBaseline, state.files),
+    [turnBaseline, state.files],
+  );
+
   return (
     <PageFrame
       header={
@@ -537,6 +522,10 @@ export function App({
           <Transcript
             turns={state.turns}
             running={running}
+            hasRelay={effectiveHasRelay}
+            onSelectPrompt={(prompt) => {
+              dispatch({ type: "draft", value: prompt });
+            }}
             banner={
               hasPaneBanner ? (
                 <>
@@ -558,7 +547,15 @@ export function App({
           </Stack>
         )
       }
-      files={<FileTree files={state.files} />}
+      files={
+        <FileTree
+          files={state.files}
+          modifiedPaths={modifiedPaths}
+          editable={state.machine.kind === "memory" && !running}
+          onSaveFile={handleSaveFile}
+          onDeleteFile={handleDeleteFile}
+        />
+      }
       composer={
         <>
           {openSession === undefined ? null : (
@@ -593,6 +590,7 @@ export function App({
             onReset={() => {
               clock.current += 1;
               resetCredentialTest();
+              setTurnBaseline(null);
               if (!running) void session?.replaceFiles(STARTING_FILES);
               dispatch({ type: "reset" });
             }}
@@ -607,26 +605,6 @@ export function App({
                 }}
               >
                 Terminal
-              </Toggle>
-              <Toggle
-                id="exact"
-                disabled={running}
-                active={state.exact}
-                onActiveChange={(value) => {
-                  dispatch({ type: "exact", value });
-                }}
-              >
-                Exact arguments
-              </Toggle>
-              <Toggle
-                id="sdk-host"
-                disabled={running}
-                active={state.sdkHost}
-                onActiveChange={(value) => {
-                  dispatch({ type: "sdk-host", value });
-                }}
-              >
-                SDK host
               </Toggle>
               <Stop running={running} onStop={onStop} escape={terminal === undefined} />
             </>
@@ -651,6 +629,45 @@ export function App({
               if (key === "gateway") resetCredentialTest();
               dispatch({ type: "option", key, value });
             }}
+            relayUrl={state.options.relayUrl ?? ""}
+            onRelayUrlChange={(value) => {
+              writeStoredRelayUrl(value);
+              resetCredentialTest();
+              dispatch({ type: "option", key: "relayUrl", value });
+            }}
+            {...(cacheSummary === null
+              ? {}
+              : {
+                  cache: {
+                    summary: cacheSummary,
+                    clearing: clearingCache,
+                    onClear: handleClearCache,
+                  },
+                })}
+            advancedToggles={
+              <>
+                <Toggle
+                  id="exact"
+                  disabled={running}
+                  active={state.exact}
+                  onActiveChange={(value) => {
+                    dispatch({ type: "exact", value });
+                  }}
+                >
+                  Exact arguments
+                </Toggle>
+                <Toggle
+                  id="sdk-host"
+                  disabled={running}
+                  active={state.sdkHost}
+                  onActiveChange={(value) => {
+                    dispatch({ type: "sdk-host", value });
+                  }}
+                >
+                  SDK host
+                </Toggle>
+              </>
+            }
             credential={{
               settings: state.credential,
               onChange: (patch) => {
@@ -775,7 +792,7 @@ export function App({
                 dispatch({ type: "code-setting", patch });
               },
             }}
-            hasRelay={state.hasRelay}
+            hasRelay={effectiveHasRelay}
           />
           <RawOutput turns={state.turns.slice(state.newestRun)} />
         </>

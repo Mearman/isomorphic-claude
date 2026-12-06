@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadProgress, LoadResult } from "claude-runtime/latest/orchestrator.ts";
 import { StageError } from "claude-runtime/latest/errors.ts";
 import { CLAUDE_VERSIONS } from "claude-runtime/latest/versions.ts";
-import { App, type AppProps } from "./App.tsx";
-import type { AppVersionInfo } from "./app-version.ts";
+import { App } from "./App.tsx";
+import type { AppProps } from "./app-helpers.tsx";
 import type { PageSession } from "./persistence.ts";
 import type { CodeLoader, CodeRequest, ReleaseLister } from "./latest/loader.ts";
 import { assistant, done, init, lines } from "./stream.fixtures.ts";
@@ -47,7 +47,65 @@ async function clickSend(): Promise<void> {
   });
 }
 
+/** Expands the collapsible Advanced options panel if it is currently collapsed. */
+async function openAdvanced(): Promise<void> {
+  const trigger = document.getElementById("toggle-advanced");
+  if (trigger !== null && trigger.getAttribute("aria-expanded") !== "true") {
+    await userEvent.click(trigger);
+  }
+}
+
+/** Selects an authentication kind by its underlying value attribute. */
+async function chooseCredentialKind(kind: string): Promise<void> {
+  await userEvent.click(document.getElementById("credential-kind") ?? document.body);
+  await waitFor(() => {
+    if (document.querySelector(`[role="option"][data-value="${kind}"]`) === null) {
+      throw new Error(`option ${kind} not mounted yet`);
+    }
+  });
+  const option = document.querySelector(`[role="option"][data-value="${kind}"]`);
+  if (!(option instanceof HTMLElement)) throw new Error(`missing option ${kind}`);
+  await userEvent.click(option);
+}
+
+/** Updates a controlled text input in one synchronous change event. */
+function setFieldValue(element: HTMLElement | null, value: string): void {
+  if (element === null) throw new Error("missing form field");
+  fireEvent.change(element, { target: { value } });
+}
+
+/** A stored session whose writes finish when the test says: `load` returns what the last finished write holds. */
+function slowSession(): { session: PageSession; finish: () => void; pending: () => number } {
+  const waiting: (() => void)[] = [];
+  let stored: { turns: unknown; sessionId: string | null } = { turns: [], sessionId: null };
+  const session = {
+    id: "s",
+    load: async () => Promise.resolve({ files: {}, ...stored }),
+    adopt: () => undefined,
+    seed: async () => Promise.resolve(),
+    replaceFiles: async () => Promise.resolve(),
+    save: async (saved: { turns: unknown; sessionId: string | null }) =>
+      new Promise<void>((resolve) => {
+        waiting.push(() => {
+          stored = { turns: saved.turns, sessionId: saved.sessionId };
+          resolve();
+        });
+      }),
+    watch: () => () => undefined,
+  } as unknown as PageSession;
+
+  return {
+    session,
+    finish: () => {
+      waiting.shift()?.();
+    },
+    pending: () => waiting.length,
+  };
+}
+
 beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   URL.createObjectURL = () => "blob:test/code";
   URL.revokeObjectURL = () => undefined;
 });
@@ -103,6 +161,7 @@ describe("App", () => {
 
   it("runs with the Exact arguments toggle pressed on only the prompt and the typed flags", async () => {
     renderApp();
+    await openAdvanced();
     await userEvent.type(screen.getByLabelText("extra flags"), "-p --verbose");
     await userEvent.click(screen.getByRole("button", { name: "Exact arguments" }));
     await clickSend();
@@ -338,10 +397,8 @@ describe("App choosing a Claude Code version", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: /version/ }));
     await userEvent.click(screen.getByRole("option", { name: "2.1.8" }));
-    const registry = document.getElementById("registry");
-    if (registry === null) throw new Error("no #registry");
-    await userEvent.clear(registry);
-    await userEvent.type(registry, "http://127.0.0.1:4873");
+    await openAdvanced();
+    setFieldValue(document.getElementById("registry"), "http://127.0.0.1:4873");
     await userEvent.click(screen.getByRole("button", { name: /platform/ }));
     await userEvent.click(screen.getByRole("option", { name: "darwin-arm64" }));
     await clickSend();
@@ -542,35 +599,6 @@ describe("App choosing a Claude Code version", () => {
   });
 
   describe("with a stored session", () => {
-    /** A stored session whose writes finish when the test says: `load` returns what the last finished write holds. */
-    function slowSession(): { session: PageSession; finish: () => void; pending: () => number } {
-      const waiting: (() => void)[] = [];
-      let stored: { turns: unknown; sessionId: string | null } = { turns: [], sessionId: null };
-      const session = {
-        id: "s",
-        load: async () => Promise.resolve({ files: {}, ...stored }),
-        adopt: () => undefined,
-        seed: async () => Promise.resolve(),
-        replaceFiles: async () => Promise.resolve(),
-        save: async (saved: { turns: unknown; sessionId: string | null }) =>
-          new Promise<void>((resolve) => {
-            waiting.push(() => {
-              stored = { turns: saved.turns, sessionId: saved.sessionId };
-              resolve();
-            });
-          }),
-        watch: () => () => undefined,
-      } as unknown as PageSession;
-
-      return {
-        session,
-        finish: () => {
-          waiting.shift()?.();
-        },
-        pending: () => waiting.length,
-      };
-    }
-
     it("neither sends nor starts a new conversation before the store has been read, which would bring the old conversation back", async () => {
       const heldReads: (() => void)[] = [];
       const session = {
@@ -658,7 +686,8 @@ describe("App choosing a Claude Code version", () => {
         await pause(0);
       });
 
-      expect(document.getElementById("output")?.textContent.trim()).toBe("");
+      expect(document.getElementById("empty-state")).not.toBeNull();
+      expect(document.getElementById("output")?.textContent).not.toContain("hello");
     });
 
     it("a read of the store that finishes while a later save is being written does not bring back the conversation the page just started again", async () => {
@@ -692,14 +721,16 @@ describe("App choosing a Claude Code version", () => {
         await pause(0);
       });
 
-      expect(document.getElementById("output")?.textContent.trim()).toBe("");
+      expect(document.getElementById("empty-state")).not.toBeNull();
+      expect(document.getElementById("output")?.textContent).not.toContain("hello");
 
       await act(async () => {
         finish();
         await pause(0);
       });
 
-      expect(document.getElementById("output")?.textContent.trim()).toBe("");
+      expect(document.getElementById("empty-state")).not.toBeNull();
+      expect(document.getElementById("output")?.textContent).not.toContain("hello");
     });
   });
 
@@ -708,9 +739,8 @@ describe("App choosing a Claude Code version", () => {
 
     /** Picks the credential kind and types the secret, as a person would. */
     async function enter(kind: string): Promise<void> {
-      await userEvent.click(document.getElementById("credential-kind") ?? document.body);
-      await userEvent.click(await screen.findByRole("option", { name: kind }));
-      await userEvent.type(document.getElementById("credential") ?? document.body, CANARY);
+      await chooseCredentialKind(kind);
+      setFieldValue(document.getElementById("credential"), CANARY);
     }
 
     /** A stored session that records everything the page writes to it. */
@@ -797,13 +827,14 @@ describe("App choosing a Claude Code version", () => {
       renderApp();
 
       expect(document.getElementById("credential")).toBeNull();
-      expect(document.getElementById("credential-kind")?.textContent).toContain("gateway");
+      expect(document.getElementById("credential-kind")?.getAttribute("data-value")).toBe(
+        "gateway",
+      );
     });
 
     it("does not run with a key or token field left empty", async () => {
       renderApp();
-      await userEvent.click(document.getElementById("credential-kind") ?? document.body);
-      await userEvent.click(await screen.findByRole("option", { name: "apiKey" }));
+      await chooseCredentialKind("apiKey");
       await clickSend();
 
       expect(status()).toBe("enter the key or token, or choose the gateway");
@@ -812,10 +843,11 @@ describe("App choosing a Claude Code version", () => {
 
     it("starts in direct browser mode when hosted statically without a local relay", async () => {
       renderApp({ hasRelay: false });
-      expect(document.getElementById("credential-kind")?.textContent).toContain("apiKey");
+      expect(document.getElementById("credential-kind")?.getAttribute("data-value")).toBe("apiKey");
+      expect(document.getElementById("gateway")).toBeNull();
       expect(document.getElementById("credential")).not.toBeNull();
 
-      await userEvent.type(document.getElementById("credential") ?? document.body, CANARY);
+      setFieldValue(document.getElementById("credential"), CANARY);
       await clickSend();
 
       expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe(CANARY);
@@ -851,76 +883,6 @@ describe("App choosing a Claude Code version", () => {
       } finally {
         vi.stubGlobal("fetch", originalFetch);
       }
-    });
-  });
-
-  describe("app version and auto-update", () => {
-    const currentVersion: AppVersionInfo = {
-      version: "v1.0.0",
-      tag: "v1.0.0",
-      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.0.0",
-      releasedAt: "2026-12-04T10:00:00Z",
-      commit: "7c543c9",
-      builtAt: "2026-12-04T10:01:00Z",
-    };
-
-    const nextVersion: AppVersionInfo = {
-      version: "v1.1.0",
-      tag: "v1.1.0",
-      releaseUrl: "https://github.com/Mearman/isomorphic-claude/releases/tag/v1.1.0",
-      releasedAt: "2026-12-04T11:30:00Z",
-      commit: "4e25d2b",
-      builtAt: "2026-12-04T11:31:00Z",
-    };
-
-    it("shows the app version in the header and auto-reloads on a clean idle tab when updated", async () => {
-      const checkForUpdate = vi.fn(async () => Promise.resolve(nextVersion));
-      const applyUpdate = vi.fn(() => undefined);
-
-      renderApp({
-        appVersion: currentVersion,
-        checkForUpdate,
-        applyUpdate,
-      });
-
-      expect(document.getElementById("app-version")?.textContent).toBe("v1.0.0");
-
-      await act(async () => {
-        await pause(0);
-      });
-
-      expect(checkForUpdate).toHaveBeenCalledTimes(1);
-      expect(applyUpdate).toHaveBeenCalledWith(nextVersion);
-    });
-
-    it("shows the update notice instead of auto-reloading when the user has typed a draft or secret", async () => {
-      const applyUpdate = vi.fn(() => undefined);
-      let resolveCheck!: (value: AppVersionInfo | null) => void;
-      const checkForUpdate = vi.fn(
-        async () =>
-          new Promise<AppVersionInfo | null>((resolve) => {
-            resolveCheck = resolve;
-          }),
-      );
-
-      renderApp({
-        hasRelay: false,
-        appVersion: currentVersion,
-        checkForUpdate,
-        applyUpdate,
-      });
-
-      await userEvent.type(document.getElementById("credential") ?? document.body, "secret-canary");
-      resolveCheck(nextVersion);
-      await act(async () => {
-        await pause(0);
-      });
-
-      expect(applyUpdate).not.toHaveBeenCalled();
-      expect(document.getElementById("app-update")?.textContent).toContain("v1.1.0");
-
-      await userEvent.click(screen.getByRole("button", { name: "Reload" }));
-      expect(applyUpdate).toHaveBeenCalledWith(nextVersion);
     });
   });
 });

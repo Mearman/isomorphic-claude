@@ -15,7 +15,7 @@ import {
   type RequestSummary,
   type ToolResult,
 } from "claude-runtime/testing/mock-server.ts";
-import { chooseKind, textOf, waitForPage, type Outcome } from "./driver.ts";
+import { chooseKind, openAdvancedOptions, textOf, waitForPage, type Outcome } from "./driver.ts";
 import { EFFECT_CASES, SCRIPTED_COVERS } from "./effect-cases/all-cases.ts";
 import { LONG_CASES } from "./effect-cases/floors.ts";
 import { differences, fingerprint } from "./effect-cases/limit-fingerprint.ts";
@@ -177,6 +177,7 @@ function kindOf({ firstParty = false, signIn = false, credential }: Readonly<Run
 
 /** Sets the exact-mode and SDK host toggles and the credential to what `mode` asks for, changing each only when it differs, so a case leaves the next one the page's defaults unless it asks otherwise. */
 async function setMode(page: Page, mode: Readonly<RunMode>): Promise<void> {
+  await openAdvancedOptions(page);
   if ((await page.getAttribute("#exact", "aria-pressed")) !== String(mode.exact ?? false)) {
     await page.click("#exact");
   }
@@ -184,7 +185,9 @@ async function setMode(page: Page, mode: Readonly<RunMode>): Promise<void> {
     await page.click("#sdk-host");
   }
   const kind = kindOf(mode);
-  if (!(await textOf(page, "credential-kind")).includes(kind)) await chooseKind(page, kind);
+  if ((await page.getAttribute("#credential-kind", "data-value")) !== kind) {
+    await chooseKind(page, kind);
+  }
   if (kind === "apiKey" || kind === "oauthToken") {
     await page.fill("#credential", kind === "apiKey" ? FIRST_PARTY_KEY : MOCK_TOKEN);
   }
@@ -279,7 +282,9 @@ export async function runWith(
   }: Readonly<{ flags?: string; env?: string; minutes?: number; loaded: boolean } & RunMode>,
 ): Promise<PageRun> {
   await setMode(page, mode);
-  await page.fill("#gateway", String(port));
+  if (kindOf(mode) === "gateway") {
+    await page.fill("#gateway", String(port));
+  }
   await page.fill("#model", mode.model ?? defaultOptions.model);
   await page.fill("#flags", flags);
   await page.fill("#env", env);
@@ -359,7 +364,7 @@ export async function startNewConversation(
     throw new Error("the page kept an earlier conversation after repeated resets");
   await page.click("#reset");
   await page.waitForTimeout(RESET_SETTLE_MS);
-  if ((await textOf(page, "output")).trim() !== "")
+  if ((await page.locator("#empty-state").count()) !== 1)
     await startNewConversation(page, attemptsLeft - 1);
 }
 

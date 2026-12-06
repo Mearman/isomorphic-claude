@@ -77,4 +77,16 @@ describe("Composer", () => {
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "New chat" }).hasAttribute("disabled")).toBe(true);
   });
+
+  it("wraps action controls cleanly and keeps a flex-1 min-width container around #prompt", () => {
+    setup();
+
+    const prompt = document.getElementById("prompt");
+    const promptContainer = prompt?.closest(".mantine-Textarea-root")?.parentElement;
+    const group = promptContainer?.parentElement;
+    expect(promptContainer?.getAttribute("style")).toContain("flex: 1");
+    expect(promptContainer?.getAttribute("style")).toContain("min-width: calc(15rem");
+    expect(group?.className).toContain("mantine-Group-root");
+    expect(group?.getAttribute("style") ?? "").not.toContain("nowrap");
+  });
 });

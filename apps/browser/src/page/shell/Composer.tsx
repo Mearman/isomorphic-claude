@@ -1,7 +1,12 @@
 import { useEffect, useRef, type ReactElement } from "react";
-import { Group, Paper } from "@mantine/core";
+import { Box, Group, Paper } from "@mantine/core";
 import { Button } from "../controls/Button.tsx";
 import { TextAreaField } from "../controls/Field.tsx";
+
+/** Minimum width in pixels for the prompt box before action buttons wrap onto a second line. */
+const PROMPT_MIN_WIDTH = 240;
+/** Flex grow factor so the prompt fills available horizontal space beside the action buttons. */
+const PROMPT_FLEX = 1;
 
 /** The properties of a {@link Composer}. */
 export interface ComposerProps {
@@ -39,20 +44,22 @@ export function Composer({
 
   return (
     <Paper withBorder radius="md" p="xs">
-      <Group align="flex-end" gap="xs" wrap="nowrap">
-        <TextAreaField
-          inputId="prompt"
-          inputRef={prompt}
-          aria-label="Prompt"
-          placeholder="Ask Claude Code to read, search or change the files. Enter sends, Shift+Enter adds a line."
-          value={draft}
-          onChange={onDraft}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if ((!running || accepting) && !disabled) onSend();
-          }}
-        />
+      <Group align="flex-end" gap="xs" wrap="wrap">
+        <Box miw={PROMPT_MIN_WIDTH} flex={PROMPT_FLEX}>
+          <TextAreaField
+            inputId="prompt"
+            inputRef={prompt}
+            aria-label="Prompt"
+            placeholder="Ask Claude Code to read, search or change the files. Enter sends, Shift+Enter adds a line."
+            value={draft}
+            onChange={onDraft}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if ((!running || accepting) && !disabled) onSend();
+            }}
+          />
+        </Box>
         <Button
           id="run"
           variant="primary"

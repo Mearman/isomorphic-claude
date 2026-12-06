@@ -121,6 +121,14 @@ export async function finished(page: Readonly<DriverPage>): Promise<Finished> {
   };
 }
 
+/** Expands the collapsible Advanced options panel if it is currently collapsed. */
+export async function openAdvancedOptions(page: Page): Promise<void> {
+  const trigger = page.locator("#toggle-advanced");
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+}
+
 /** Points the page at the gateway port a mock listens on, ready to send. */
 export async function setGateway(page: Page, gatewayPort: number): Promise<void> {
   await page.fill("#gateway", String(gatewayPort));
@@ -129,7 +137,7 @@ export async function setGateway(page: Page, gatewayPort: number): Promise<void>
 /** Picks an auth kind from the credential control's list. */
 export async function chooseKind(page: Page, kind: string): Promise<void> {
   await page.click("#credential-kind");
-  await page.getByRole("option", { name: kind, exact: true }).click();
+  await page.locator(`[role="option"][data-value="${kind}"]`).click();
 }
 
 /** Waits until the page says the chosen Claude Code could not be loaded, then reads that status. */

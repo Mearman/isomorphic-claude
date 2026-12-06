@@ -1,7 +1,13 @@
 import type { Page } from "playwright-core";
 import { startMockMessages, type MockMessages } from "claude-runtime/testing/mock-server.ts";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { chooseKind, setGateway, waitForPage, type Outcome } from "./driver.ts";
+import {
+  chooseKind,
+  openAdvancedOptions,
+  setGateway,
+  waitForPage,
+  type Outcome,
+} from "./driver.ts";
 import { SIGNED_IN_TOKEN } from "./effect-cases/types.ts";
 import { runWith } from "./effects.e2e.ts";
 import { TERMINAL_CASES } from "./terminal-cases/cases.ts";
@@ -66,6 +72,7 @@ const SIGN_IN_CODE = "mock-authorisation-code";
  */
 async function signInAtTerminal(page: Page, mock: MockMessages): Promise<Outcome> {
   await setCredential(page, false, true);
+  await openAdvancedOptions(page);
   if ((await page.getAttribute("#exact", "aria-pressed")) !== "true") await page.click("#exact");
   const view = await runAtTerminal(
     page,
@@ -139,7 +146,7 @@ const FIRST_PARTY_KEY = "sk-ant-api03-terminal-probe-key";
 /** Sets the credential kind: Claude Code's own sign-in when `signIn`, an API key when `firstParty`, else the gateway, changing it only when it differs. */
 async function setCredential(page: Page, firstParty: boolean, signIn: boolean): Promise<void> {
   const kind = signIn ? "signIn" : firstParty ? "apiKey" : "gateway";
-  if (!((await page.textContent("#credential-kind")) ?? "").includes(kind)) {
+  if ((await page.getAttribute("#credential-kind", "data-value")) !== kind) {
     await chooseKind(page, kind);
   }
   if (kind === "apiKey") await page.fill("#credential", FIRST_PARTY_KEY);
@@ -151,8 +158,9 @@ async function prepare(page: Page, plan: NonNullable<TerminalConditions["setup"]
   try {
     await page.click("#reset");
     await page.click("#interactive");
-    await setGateway(page, mock.port);
     await setCredential(page, false, false);
+    await setGateway(page, mock.port);
+    await openAdvancedOptions(page);
     await page.fill("#flags", SETUP_PERMISSIONS);
     await page.fill("#env", "");
     await page.fill("#prompt", "prepare");
@@ -190,8 +198,10 @@ async function runUnder(
   const mock = own ?? text;
   const mockUrl = `http://127.0.0.1:${String(mock.port)}`;
   if (conditions.setup !== undefined) await prepare(page, conditions.setup);
-  await setGateway(page, mock.port);
   await setCredential(page, conditions.firstParty === true, conditions.signIn === true);
+  if (conditions.firstParty !== true && conditions.signIn !== true) {
+    await setGateway(page, mock.port);
+  }
   if (conditions.commands !== undefined) {
     await page.click("#interactive");
     await conditions.commands.reduce(async (earlier, words) => {
@@ -204,6 +214,7 @@ async function runUnder(
     }, Promise.resolve());
     await page.click("#interactive");
   }
+  await openAdvancedOptions(page);
   if ((await page.getAttribute("#exact", "aria-pressed")) !== String(conditions.exact === true)) {
     await page.click("#exact");
   }

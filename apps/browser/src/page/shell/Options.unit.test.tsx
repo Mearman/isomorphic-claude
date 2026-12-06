@@ -1,31 +1,132 @@
 // @vitest-environment jsdom
-import { cleanup } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Options } from "./Options.tsx";
-import { defaultCode, defaultOptions } from "claude-runtime/host/scenario.ts";
+import { defaultCode, defaultOptions, noCredential } from "claude-runtime/host/scenario.ts";
 import { memoryMachine } from "claude-runtime/host/machine.ts";
 import { renderWithMantine } from "../testing/render.tsx";
 
 afterEach(cleanup);
 
 describe("Options", () => {
-  it("shows the settings in inputs with the ids the end-to-end test drives", () => {
+  it("shows primary settings with collapsed advanced options by default and offers #model-presets", () => {
     renderWithMantine(
       <Options options={defaultOptions} onChange={vi.fn<(key: string, value: string) => void>()} />,
     );
 
+    const gateway = document.getElementById("gateway");
+    const model = document.getElementById("model");
+    expect(gateway).toBeInstanceOf(HTMLInputElement);
+    expect(gateway).toHaveProperty("value", "18081");
+    expect(model).toBeInstanceOf(HTMLInputElement);
+    expect(model).toHaveProperty("value", "qwen3.8-27b");
+    expect(model?.getAttribute("list")).toBe("model-presets");
+
+    const datalist = document.getElementById("model-presets");
+    expect(datalist).toBeInstanceOf(HTMLDataListElement);
+    const presetValues = [...(datalist?.querySelectorAll("option") ?? [])].map((opt) => opt.value);
+    expect(presetValues).toEqual([
+      "sonnet",
+      "haiku",
+      "opus",
+      "claude-sonnet-4-6",
+      "claude-opus-4-6",
+      "claude-haiku-4-5-20251001",
+    ]);
+
+    const toggle = document.getElementById("toggle-advanced");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.getAttribute("aria-controls")).toBe("advanced-options");
+    expect(document.getElementById("advanced-options")?.style.display).toBe("none");
+  });
+
+  it("expands #advanced-options via #toggle-advanced to reveal advanced controls", async () => {
+    const onRelayUrlChange = vi.fn<(value: string) => void>();
+    renderWithMantine(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        relayUrl=""
+        onRelayUrlChange={onRelayUrlChange}
+        code={{
+          settings: defaultCode,
+          releases: [],
+          error: "network error",
+          onChange: vi.fn<(patch: object) => void>(),
+        }}
+        advancedToggles={<span id="custom-toggle">Extra toggle</span>}
+      />,
+    );
+
+    const toggle = document.getElementById("toggle-advanced");
+    if (toggle === null) throw new Error("missing #toggle-advanced");
+    expect(document.getElementById("advanced-options")?.style.display).toBe("none");
+    expect(screen.queryByRole("textbox", { name: "effort" })).toBeNull();
+
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById("advanced-options")?.style.display).not.toBe("none");
+    expect(screen.getByRole("textbox", { name: "effort" })).toBeTruthy();
+
     for (const [id, value] of [
-      ["gateway", "18081"],
-      ["model", "qwen3.8-27b"],
       ["effort", "medium"],
       ["limit", "15"],
       ["flags", ""],
+      ["env", ""],
+      ["relay-url", ""],
+      ["registry", "https://registry.npmjs.org"],
     ] as const) {
       const element = document.getElementById(id);
-      expect(element).toBeInstanceOf(HTMLInputElement);
+      expect(element).not.toBeNull();
       expect(element).toHaveProperty("value", value);
     }
+    expect(document.getElementById("platform")?.textContent).toContain("linux-x64");
+    expect(document.getElementById("releases-error")?.textContent).toContain("network error");
+    expect(document.getElementById("custom-toggle")).not.toBeNull();
+
+    await userEvent.type(screen.getByLabelText("relay url"), "h");
+    expect(onRelayUrlChange).toHaveBeenCalledWith("h");
+  });
+
+  it("auto-opens #advanced-options and displays a count badge when any advanced setting is non-default", () => {
+    renderWithMantine(
+      <Options
+        options={{ ...defaultOptions, effort: "high", flags: "--max-turns 3" }}
+        relayUrl="https://relay.example"
+        onChange={vi.fn<(key: string, value: string) => void>()}
+      />,
+    );
+
+    const toggle = document.getElementById("toggle-advanced");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle?.textContent).toContain("3");
+    expect(document.getElementById("advanced-options")?.style.display).not.toBe("none");
+    expect(screen.getByLabelText("effort")).toHaveProperty("value", "high");
+    expect(screen.getByLabelText("relay url")).toHaveProperty("value", "https://relay.example");
+  });
+
+  it("shows #gateway only when credential is omitted or uses the gateway", () => {
+    const { rerender } = renderWithMantine(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        credential={{ settings: noCredential, onChange: vi.fn<(patch: object) => void>() }}
+      />,
+    );
+    expect(document.getElementById("gateway")).not.toBeNull();
+
+    rerender(
+      <Options
+        options={defaultOptions}
+        onChange={vi.fn<(key: string, value: string) => void>()}
+        credential={{
+          settings: { kind: "apiKey", value: "sk-ant-x" },
+          onChange: vi.fn<(patch: object) => void>(),
+        }}
+      />,
+    );
+    expect(document.getElementById("gateway")).toBeNull();
   });
 
   it("reports an edited setting by its key", async () => {
@@ -46,20 +147,35 @@ describe("Options", () => {
     expect(document.getElementById("version")).toBeNull();
   });
 
-  it("shows the version control in the row when given one", () => {
+  it("shows VersionControl inline with cache props and puts registry/platform in advanced options", async () => {
+    const onClear = vi.fn<() => void>();
     renderWithMantine(
       <Options
         options={defaultOptions}
         onChange={vi.fn<(key: string, value: string) => void>()}
         code={{ settings: defaultCode, releases: [], onChange: vi.fn<(patch: object) => void>() }}
+        cache={{
+          summary: { totalBytes: 120_000_000, downloadCount: 1, bundleCount: 1 },
+          onClear,
+        }}
       />,
     );
 
     expect(document.getElementById("version")).not.toBeNull();
-    expect(document.getElementById("registry")).not.toBeNull();
+    expect(document.getElementById("version-cache")?.textContent).toBe("Cache: 120.0 MB");
+    const clearButton = document.getElementById("clear-cache");
+    if (clearButton === null) throw new Error("missing #clear-cache");
+    await userEvent.click(clearButton);
+    expect(onClear).toHaveBeenCalledTimes(1);
+
+    expect(document.getElementById("advanced-options")?.style.display).toBe("none");
+    expect(screen.queryByRole("textbox", { name: "registry" })).toBeNull();
+    await userEvent.click(document.getElementById("toggle-advanced") ?? document.body);
+    expect(screen.getByRole("textbox", { name: "registry" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: /platform/ })).not.toBeNull();
   });
 
-  it("says the tools run in the page until a sandbox agent is chosen, then that they run on it", () => {
+  it("says the tools run in the page until a sandbox agent is chosen, then that they run on it", async () => {
     const { rerender } = renderWithMantine(
       <Options
         options={defaultOptions}
@@ -68,6 +184,7 @@ describe("Options", () => {
       />,
     );
 
+    await userEvent.click(document.getElementById("toggle-advanced") ?? document.body);
     expect(document.getElementById("machine-note")?.textContent).toContain("No real shell");
     expect(document.getElementById("machine-port")).toBeNull();
     rerender(

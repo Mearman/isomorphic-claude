@@ -2,7 +2,7 @@ import http from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import type { MockMessages, RequestSummary } from "claude-runtime/testing/mock-server.ts";
-import { POLL_MS, textOf, waitForPage } from "./driver.ts";
+import { openAdvancedOptions, POLL_MS, textOf, waitForPage } from "./driver.ts";
 
 /** How long the first screen of a run may take: the first run of a page also loads Claude Code. */
 export const FIRST_SCREEN_TIMEOUT_MS = 900_000;
@@ -465,6 +465,7 @@ export async function runAtTerminal(
   firstOfPage: boolean,
 ): Promise<TerminalView> {
   if (spec.keep !== true) await page.click("#reset");
+  await openAdvancedOptions(page);
   await page.fill("#prompt", "");
   await page.fill("#flags", spec.flags ?? "");
   await page.fill("#env", spec.env ?? "");

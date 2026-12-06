@@ -33,17 +33,44 @@ describe("CredentialControl", () => {
     expect(screen.getByText(label)).toBeTruthy();
   });
 
-  it("reports the kind picked and the secret typed as separate changes", async () => {
+  it("shows human-readable labels and keeps underlying data-value attributes", async () => {
     const onChange = vi.fn<(patch: Partial<Credential>) => void>();
     renderWithMantine(
       <CredentialControl credential={{ kind: "apiKey", value: "" }} onChange={onChange} />,
     );
+    const trigger = document.getElementById("credential-kind");
+    expect(trigger?.textContent).toBe("API key");
+    expect(trigger?.getAttribute("data-value")).toBe("apiKey");
+
     await userEvent.type(document.getElementById("credential") ?? document.body, "k");
-    await userEvent.click(document.getElementById("credential-kind") ?? document.body);
-    await userEvent.click(await screen.findByRole("option", { name: "oauthToken" }));
+    await userEvent.click(trigger ?? document.body);
+    const oauthOption = await screen.findByRole("option", { name: "Setup token (OAuth)" });
+    expect(oauthOption.getAttribute("data-value")).toBe("oauthToken");
+    await userEvent.click(oauthOption);
 
     expect(onChange).toHaveBeenCalledWith({ value: "k" });
     expect(onChange).toHaveBeenCalledWith({ kind: "oauthToken" });
+  });
+
+  it("omits Local gateway when hasRelay is false unless gateway is already selected", async () => {
+    const { rerender } = renderWithMantine(
+      <CredentialControl
+        credential={{ kind: "apiKey", value: "" }}
+        hasRelay={false}
+        onChange={ignore}
+      />,
+    );
+    await userEvent.click(document.getElementById("credential-kind") ?? document.body);
+    expect(screen.queryByRole("option", { name: "Local gateway" })).toBeNull();
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "API key",
+      "Setup token (OAuth)",
+      "Bearer token",
+      "Claude sign-in (/login)",
+    ]);
+
+    rerender(<CredentialControl credential={noCredential} hasRelay={false} onChange={ignore} />);
+    expect(screen.getByRole("option", { name: "Local gateway" })).toBeTruthy();
   });
 
   it("renders a test button and live status result without requiring the bundle", async () => {

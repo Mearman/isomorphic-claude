@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeVersionAge, type AppVersionInfo } from "../app-version.ts";
 import { renderWithMantine } from "../testing/render.tsx";
+import { resolveThemeVariables, theme } from "../theme.ts";
 import { Header } from "./Header.tsx";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 describe("Header", () => {
   it("shows the title and the status in #status", () => {
@@ -109,5 +114,37 @@ describe("Header", () => {
     if (button === null) throw new Error("missing #use-verified-version");
     await user.click(button);
     expect(onSwitchVersion).toHaveBeenCalledWith("2.1.332");
+  });
+
+  it("cycles the Mantine colour scheme across auto, light and dark via #color-scheme-toggle", async () => {
+    const user = userEvent.setup();
+    render(
+      <MantineProvider
+        theme={theme}
+        cssVariablesResolver={resolveThemeVariables}
+        defaultColorScheme="auto"
+        withCssVariables={false}
+        withGlobalClasses={false}
+        env="test"
+      >
+        <Header status="idle" running={false} />
+      </MantineProvider>,
+    );
+
+    const toggle = document.getElementById("color-scheme-toggle");
+    if (toggle === null) throw new Error("missing #color-scheme-toggle");
+    expect(toggle.textContent).toBe("Theme: Auto");
+    expect(toggle.getAttribute("aria-label")).toBe("Theme: Auto, switch to light mode");
+
+    await user.click(toggle);
+    expect(toggle.textContent).toBe("Theme: Light");
+    expect(toggle.getAttribute("aria-label")).toBe("Theme: Light, switch to dark mode");
+
+    await user.click(toggle);
+    expect(toggle.textContent).toBe("Theme: Dark");
+    expect(toggle.getAttribute("aria-label")).toBe("Theme: Dark, switch to auto mode");
+
+    await user.click(toggle);
+    expect(toggle.textContent).toBe("Theme: Auto");
   });
 });

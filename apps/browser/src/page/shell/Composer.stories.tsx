@@ -1,5 +1,7 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import { Box } from "@mantine/core";
 import { fn } from "storybook/test";
+import { Toggle } from "../controls/Toggle.tsx";
 import { Composer } from "./Composer.tsx";
 import { Stop } from "./Stop.tsx";
 
@@ -41,5 +43,26 @@ export const SendsOnEnter: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Prompt" }), "{Enter}");
     if (args.onSend.mock.calls.length === 0) throw new Error("Enter did not send");
+  },
+};
+
+const withNarrowContainer: Decorator = (Story) => (
+  <Box maw={360}>
+    <Story />
+  </Box>
+);
+
+/** On narrow viewports controls wrap beneath the prompt without crushing the text box. */
+export const NarrowViewport: Story = {
+  decorators: [withNarrowContainer],
+  args: {
+    children: (
+      <>
+        <Toggle active={false} onActiveChange={fn<(active: boolean) => void>()}>
+          Terminal
+        </Toggle>
+        <Stop running={false} onStop={fn<() => void>()} />
+      </>
+    ),
   },
 };

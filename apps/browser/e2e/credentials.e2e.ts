@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core";
 import { assertPrebuiltBundleUsed, startHarness } from "../src/testing/browser-harness.ts";
-import { chooseKind, finished, type Outcome } from "./driver.ts";
+import { chooseKind, finished, openAdvancedOptions, type Outcome } from "./driver.ts";
 
 /** A made-up secret of the shape a key has; a run's persisted state and the page's storage must not hold it or its tail. */
 const CANARY = "e2e-credential-canary-0123456789abcdefghij";
@@ -141,10 +141,10 @@ export async function runCredentials(): Promise<Outcome[]> {
     await page.reload();
     await page.waitForSelector("#prompt", { timeout: PAGE_READY_TIMEOUT_MS });
     const fieldAfterReload = await page.locator("#credential").count();
-    const kindAfterReload = (await page.textContent("#credential-kind")) ?? "";
+    const kindAfterReload = (await page.getAttribute("#credential-kind", "data-value")) ?? "";
     check(
       ASSERTIONS[3] ?? "",
-      !scenarioLeft && fieldAfterReload === 0 && kindAfterReload.includes("gateway"),
+      !scenarioLeft && fieldAfterReload === 0 && kindAfterReload === "gateway",
       `scenario kept ${String(scenarioLeft)}, field count ${String(fieldAfterReload)}, kind "${kindAfterReload.trim()}"`,
     );
 
@@ -189,6 +189,7 @@ export async function runCredentials(): Promise<Outcome[]> {
       );
     // The run without a credential ends without a turn saved, so the next starts a conversation of its own rather than resuming that one.
     await page.click("#reset");
+    await openAdvancedOptions(page);
     await page.fill("#env", `ANTHROPIC_API_KEY=${CANARY}`);
     const beforeTyped = messages().length;
     const { status: typedStatus } = await runOnce(page, "say hi with a typed key");

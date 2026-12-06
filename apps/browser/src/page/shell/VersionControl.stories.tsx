@@ -33,3 +33,21 @@ export const CustomRegistry: Story = {
     code: { version: "latest", registry: "http://127.0.0.1:4873", platform: "darwin-arm64" },
   },
 };
+
+/** Compact inline mode with an OPFS cache summary and clear action, and advanced controls hidden. */
+export const WithCacheSummary: Story = {
+  args: {
+    showAdvanced: false,
+    cacheSummary: { totalBytes: 431_500_000, downloadCount: 2, bundleCount: 1 },
+    onClearCache: fn<() => void>(),
+  },
+};
+
+/** Empty OPFS cache disables the clear button. */
+export const EmptyCache: Story = {
+  args: {
+    showAdvanced: false,
+    cacheSummary: { totalBytes: 0, downloadCount: 0, bundleCount: 0 },
+    onClearCache: fn<() => void>(),
+  },
+};
