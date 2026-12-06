@@ -171,4 +171,24 @@ describe("the Bun global", () => {
     expect(Buffer.isBuffer(asyncOut)).toBe(true);
     expect(asyncOut.toString("utf8")).toBe(payload);
   });
+
+  it("reports non-thenables as fulfilled and promises/thenables as pending via Bun.peek", () => {
+    const plainNumber = 42;
+    const plainObject = { ok: true };
+    expect(bun.peek.status(plainNumber)).toBe("fulfilled");
+    expect(bun.peek(plainNumber)).toBe(plainNumber);
+    expect(bun.peek.status("ok")).toBe("fulfilled");
+    expect(bun.peek("ok")).toBe("ok");
+    expect(bun.peek.status(null)).toBe("fulfilled");
+    expect(bun.peek(null)).toBeNull();
+    expect(bun.peek.status(plainObject)).toBe("fulfilled");
+    expect(bun.peek(plainObject)).toBe(plainObject);
+
+    const pendingPromise = Promise.resolve("done");
+    const customThenable = { then: () => undefined };
+    expect(bun.peek.status(pendingPromise)).toBe("pending");
+    expect(bun.peek(pendingPromise)).toBe(pendingPromise);
+    expect(bun.peek.status(customThenable)).toBe("pending");
+    expect(bun.peek(customThenable)).toBe(customThenable);
+  });
 });

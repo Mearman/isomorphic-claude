@@ -77,6 +77,14 @@ function bytesOf(data: BunBytes): Uint8Array {
   return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 }
 
+/** Status values reported by `Bun.peek.status`. */
+export type BunPeekStatus = "fulfilled" | "pending" | "rejected";
+
+/** Synchronous inspection shim matching the subset of `Bun.peek` called by Claude Code. */
+export type BunPeek = (<T>(value: T) => T) & {
+  readonly status: (value: unknown) => BunPeekStatus;
+};
+
 /** The implemented members of the global. */
 export interface BunApi {
   readonly version: string;
@@ -110,6 +118,7 @@ export interface BunApi {
   readonly FetchSession: typeof FetchSession;
   readonly isStandaloneExecutable: boolean;
   readonly main: string | undefined;
+  readonly peek: BunPeek;
 }
 
 /** Optional runtime configuration read from `globalThis.__BUN_INIT` when installing `globalThis.Bun`. */
@@ -292,6 +301,21 @@ class FetchSession {
   };
 }
 
+/** Returns true when `value` is a Promise or custom thenable exposing a callable `.then`. */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    typeof Reflect.get(value, "then") === "function"
+  );
+}
+
+// JS engines do not expose synchronous Promise state without attaching handlers that alter unhandled-rejection behaviour, so reporting thenables as "pending" safely takes callers' standard async path while non-thenables resolve immediately as "fulfilled".
+function peek<T>(value: T): T {
+  return value;
+}
+peek.status = (value: unknown): BunPeekStatus => (isThenable(value) ? "pending" : "fulfilled");
+
 /** The implemented members. */
 function createImplementation(init: Readonly<BunInit> = {}): BunApi {
   return {
@@ -332,6 +356,7 @@ function createImplementation(init: Readonly<BunInit> = {}): BunApi {
     FetchSession,
     isStandaloneExecutable: init.isStandaloneExecutable ?? false,
     main: process.argv[1],
+    peek,
   };
 }
 
