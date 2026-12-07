@@ -95,6 +95,10 @@ export type Fault =
       /** Sends the start of a streamed reply, then holds the rest back this long, so the connection goes quiet in the middle of a stream; a request that is not streamed is held as a whole. */
       readonly stallMidStreamMs: number;
     }
+  | {
+      /** Sends a streamed reply containing a damaged SSE event name (`content_block_delt`) inside the content block ahead of the real delta; non-streaming requests are answered normally. */
+      readonly damagedStreamEvent: true;
+    }
   | { readonly drop: true };
 
 /** What a scripted tool call returned to the model. */
@@ -548,11 +552,13 @@ export async function startMockMessages(
       eventStream,
       refusal,
       streamError,
+      damagedStreamEvent,
     }: {
       midStreamStallMs?: number;
       eventStream?: Stall["eventStream"];
       refusal?: { readonly category: string };
       streamError?: Reply["streamError"];
+      damagedStreamEvent?: Reply["damagedStreamEvent"];
     } = {},
   ): void => {
     const stall: Stall = {
@@ -572,6 +578,7 @@ export async function startMockMessages(
         ? {}
         : { cacheReadTokens: options.cacheReadTokens }),
       ...(streamError === undefined ? {} : { streamError }),
+      ...(damagedStreamEvent === undefined ? {} : { damagedStreamEvent }),
     };
     if (refusal !== undefined) {
       sendMessage(
@@ -813,6 +820,11 @@ export async function startMockMessages(
     }
     if (fault !== undefined && "errorMidStream" in fault) {
       answer(response, body, { streamError: fault.errorMidStream, eventStream: framing });
+
+      return;
+    }
+    if (fault !== undefined && "damagedStreamEvent" in fault) {
+      answer(response, body, { damagedStreamEvent: true, eventStream: framing });
 
       return;
     }

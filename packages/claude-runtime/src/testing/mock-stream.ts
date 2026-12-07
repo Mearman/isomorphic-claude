@@ -23,6 +23,8 @@ export interface Reply {
   cacheReadTokens?: number;
   /** An error that ends a streamed reply after its first event, in place of the rest. */
   streamError?: { readonly type: string; readonly message: string };
+  /** Injects a damaged `content_block_delt` SSE frame ahead of the first text delta so Claude Code's stream damage check rejects the stream unless disabled. */
+  damagedStreamEvent?: true;
 }
 
 /** The usage field of a prompt-cache read, or none. */
@@ -64,6 +66,18 @@ export function streamEvents(id: string, model: string, reply: Reply): readonly 
             content_block: { type: "text", text: "" },
           },
         ],
+        ...(reply.damagedStreamEvent === true && index === 0
+          ? [
+              [
+                "content_block_delt",
+                {
+                  type: "content_block_delta",
+                  index,
+                  delta: { type: "text_delta", text: "" },
+                },
+              ] as const,
+            ]
+          : []),
         [
           "content_block_delta",
           {

@@ -171,3 +171,20 @@ export function initMessage(raw: string): Readonly<Record<string, unknown>> | un
 
   return undefined;
 }
+
+/** The final `result` message the CLI wrote in its stream-json output, parsed, or undefined when there is none. */
+export function resultMessage(raw: string): Readonly<Record<string, unknown>> | undefined {
+  for (const line of raw.split("\n").reverse()) {
+    if (!line.includes('"type":"result"')) continue;
+    try {
+      const value: unknown = JSON.parse(line);
+      if (typeof value === "object" && value !== null && Reflect.get(value, "type") === "result") {
+        return Object.fromEntries(Object.entries(value));
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return undefined;
+}

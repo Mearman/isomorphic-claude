@@ -771,6 +771,11 @@
       "status": "unsupported",
       "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
+    "CLAUDE_CODE_DISABLE_STREAM_DAMAGE_CHECK": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/mock-replies.ts"
+    },
     "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS": {
       "evidence": "observed",
       "status": "passthrough",
@@ -800,6 +805,11 @@
       "evidence": "observed",
       "status": "passthrough",
       "test": "apps/browser/e2e/effect-cases/batch-8.ts"
+    },
+    "CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/batch-7.ts"
     },
     "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT": {
       "evidence": "observed",

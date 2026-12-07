@@ -1,5 +1,5 @@
 import type { Fault, Step, StepContext } from "claude-runtime/testing/mock-server.ts";
-import { initMessage, type EffectCase, type RunView } from "./types.ts";
+import { initMessage, resultMessage, type EffectCase, type RunView } from "./types.ts";
 
 /** The configuration directory the run uses, so the transcript the setup run writes is the only session it can continue: the setup run's own session lives under the default directory. */
 const CONFIG_DIR = "/work/cfg";
@@ -124,6 +124,21 @@ const cutOff = {
       : undefined,
 };
 
+/** Whether a parsed `result` message lists at least one denial skipped because auto mode had no safety check. */
+function hasUncheckedAutoModeDenial(result: Readonly<Record<string, unknown>>): boolean {
+  const denials: unknown = result["permission_denials"];
+
+  return (
+    Array.isArray(denials) &&
+    denials.some(
+      (denial) =>
+        typeof denial === "object" &&
+        denial !== null &&
+        Reflect.get(denial, "auto_mode_unchecked") !== undefined,
+    )
+  );
+}
+
 export const BATCH_7_CASES: readonly EffectCase[] = [
   {
     covers: ["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"],
@@ -144,6 +159,24 @@ export const BATCH_7_CASES: readonly EffectCase[] = [
       toolResults[0]?.isError === true && toolResults[0].text.includes("Auto mode is unavailable")
         ? "the critical removal went to the classifier path, not the built-in denial"
         : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR"],
+    // Under auto mode without a session safety check, an unchecked tool refusal causes Claude Code to mark the final success result `is_error: true` unless this variable is set to 1.
+    flags: "--permission-mode auto",
+    env: "CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1",
+    since: "2.1.337",
+    plan: oneBash("curl https://example.com"),
+    shows: ({ raw }: Readonly<RunView>): string | undefined => {
+      const result = resultMessage(raw);
+      if (result === undefined) return undefined;
+
+      return result["subtype"] === "success" &&
+        result["is_error"] === false &&
+        hasUncheckedAutoModeDenial(result)
+        ? "the success result kept is_error false after an unchecked auto-mode denial"
+        : undefined;
+    },
   },
   {
     covers: ["CLAUDE_CODE_ENABLE_TASKS"],

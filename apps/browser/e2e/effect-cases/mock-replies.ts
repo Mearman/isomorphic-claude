@@ -73,6 +73,17 @@ export const MOCK_REPLY_CASES: readonly EffectCase[] = [
         : undefined,
   },
   {
+    covers: ["CLAUDE_CODE_DISABLE_STREAM_DAMAGE_CHECK"],
+    // The mock injects a damaged SSE event name (`content_block_delt`) inside the content block on every streamed reply. Without the variable Claude Code rejects the damaged stream (retrying or failing); with it set to 1 the first streamed turn succeeds directly.
+    env: "CLAUDE_CODE_DISABLE_STREAM_DAMAGE_CHECK=1",
+    since: "2.1.337",
+    fault: () => ({ damagedStreamEvent: true }),
+    shows: (view) =>
+      view.status === "exit 0" && turns(view).length === 1 && view.raw.includes("scripted-reply-ok")
+        ? "the first streamed turn succeeded despite the damaged SSE event name"
+        : undefined,
+  },
+  {
     covers: ["CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE"],
     // Turn 1 emits a thinking block ahead of a tool call; turn 2 fails with an unrecognised 400 on the gateway. Without the variable Claude Code retries turn 2 with earlier thinking blocks stripped; with it set to 1 every turn-2 request keeps the thinking block.
     flags: "--model claude-sonnet-4-5",
