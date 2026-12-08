@@ -5,7 +5,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
+import {
+  isRelayUrl,
+  RELAY_HEADER,
+  RELAY_MODE_LOCAL,
+  type RelayTarget,
+} from "claude-runtime/host/relay.ts";
 import { ISOLATION_HEADERS } from "./isolation.ts";
 import {
   DEFAULT_RELAY_POLICY,
@@ -13,11 +18,9 @@ import {
   handleRelay,
   handleUpgrade,
   isGatewayUrl,
-  isRelayUrl,
   proxyToGateway,
   refuse,
   type RelayPolicy,
-  type RelayTarget,
 } from "./proxy.ts";
 
 /** Where the server finds what it serves and which address it may listen on. */
@@ -240,7 +243,7 @@ export function createServer(options: Readonly<ServerOptions>): http.Server {
 
   const server = http.createServer((request, response) => {
     for (const [name, value] of Object.entries(ISOLATION_HEADERS)) response.setHeader(name, value);
-    response.setHeader(RELAY_HEADER, "1");
+    response.setHeader(RELAY_HEADER, RELAY_MODE_LOCAL);
     handle(request, response, options).catch((error: unknown) => {
       if (response.headersSent) {
         response.destroy();

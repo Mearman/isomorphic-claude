@@ -44,6 +44,7 @@
   "private": true,
   "scripts": {
     "build:bundle": "node src/cli/build-bundle.ts",
+    "build:cf-pages": "node src/cli/build-cf-pages.ts",
     "build:page": "vite build",
     "build:pages": "node src/cli/build-pages.ts",
     "build:storybook": "storybook build -o storybook-static",

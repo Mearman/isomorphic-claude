@@ -259,11 +259,12 @@ function authOf(options: Options, credential: Credential, hasRelay: boolean): Au
   return { kind: "gateway", port };
 }
 
-/** What the options are checked with besides the typed fields: the credential (the gateway when not given), whether the run is in exact mode, and whether the page's origin hosts the local server's relay (true by default). */
+/** What the options are checked with besides the typed fields: the credential (the gateway when not given), whether the run is in exact mode, whether the page's origin hosts `/relay` (true by default), and whether it also hosts loopback `/gw` gateways (defaults to `hasRelay`). */
 export interface ValidationContext {
   readonly credential?: Credential;
   readonly exact?: boolean;
   readonly hasRelay?: boolean;
+  readonly hasGateway?: boolean;
 }
 
 /** The time limit the field holds: none when it is empty, else a number of minutes above zero. */
@@ -296,15 +297,20 @@ export function normalizeRelayUrl(raw: string): string | null {
 /** Checks the typed options and credential: a gateway run needs a port from 1024 to 65535, a key or token run needs the value, an empty effort means medium, an empty limit means no limit and any other limit must be a number of minutes above zero, and a non-empty relay address must be a valid http or https URL. In exact mode the flags the page owns in its default mode may be typed too. */
 export function validateOptions(
   options: Options,
-  { credential = noCredential, exact = false, hasRelay = true }: ValidationContext = {},
+  {
+    credential = noCredential,
+    exact = false,
+    hasRelay = true,
+    hasGateway = hasRelay,
+  }: ValidationContext = {},
 ): Validation {
   const rawRelayUrl = (options.relayUrl ?? "").trim();
   const normalizedRelay = rawRelayUrl === "" ? null : normalizeRelayUrl(rawRelayUrl);
   if (rawRelayUrl !== "" && normalizedRelay === null) {
     return { ok: false, message: "the relay address must be a valid http or https URL" };
   }
-  const effectiveHasRelay = hasRelay || normalizedRelay !== null;
-  const auth = authOf(options, credential, effectiveHasRelay);
+  const effectiveHasGateway = hasGateway || normalizedRelay !== null;
+  const auth = authOf(options, credential, effectiveHasGateway);
   if (typeof auth === "string") return { ok: false, message: auth };
   const flags = checkFlags(options.flags, exact);
   if (typeof flags === "string") return { ok: false, message: flags };
@@ -342,8 +348,10 @@ export interface ScenarioInput {
   readonly terminal?: TerminalSize;
   /** The page's own origin, which proxies the gateway at `/gw/<port>` and other hosts at `/relay` (see `relay.ts`) when a local page server is running. */
   readonly origin: string;
-  /** Whether the page's origin hosts the local server's `/relay` and `/loopback` endpoints; defaults to true. When false (static hosting such as GitHub Pages), requests go directly from the browser without a relay or loopback bridge. */
+  /** Whether the page's origin hosts a `/relay` proxy; defaults to true. When false (static hosting such as GitHub Pages), requests go directly from the browser without a relay. */
   readonly hasRelay?: boolean;
+  /** Whether the page's origin also hosts `/gw/<port>` and `/loopback/<port>` local bridges; defaults to `hasRelay` (`false` on hosted Anthropic-only relays such as Cloudflare Pages). */
+  readonly hasGateway?: boolean;
   /** Exact mode: the prompt (when there is one) and the typed flags are the CLI's whole argument list, and the shim environment, the typed variables and the credential its whole environment, with none of the page's own options, defaults or resumption. */
   readonly exact?: boolean;
   /** The page hosts the run as an Agent SDK host does: standard input stays open, and the prompt and every later message go to it as stream-json lines in place of an argument. In the default mode the page asks for that input (`--input-format stream-json`) and for its permission requests (`--permission-prompt-tool stdio`); in exact mode the typed flags must. Not with a terminal. */
@@ -460,6 +468,7 @@ export function buildScenario({
   sessionId,
   origin,
   hasRelay = true,
+  hasGateway = hasRelay,
   terminal,
   exact = false,
   sdkHost = false,
@@ -467,6 +476,7 @@ export function buildScenario({
   const customRelay = options.relayUrl ?? "";
   const effectiveRelayOrigin = customRelay !== "" ? customRelay : origin;
   const effectiveHasRelay = hasRelay || customRelay !== "";
+  const effectiveHasGateway = hasGateway || customRelay !== "";
   const hosted = sdkHost && terminal === undefined;
   const enableBrowserOpener = terminal !== undefined && effectiveHasRelay && !exact;
   // A hosted run's messages go to its standard input, never into its arguments.
@@ -500,12 +510,8 @@ export function buildScenario({
     cwd: "/work",
     ...(options.minutes === undefined ? {} : { timeoutMs: options.minutes * MS_PER_MINUTE }),
     ...(terminal === undefined ? {} : { tty: { ...terminal } }),
-    ...(effectiveHasRelay
-      ? {
-          relay: `${effectiveRelayOrigin}${RELAY_PREFIX}`,
-          loopback: bridgeBase(effectiveRelayOrigin),
-        }
-      : {}),
+    ...(effectiveHasRelay ? { relay: `${effectiveRelayOrigin}${RELAY_PREFIX}` } : {}),
+    ...(effectiveHasGateway ? { loopback: bridgeBase(effectiveRelayOrigin) } : {}),
     ...(hosted ? { stdin: "open" as const } : {}),
   };
 }

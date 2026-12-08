@@ -44,8 +44,10 @@ export interface AppProps {
       }>
     | undefined
   >;
-  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  /** Whether the page's origin hosts a `/relay` proxy; defaults to true. */
   readonly hasRelay?: boolean;
+  /** Whether the page's origin also hosts `/gw/<port>` and `/loopback/<port>` bridges; defaults to `hasRelay`. */
+  readonly hasGateway?: boolean;
   /** Running build and release metadata embedded in the page, shown in the header. */
   readonly appVersion?: AppVersionInfo;
   /** Checks whether a newer build has been deployed; omitted when update polling is off. */

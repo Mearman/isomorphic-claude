@@ -504,6 +504,24 @@ describe("buildScenario", () => {
     expect(scenario.env["BROWSER"]).toBe("/usr/bin/browser-open");
     expect(scenario.files["/usr/bin/browser-open"]).toBe("#!shim\n");
   });
+
+  it("includes relay without loopback and refuses gateway when hasRelay is true and hasGateway is false", () => {
+    expect(validateOptions(options({}), { hasRelay: true, hasGateway: false })).toEqual({
+      ok: false,
+      message:
+        "the loopback gateway needs the local page server; enter an API key or choose signIn",
+    });
+
+    const hosted = buildScenario({
+      ...real("oauthToken"),
+      origin: "https://isomorphic-claude.pages.dev",
+      hasRelay: true,
+      hasGateway: false,
+    });
+    expect(hosted.relay).toBe("https://isomorphic-claude.pages.dev/relay");
+    expect(hosted.loopback).toBeUndefined();
+    expect(hosted.env["CLAUDE_CODE_OAUTH_TOKEN"]).toBe(CANARY);
+  });
 });
 
 describe("codeFromSearch", () => {

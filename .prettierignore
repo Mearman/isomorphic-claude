@@ -3,3 +3,4 @@ dist
 extract
 node_modules
 storybook-static
+.wrangler

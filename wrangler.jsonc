@@ -1,0 +1,8 @@
+{
+  "compatibility_date": "2026-12-08",
+  "name": "isomorphic-claude",
+  "observability": {
+    "enabled": true,
+  },
+  "pages_build_output_dir": "./apps/browser/dist/cf-pages",
+}

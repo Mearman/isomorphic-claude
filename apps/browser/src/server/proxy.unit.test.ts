@@ -13,6 +13,7 @@ import { isProviderError } from "providers-contract/errors.ts";
 import { createRemoteProvider } from "provider-remote/client.ts";
 import { connect } from "provider-remote/websocket-transport.ts";
 import { startSandboxAgent } from "sandbox-agent/src/agent.ts";
+import { isRelayUrl, relayedLocation, relayTarget } from "claude-runtime/host/relay.ts";
 import {
   AGENT_REFUSAL,
   agentTarget,
@@ -24,13 +25,10 @@ import {
   isGatewayUrl,
   isPageRequest,
   isRelayed,
-  isRelayUrl,
   isSameOrigin,
   proxyToGateway,
   refuse,
-  relayedLocation,
   relayPolicyFrom,
-  relayTarget,
   type RelayPolicy,
 } from "./proxy.ts";
 

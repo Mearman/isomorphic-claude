@@ -16,12 +16,14 @@ import {
   isAnthropicHost,
   isLoopbackName,
   isUnder,
+  originOf,
   RELAY_HEADER,
   RELAY_PREFIX,
   RELAY_REDIRECT,
   RELAYED_LOCATION,
-  RELAY_SCHEMES,
-  type RelayScheme,
+  relayedLocation,
+  relayTarget,
+  type RelayTarget,
 } from "claude-runtime/host/relay.ts";
 import { isIsolationHeader } from "./isolation.ts";
 
@@ -390,50 +392,6 @@ export function relayPolicyFrom(
   return { hosts: settings.RELAY_HOSTS, anyHost: settings.RELAY_ANY_HOST === "1" };
 }
 
-/** Where a host relay request goes: the scheme, the host and port, and the path with any query. */
-export interface RelayTarget {
-  readonly scheme: RelayScheme;
-  /** The host as an address's hostname spells it, with brackets around an IPv6 address. */
-  readonly host: string;
-  /** The port, or undefined for the scheme's own. */
-  readonly port: number | undefined;
-  readonly path: string;
-}
-
-/** A relay request: the scheme, the authority, then an optional path or query. */
-const RELAY_URL = new RegExp(`^${RELAY_PREFIX}/(https?)/([^/?#]+)([/?].*)?$`, "u");
-
-/** Whether a request URL belongs to the host relay, so a malformed one is refused and not served as a file. */
-export function isRelayUrl(url: string): boolean {
-  return url === RELAY_PREFIX || url.startsWith(`${RELAY_PREFIX}/`);
-}
-
-/**
- * The target of a request URL of the form `/relay/<scheme>/<authority><path>`, or `undefined` when it is not one: an authority must be a host with an optional port and nothing else (no user name, password or path), as a URL parser reads it back.
- */
-export function relayTarget(url: string): RelayTarget | undefined {
-  const match = RELAY_URL.exec(url);
-  const [, scheme, authority, rest] = match ?? [];
-  if (scheme === undefined || authority === undefined) return undefined;
-  const carried = RELAY_SCHEMES.find((known) => known === scheme);
-  if (carried === undefined) return undefined;
-  let parsed: URL;
-  try {
-    parsed = new URL(`${carried}://${authority}`);
-  } catch {
-    return undefined;
-  }
-  if (parsed.host !== authority.toLowerCase() || parsed.hostname === "") return undefined;
-  const path = rest ?? "/";
-
-  return {
-    scheme: carried,
-    host: parsed.hostname,
-    port: parsed.port === "" ? undefined : Number(parsed.port),
-    path: path.startsWith("?") ? `/${path}` : path,
-  };
-}
-
 /** The port an `http` address means when it names none. */
 const HTTP_PORT = 80;
 /** The port an `https` address means when it names none. */
@@ -459,11 +417,6 @@ export const RELAY_REFUSAL = `refused: ${RELAY_PREFIX}/<scheme>/<host> reaches A
 export function refuseRelay(response: ServerResponse): void {
   response.writeHead(FORBIDDEN, { "content-type": "text/plain; charset=utf-8" });
   response.end(RELAY_REFUSAL);
-}
-
-/** The origin a target names, such as `https://api.anthropic.com` or `http://127.0.0.1:8080`. */
-export function originOf(target: Readonly<RelayTarget>): string {
-  return `${target.scheme}://${target.host}${target.port === undefined ? "" : `:${String(target.port)}`}`;
 }
 
 /**
@@ -506,24 +459,6 @@ export function isServerItself(
   const port = target.port ?? (target.scheme === "https" ? HTTPS_PORT : HTTP_PORT);
 
   return serverPort !== undefined && isLoopbackName(target.host) && port === serverPort;
-}
-
-/**
- * A reply's `location` as the page must follow it: an address the relay carries is rewritten to its relay path, read against the address that was asked for, so a redirect stays on the page's origin; any other is left as it is.
- */
-export function relayedLocation(location: string, target: Readonly<RelayTarget>): string {
-  const asked = new URL(target.path, originOf(target));
-  let next: URL;
-  try {
-    next = new URL(location, asked);
-  } catch {
-    return location;
-  }
-  const scheme = next.protocol.slice(0, -1);
-
-  return RELAY_SCHEMES.some((carried) => carried === scheme)
-    ? `${RELAY_PREFIX}/${scheme}/${next.host}${next.pathname}${next.search}`
-    : location;
 }
 
 /** Request headers the relay never forwards: the page's own origin and storage (the API refuses a browser origin it has not been told to allow), hop-by-hop headers and anything the browser adds about where the request came from. */

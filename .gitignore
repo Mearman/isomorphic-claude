@@ -8,5 +8,6 @@ extract
 .eslintcache
 coverage/
 test-results/
+.wrangler/
 .env
 .env.*

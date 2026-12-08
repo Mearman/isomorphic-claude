@@ -16,8 +16,10 @@ export interface CredentialControlProps {
   readonly credential: Credential;
   /** Called with the part a person changed. */
   readonly onChange: (patch: Partial<Credential>) => void;
-  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  /** Whether the page's origin hosts `/relay` endpoints; defaults to true. */
   readonly hasRelay?: boolean;
+  /** Whether the page's origin also hosts `/gw` loopback gateways; defaults to `hasRelay`. */
+  readonly hasGateway?: boolean;
   /** Whether an instant credential test is currently running. */
   readonly testing?: boolean;
   /** Latest instant credential test result, shown beside the control. */
@@ -55,11 +57,12 @@ export function CredentialControl({
   credential,
   onChange,
   hasRelay = true,
+  hasGateway = hasRelay,
   testing = false,
   testResult = null,
   onTest,
 }: CredentialControlProps): ReactElement {
-  const selectableKinds = hasRelay || credential.kind === "gateway" ? KINDS : DIRECT_KINDS;
+  const selectableKinds = hasGateway || credential.kind === "gateway" ? KINDS : DIRECT_KINDS;
   const resultColor =
     testResult?.kind === "ok"
       ? "var(--mantine-color-success)"

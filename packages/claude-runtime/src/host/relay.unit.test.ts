@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isAnthropicHost, isLoopbackName, isUnder, relayAddress } from "./relay.ts";
+import {
+  isAnthropicHost,
+  isAnthropicTarget,
+  isLoopbackName,
+  isUnder,
+  RELAY_MODE_LOCAL,
+  RELAY_MODE_REMOTE,
+  relayAddress,
+  relayTarget,
+} from "./relay.ts";
 
 const RELAY = "http://127.0.0.1:18795/relay";
 
@@ -46,5 +55,22 @@ describe("relayAddress", () => {
     expect(relayAddress(RELAY, "https://user:secret@example.com/p")).toBe(
       `${RELAY}/https/example.com/p`,
     );
+  });
+});
+
+describe("isAnthropicTarget and relay mode constants", () => {
+  it("accepts default-port https targets on Anthropic hosts and exposes mode header values", () => {
+    const ok = relayTarget("/relay/https/api.anthropic.com/v1/messages");
+    const withPort = relayTarget("/relay/https/api.anthropic.com:8443/v1/messages");
+    const plainHttp = relayTarget("/relay/http/api.anthropic.com/v1/messages");
+    const thirdParty = relayTarget("/relay/https/example.com/v1/messages");
+
+    expect(ok).toBeDefined();
+    expect(ok !== undefined && isAnthropicTarget(ok)).toBe(true);
+    expect(withPort !== undefined && isAnthropicTarget(withPort)).toBe(false);
+    expect(plainHttp !== undefined && isAnthropicTarget(plainHttp)).toBe(false);
+    expect(thirdParty !== undefined && isAnthropicTarget(thirdParty)).toBe(false);
+    expect(RELAY_MODE_LOCAL).toBe("1");
+    expect(RELAY_MODE_REMOTE).toBe("remote");
   });
 });

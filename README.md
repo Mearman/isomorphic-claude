@@ -35,6 +35,18 @@ HOST=127.0.0.1 PORT=18795 PAGE_DIR=apps/browser/dist/page BUNDLE_DIR=apps/browse
 
 `pnpm start` is a convenience script for a personal setup that pairs an SSH tunnel to a remote gateway (`ssh -N -L 127.0.0.1:18081:127.0.0.1:8081 spark`) with the standalone server (`PORT` and `GATEWAY_LOCAL_PORT` override the local ports). Run `pnpm start --dry-run` to inspect the exact commands without starting them.
 
+### Cloudflare Pages (hosted Anthropic relay)
+
+To build and deploy the static bundle with a same-origin Cloudflare Pages `/relay` Worker (so Anthropic API keys, `claude setup-token` OAuth tokens, and bearer tokens work without direct-browser CORS rejections or a custom **relay url**):
+
+```sh
+pnpm run build:cf-pages    # writes apps/browser/dist/cf-pages (with _worker.js, _headers, _routes.json)
+wrangler pages project create isomorphic-claude --production-branch main --force  # first time only
+wrangler pages deploy apps/browser/dist/cf-pages --project-name isomorphic-claude --branch main
+```
+
+Cloudflare Pages sets `x-claude-relay: remote` alongside cross-origin isolation headers: same-origin requests under `/relay/https/<anthropic-host>` proxy to Anthropic hosts (`anthropic.com`, `claude.ai`, `claude.com`) over HTTPS, while loopback `/gw` gateways and `/loopback` bridges remain disabled (use the local server or configure a custom **relay url** in **Advanced** for those). By contrast, purely static hosts such as GitHub Pages omit `x-claude-relay` and send direct browser requests unless a custom **relay url** is configured.
+
 ## Terms and sharing
 
 Anthropic's terms bar reverse engineering, decompiling, or duplicating its services and require the Claude Code binary to be unmodified and run as published when offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning a published release into a browser bundle sits inside that restriction, so:

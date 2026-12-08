@@ -17,7 +17,7 @@ import {
 } from "isobox/capabilities.ts";
 import { createIsobox } from "isobox/isobox.ts";
 import type { FsaDirectoryHandle } from "isobox/index.ts";
-import { detectRelay, ensureCrossOriginIsolation } from "./isolation.ts";
+import { detectRelayCapabilities, ensureCrossOriginIsolation } from "./isolation.ts";
 import { createPageLister, createPageLoader } from "./latest/loader.ts";
 import { createPageSession } from "./persistence.ts";
 import { resolveThemeVariables, theme } from "./theme.ts";
@@ -65,9 +65,9 @@ if (!(await ensureCrossOriginIsolation())) {
     return createPageSession({ id: name, fs: box.fs });
   };
   const initialStorage: SessionStorageKind = wantsOpfs && (await supportsOpfs()) ? "opfs" : "idb";
-  const [session, hasRelay] = await Promise.all([
+  const [session, relay] = await Promise.all([
     openStored(sessionName, initialStorage),
-    detectRelay(),
+    detectRelayCapabilities(),
   ]);
   const appVersion = appVersionSchema.parse(rawAppVersion);
   const checkForUpdate = createUpdateChecker({ current: appVersion });
@@ -109,7 +109,8 @@ if (!(await ensureCrossOriginIsolation())) {
           }}
           session={session}
           openSession={async (name, storage = initialStorage) => openStored(name, storage)}
-          hasRelay={hasRelay}
+          hasRelay={relay.hasRelay}
+          hasGateway={relay.hasGateway}
           appVersion={appVersion}
           checkForUpdate={checkForUpdate}
           applyUpdate={(target) => {

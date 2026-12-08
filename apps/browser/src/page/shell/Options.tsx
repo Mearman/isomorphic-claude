@@ -50,8 +50,10 @@ export interface OptionsProps {
     readonly error?: string;
     readonly onChange: (patch: Partial<CodeChoice>) => void;
   };
-  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  /** Whether the page's origin hosts `/relay` endpoints; defaults to true. */
   readonly hasRelay?: boolean;
+  /** Whether the page's origin also hosts `/gw` loopback gateways; defaults to `hasRelay`. */
+  readonly hasGateway?: boolean;
   /** Custom relay URL override rendered in the advanced panel when provided or editable. */
   readonly relayUrl?: string;
   /** Called when the person edits the custom relay URL. */
@@ -105,10 +107,12 @@ function describeMachineNote({
   machine,
   credential,
   hasRelay,
+  hasGateway,
 }: Readonly<{
   machine: OptionsProps["machine"];
   credential: OptionsProps["credential"];
   hasRelay: boolean;
+  hasGateway: boolean;
 }>): string {
   const kind = machine?.settings.kind;
   const workspaceNote =
@@ -117,11 +121,16 @@ function describeMachineNote({
       : kind === "local"
         ? "No real shell, git, node or network: the CLI reads and edits your chosen local directory at /work."
         : "No real shell, git, node or network: the CLI sees only the files on the right.";
-  const hostingNote = hasRelay
-    ? ""
-    : credential?.settings.kind === "signIn"
-      ? " Static hosting: requests go directly from this browser, and Anthropic's OAuth endpoints disallow cross-origin requests; /login and claude auth login require the local page server."
-      : " Static hosting: requests to Anthropic go directly from this browser with your API key.";
+  let hostingNote = "";
+  if (hasRelay && !hasGateway) {
+    hostingNote =
+      " Hosted Anthropic relay: requests to Anthropic go through this site's same-origin /relay endpoint; local loopback gateways require the local page server or a custom relay URL.";
+  } else if (!hasRelay) {
+    hostingNote =
+      credential?.settings.kind === "signIn"
+        ? " Static hosting: requests go directly from this browser, and Anthropic's OAuth endpoints disallow cross-origin requests; /login and claude auth login require the local page server."
+        : " Static hosting: requests to Anthropic go directly from this browser with your API key.";
+  }
 
   return `${workspaceNote} Each message is a new process that resumes the conversation.${hostingNote}`;
 }
@@ -234,6 +243,7 @@ export function Options({
   machine,
   code,
   hasRelay = true,
+  hasGateway = hasRelay,
   relayUrl,
   onRelayUrlChange,
   advancedToggles,
@@ -242,7 +252,7 @@ export function Options({
   const nonDefaultCount = countNonDefaultAdvanced({ options, relayUrl });
   const [advancedOpen, setAdvancedOpen] = useState(() => nonDefaultCount > 0);
   const showGateway = credential === undefined || credential.settings.kind === "gateway";
-  const machineNote = describeMachineNote({ machine, credential, hasRelay });
+  const machineNote = describeMachineNote({ machine, credential, hasRelay, hasGateway });
 
   return (
     <Paper withBorder radius="md" p="xs">
@@ -253,6 +263,7 @@ export function Options({
               credential={credential.settings}
               onChange={credential.onChange}
               hasRelay={hasRelay}
+              hasGateway={hasGateway}
               {...(credential.testing === undefined ? {} : { testing: credential.testing })}
               {...(credential.testResult === undefined
                 ? {}

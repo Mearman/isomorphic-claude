@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
+import { RELAY_HEADER, RELAY_MODE_REMOTE } from "claude-runtime/host/relay.ts";
 import {
   clearBunfsInWorker,
   detectRelay,
+  detectRelayCapabilities,
   ensureChunkServiceWorker,
   ensureCrossOriginIsolation,
   registerBunfsWithWorker,
@@ -218,10 +219,42 @@ describe("detectRelay", () => {
       .mockResolvedValue(new Response(null, { status: 200, headers: { [RELAY_HEADER]: "1" } }));
 
     expect(await detectRelay({ base: "/isomorphic-claude/", fetcher })).toBe(true);
-    expect(fetcher).toHaveBeenCalledWith("/isomorphic-claude/", {
-      method: "HEAD",
-      cache: "no-store",
-    });
+    expect(
+      await detectRelay({
+        base: "/isomorphic-claude/",
+        fetcher: async () =>
+          Promise.resolve(
+            new Response(null, { status: 200, headers: { [RELAY_HEADER]: RELAY_MODE_REMOTE } }),
+          ),
+      }),
+    ).toBe(true);
+  });
+
+  it("distinguishes local full-relay mode from remote Anthropic-only mode", async () => {
+    expect(
+      await detectRelayCapabilities({
+        base: "/",
+        fetcher: async () =>
+          Promise.resolve(new Response(null, { status: 200, headers: { [RELAY_HEADER]: "1" } })),
+      }),
+    ).toEqual({ hasRelay: true, hasGateway: true });
+
+    expect(
+      await detectRelayCapabilities({
+        base: "/",
+        fetcher: async () =>
+          Promise.resolve(
+            new Response(null, { status: 200, headers: { [RELAY_HEADER]: RELAY_MODE_REMOTE } }),
+          ),
+      }),
+    ).toEqual({ hasRelay: true, hasGateway: false });
+
+    expect(
+      await detectRelayCapabilities({
+        base: "/",
+        fetcher: async () => Promise.resolve(new Response(null, { status: 200 })),
+      }),
+    ).toEqual({ hasRelay: false, hasGateway: false });
   });
 
   it("returns false when the header is absent or the probe throws", async () => {

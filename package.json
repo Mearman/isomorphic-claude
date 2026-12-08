@@ -53,6 +53,7 @@
   "private": true,
   "scripts": {
     "build:bundle": "pnpm --filter claude-browser run build:bundle",
+    "build:cf-pages": "pnpm --filter claude-browser run build:cf-pages",
     "build:page": "pnpm --filter claude-browser run build:page",
     "build:pages": "pnpm --filter claude-browser run build:pages",
     "build:storybook": "pnpm --filter claude-browser run build:storybook",

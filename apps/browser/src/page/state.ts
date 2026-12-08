@@ -97,8 +97,10 @@ export interface State {
   readonly options: Options;
   /** The key or token the next message runs with, or the gateway. Held here only: it is never stored with the session and a reload clears it. */
   readonly credential: Credential;
-  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; false under static hosting such as GitHub Pages. */
+  /** Whether the page's origin hosts a `/relay` proxy; false under static hosting such as GitHub Pages. */
   readonly hasRelay: boolean;
+  /** Whether the page's origin hosts local `/gw` and `/loopback` bridges; false on hosted Anthropic-only relays and static hosting. */
+  readonly hasGateway: boolean;
   /** The credentials the CLI wrote for itself (see `held.ts` in the runtime), by held name, as the last run that ended left them: given to every run and held here only, like the credential, so they are never stored with the session or on a machine and a reload clears them. A run that is stopped before it ends hands back nothing, so what it changed of them is not kept. */
   readonly held: Files;
   /** Which machine the next message's tools work on: the one in memory, or a sandbox agent with its port and token. Held here only, like the credential: it is never stored with the session and a reload clears it. */
@@ -168,21 +170,23 @@ export const DEFAULT_DRAFT = "Read /work/a.txt and tell me its second line.";
 /** How many characters of the first error a final status shows. */
 const ERROR_LIMIT = 160;
 
-/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). When `hasRelay` is false (static hosting with no local page server) and no valid custom `relayUrl` is supplied, the page defaults to an Anthropic API key with no local gateway model override. */
+/** The state of a page that has not been used, on the Claude Code version the address names (the default choice without one). When `hasGateway` is false (hosted Anthropic-only relay or static hosting) and no valid custom `relayUrl` is supplied, the page defaults to an Anthropic API key with no local gateway model override. */
 export function initialState({
   code = defaultCode,
   name = "default",
   hasRelay = true,
+  hasGateway = hasRelay,
   storage,
   relayUrl = "",
 }: Readonly<{
   code?: CodeChoice;
   name?: string;
   hasRelay?: boolean;
+  hasGateway?: boolean;
   storage?: SessionStorageKind;
   relayUrl?: string;
 }> = {}): State {
-  const effectiveHasRelay = hasRelay || normalizeRelayUrl(relayUrl) !== null;
+  const effectiveHasGateway = hasGateway || normalizeRelayUrl(relayUrl) !== null;
 
   return {
     name,
@@ -193,11 +197,12 @@ export function initialState({
     draft: DEFAULT_DRAFT,
     options: {
       ...defaultOptions,
-      ...(effectiveHasRelay ? {} : { model: "" }),
+      ...(effectiveHasGateway ? {} : { model: "" }),
       ...(relayUrl === "" ? {} : { relayUrl }),
     },
-    credential: effectiveHasRelay ? noCredential : { kind: "apiKey", value: "" },
+    credential: effectiveHasGateway ? noCredential : { kind: "apiKey", value: "" },
     hasRelay,
+    hasGateway,
     held: {},
     machine: storage === undefined ? memoryMachine : { ...memoryMachine, storage },
     code,
@@ -331,6 +336,7 @@ function send(state: State, origin: string, session: string | undefined): State 
     credential: state.credential,
     exact: state.exact,
     hasRelay: state.hasRelay,
+    hasGateway: state.hasGateway,
   });
   if (!checked.ok) return { ...state, status: checked.message };
   const machine = machineOf(state.machine, checked.value.relayUrl ?? origin);
@@ -365,6 +371,7 @@ function send(state: State, origin: string, session: string | undefined): State 
           sessionId: state.sessionId,
           origin,
           hasRelay: state.hasRelay,
+          hasGateway: state.hasGateway,
           exact: state.exact,
           sdkHost: hosted,
           ...(state.interactive ? { terminal: TERMINAL_SIZE } : {}),

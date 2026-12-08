@@ -1,4 +1,4 @@
-import { RELAY_HEADER } from "claude-runtime/host/relay.ts";
+import { RELAY_HEADER, RELAY_MODE_LOCAL, RELAY_MODE_REMOTE } from "claude-runtime/host/relay.ts";
 
 /** Session storage key that guards against a reload loop if a browser still does not isolate after the service worker activates. */
 const RELOAD_MARKER = "isomorphic-claude:coi-reload";
@@ -274,16 +274,34 @@ export interface DetectRelayOptions {
   readonly fetcher?: typeof fetch;
 }
 
+/** Server relay and loopback gateway capabilities advertised on `x-claude-relay`. */
+export interface RelayCapabilities {
+  readonly hasRelay: boolean;
+  readonly hasGateway: boolean;
+}
+
 /**
- * Checks whether the page's origin is served by the local page server (which sets `x-claude-relay: 1`), using a `HEAD` request to the base URL so static hosts answer 200 without logging a 4xx console error.
+ * Probes the page's origin with a `HEAD` request to detect whether it exposes an Anthropic `/relay` proxy and whether local `/gw` loopback gateways are available.
  */
-export async function detectRelay(options: Readonly<DetectRelayOptions> = {}): Promise<boolean> {
+export async function detectRelayCapabilities(
+  options: Readonly<DetectRelayOptions> = {},
+): Promise<RelayCapabilities> {
   const { base = import.meta.env.BASE_URL, fetcher = window.fetch.bind(window) } = options;
   try {
     const response = await fetcher(basePrefix(base), { method: "HEAD", cache: "no-store" });
+    const mode = response.headers.get(RELAY_HEADER);
+    if (mode === RELAY_MODE_LOCAL) return { hasRelay: true, hasGateway: true };
+    if (mode === RELAY_MODE_REMOTE) return { hasRelay: true, hasGateway: false };
 
-    return response.headers.get(RELAY_HEADER) === "1";
+    return { hasRelay: false, hasGateway: false };
   } catch {
-    return false;
+    return { hasRelay: false, hasGateway: false };
   }
+}
+
+/**
+ * Checks whether the page's origin serves any `/relay` endpoint (either local `"1"` or hosted `"remote"`), using a `HEAD` request to the base URL so static hosts answer 200 without logging a 4xx console error.
+ */
+export async function detectRelay(options: Readonly<DetectRelayOptions> = {}): Promise<boolean> {
+  return (await detectRelayCapabilities(options)).hasRelay;
 }

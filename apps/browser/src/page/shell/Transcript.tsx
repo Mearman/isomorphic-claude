@@ -53,8 +53,10 @@ export interface TranscriptProps {
   readonly running: boolean;
   /** Optional in-pane banner (such as download/patching progress or sign-in links) rendered above the conversation. */
   readonly banner?: ReactNode;
-  /** Whether the page's origin hosts the local server's `/relay` and `/gw` endpoints; defaults to true. */
+  /** Whether the page's origin hosts `/relay` endpoints; defaults to true. */
   readonly hasRelay?: boolean;
+  /** Whether the page's origin also hosts `/gw` loopback gateways; defaults to `hasRelay`. */
+  readonly hasGateway?: boolean;
   /** Called when a starter prompt pill in the empty-state card is clicked. */
   readonly onSelectPrompt?: (prompt: string) => void;
 }
@@ -112,11 +114,23 @@ const Item = memo(ItemView);
 /** Onboarding card shown before the first message when no banner is displayed. */
 function EmptyState({
   hasRelay,
+  hasGateway,
   onSelectPrompt,
 }: Readonly<{
   hasRelay: boolean;
+  hasGateway: boolean;
   onSelectPrompt?: (prompt: string) => void;
 }>): ReactElement {
+  let guidance =
+    "Static hosting mode: enter your Anthropic API key below to send requests directly from this browser. Interactive /login requires a local relay server, which is unavailable here.";
+  if (hasRelay && hasGateway) {
+    guidance =
+      "Authenticate below using the local gateway, an Anthropic API key, an OAuth token, or interactive Terminal mode for /login (which requires this local relay).";
+  } else if (hasRelay) {
+    guidance =
+      "Hosted Anthropic relay: authenticate below with an Anthropic API key, a Setup token (OAuth), a bearer token, or Terminal mode for /login. Configure a custom relay URL in Advanced for a local gateway.";
+  }
+
   return (
     <Paper id="empty-state" withBorder radius="md" p="md">
       <Stack gap="sm">
@@ -124,9 +138,7 @@ function EmptyState({
           Start a conversation
         </Title>
         <Text size="sm" c="dimmed">
-          {hasRelay
-            ? "Authenticate below using the local gateway, an Anthropic API key, an OAuth token, or interactive Terminal mode for /login (which requires this local relay)."
-            : "Static hosting mode: enter your Anthropic API key below to send requests directly from this browser. Interactive /login requires a local relay server, which is unavailable here."}
+          {guidance}
         </Text>
         <Stack gap="xs">
           <Text size="xs" fw={EMPTY_LABEL_WEIGHT} c="dimmed">
@@ -214,6 +226,7 @@ export function Transcript({
   running,
   banner = null,
   hasRelay = true,
+  hasGateway = hasRelay,
   onSelectPrompt,
 }: TranscriptProps): ReactElement {
   const box = useRef<HTMLDivElement>(null);
@@ -243,6 +256,7 @@ export function Transcript({
       {showEmpty ? (
         <EmptyState
           hasRelay={hasRelay}
+          hasGateway={hasGateway}
           {...(onSelectPrompt === undefined ? {} : { onSelectPrompt })}
         />
       ) : null}

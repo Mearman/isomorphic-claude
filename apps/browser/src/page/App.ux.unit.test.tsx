@@ -144,6 +144,24 @@ describe("App UX workflows", () => {
     expect(window.__SCENARIO?.env["ANTHROPIC_API_KEY"]).toBe("sk-throwaway-loopback-gateway");
   });
 
+  it("hides Local gateway on hosted Anthropic relays while routing runs through same-origin /relay", async () => {
+    renderApp({ hasRelay: true, hasGateway: false });
+    expect(document.getElementById("credential-kind")?.getAttribute("data-value")).toBe("apiKey");
+    expect(document.getElementById("gateway")).toBeNull();
+
+    await userEvent.click(document.getElementById("credential-kind") ?? document.body);
+    expect(screen.queryByRole("option", { name: "Local gateway" })).toBeNull();
+    const oauthOption = await screen.findByRole("option", { name: "Setup token (OAuth)" });
+    await userEvent.click(oauthOption);
+
+    setFieldValue(document.getElementById("credential"), "sk-ant-oat01-hosted");
+    await clickSend();
+
+    expect(window.__SCENARIO?.relay).toBe(`${window.location.origin}/relay`);
+    expect(window.__SCENARIO?.loopback).toBeUndefined();
+    expect(window.__SCENARIO?.env["CLAUDE_CODE_OAUTH_TOKEN"]).toBe("sk-ant-oat01-hosted");
+  });
+
   it("shows the app version in the header and auto-reloads on a clean idle tab when updated", async () => {
     const checkForUpdate = vi.fn(async () => Promise.resolve(nextVersion));
     const applyUpdate = vi.fn(() => undefined);

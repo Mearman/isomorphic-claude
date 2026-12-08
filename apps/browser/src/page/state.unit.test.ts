@@ -617,6 +617,21 @@ describe("static hosting without a local relay", () => {
     expect(state.run).toBeNull();
     expect(state.status).toBe("the relay address must be a valid http or https URL");
   });
+
+  it("defaults to apiKey with /relay and omits loopback on hosted Anthropic-only relays", () => {
+    const state = apply(
+      initialState({ hasRelay: true, hasGateway: false }),
+      { type: "code-start" },
+      { type: "code-done", result: loadedResult },
+      { type: "credential", patch: { kind: "oauthToken", value: "sk-ant-oat01-hosted" } },
+      { type: "send", origin: "https://isomorphic-claude.pages.dev" },
+    );
+
+    expect(state.options.model).toBe("");
+    expect(state.run?.scenario.relay).toBe("https://isomorphic-claude.pages.dev/relay");
+    expect(state.run?.scenario.loopback).toBeUndefined();
+    expect(state.run?.scenario.env["CLAUDE_CODE_OAUTH_TOKEN"]).toBe("sk-ant-oat01-hosted");
+  });
 });
 
 describe("credential and model switching hygiene", () => {

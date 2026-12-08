@@ -252,4 +252,57 @@ describe("testCredential", () => {
       },
     );
   });
+
+  it("routes Anthropic credentials via /relay on hosted relays while refusing loopback gateways", async () => {
+    const fetchImpl = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>(async () =>
+      Promise.resolve(new Response(JSON.stringify({ data: [{ id: "m1" }] }), { status: 200 })),
+    );
+
+    const oauthResult = await testCredential({
+      credential: { kind: "oauthToken", value: "sk-ant-oat01-hosted" },
+      gatewayPort: "18081",
+      origin: "https://isomorphic-claude.pages.dev",
+      hasRelay: true,
+      hasGateway: false,
+      hasHeldSignIn: false,
+      fetchImpl,
+    });
+    expect(oauthResult).toEqual({ kind: "ok", summary: "Credential accepted (1 model)" });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://isomorphic-claude.pages.dev/relay/https/api.anthropic.com/v1/models",
+      {
+        method: "GET",
+        headers: {
+          "anthropic-version": "2023-06-01",
+          Authorization: "Bearer sk-ant-oat01-hosted",
+          "anthropic-beta": "oauth-2025-04-20",
+        },
+      },
+    );
+
+    const hostedGateway = await testCredential({
+      credential: { kind: "gateway", value: "" },
+      gatewayPort: "18081",
+      origin: "https://isomorphic-claude.pages.dev",
+      hasRelay: true,
+      hasGateway: false,
+      hasHeldSignIn: false,
+      fetchImpl,
+    });
+    expect(hostedGateway).toEqual({
+      kind: "error",
+      summary: "Loopback gateway requires the local page server",
+    });
+
+    const hostedSignIn = await testCredential({
+      credential: { kind: "signIn", value: "" },
+      gatewayPort: "18081",
+      origin: "https://isomorphic-claude.pages.dev",
+      hasRelay: true,
+      hasGateway: false,
+      hasHeldSignIn: false,
+    });
+    expect(hostedSignIn.kind).toBe("info");
+    expect(hostedSignIn.detail).toContain("code");
+  });
 });

@@ -71,6 +71,7 @@ export function App({
   onPickDirectory,
   onRestoreDirectory,
   hasRelay,
+  hasGateway,
   appVersion,
   checkForUpdate,
   applyUpdate,
@@ -82,6 +83,7 @@ export function App({
       ...(initialStorage === undefined ? {} : { storage: initialStorage }),
       ...(firstSession === undefined ? {} : { name: firstSession.id }),
       ...(hasRelay === undefined ? {} : { hasRelay }),
+      ...(hasGateway === undefined ? {} : { hasGateway }),
       relayUrl: readStoredRelayUrl(),
     }),
   );
@@ -109,8 +111,9 @@ export function App({
     readonly run: number;
     readonly url: string;
   } | null>(null);
-  const effectiveHasRelay =
-    state.hasRelay || normalizeRelayUrl(state.options.relayUrl ?? "") !== null;
+  const hasCustomRelay = normalizeRelayUrl(state.options.relayUrl ?? "") !== null;
+  const effectiveHasRelay = state.hasRelay || hasCustomRelay;
+  const effectiveHasGateway = state.hasGateway || hasCustomRelay;
   const [cacheSummary, setCacheSummary] = useState<OpfsCacheSummary | null>(null);
   const [clearingCache, setClearingCache] = useState(false);
   const [turnBaseline, setTurnBaseline] = useState<Files | null>(null);
@@ -162,13 +165,21 @@ export function App({
       gatewayPort: state.options.gateway,
       origin: window.location.origin,
       hasRelay: state.hasRelay,
+      hasGateway: state.hasGateway,
       hasHeldSignIn: Object.keys(state.held).length > 0,
       ...(state.options.relayUrl === undefined ? {} : { relayUrl: state.options.relayUrl }),
     });
     if (credentialTestNumber.current !== mine) return;
     setCredentialTestResult(result);
     setTestingCredential(false);
-  }, [state.credential, state.options.gateway, state.options.relayUrl, state.hasRelay, state.held]);
+  }, [
+    state.credential,
+    state.options.gateway,
+    state.options.relayUrl,
+    state.hasRelay,
+    state.hasGateway,
+    state.held,
+  ]);
   useEffect(() => {
     if (loadingStage === null) return undefined;
     const startedAt = Date.now();
@@ -391,6 +402,7 @@ export function App({
         credential: state.credential,
         exact: state.exact,
         hasRelay: state.hasRelay,
+        hasGateway: state.hasGateway,
       }).ok ||
       typeof machineOf(state.machine, machineOrigin) === "string"
     ) {
@@ -523,6 +535,7 @@ export function App({
             turns={state.turns}
             running={running}
             hasRelay={effectiveHasRelay}
+            hasGateway={effectiveHasGateway}
             onSelectPrompt={(prompt) => {
               dispatch({ type: "draft", value: prompt });
             }}
@@ -793,6 +806,7 @@ export function App({
               },
             }}
             hasRelay={effectiveHasRelay}
+            hasGateway={effectiveHasGateway}
           />
           <RawOutput turns={state.turns.slice(state.newestRun)} />
         </>

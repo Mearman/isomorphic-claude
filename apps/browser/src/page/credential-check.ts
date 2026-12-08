@@ -23,6 +23,8 @@ export interface CredentialCheckInput {
   readonly gatewayPort: string;
   readonly origin: string;
   readonly hasRelay: boolean;
+  /** Whether the active origin (or custom relay) also serves local `/gw/<port>` gateways; defaults to `hasRelay`. */
+  readonly hasGateway?: boolean;
   readonly hasHeldSignIn: boolean;
   /** Optional custom relay origin overriding `origin` and enabling relay-backed checks on static hosts. */
   readonly relayUrl?: string;
@@ -147,6 +149,7 @@ export async function testCredential(
     input.fetchImpl ?? (async (target: string, init?: RequestInit) => fetch(target, init));
   const cleanOrigin = cleanRelay ?? trimOrigin(origin);
   const effectiveHasRelay = hasRelay || cleanRelay !== null;
+  const effectiveHasGateway = (input.hasGateway ?? hasRelay) || cleanRelay !== null;
 
   if (credential.kind === "signIn") {
     if (hasHeldSignIn) {
@@ -157,6 +160,14 @@ export async function testCredential(
         kind: "error",
         summary: "In-browser /login requires a relay server",
         detail: "Anthropic's OAuth endpoints disallow cross-origin requests from static hosting.",
+      };
+    }
+    if (!effectiveHasGateway) {
+      return {
+        kind: "info",
+        summary: "Ready for /login in Terminal mode",
+        detail:
+          "Paste the sign-in code when prompted; loopback callbacks require the local page server.",
       };
     }
 
@@ -172,7 +183,7 @@ export async function testCredential(
         summary: `Gateway port must be between ${String(MIN_PORT)} and ${String(MAX_PORT)}`,
       };
     }
-    if (!effectiveHasRelay) {
+    if (!effectiveHasGateway) {
       return { kind: "error", summary: "Loopback gateway requires the local page server" };
     }
 

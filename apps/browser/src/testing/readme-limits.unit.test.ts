@@ -31,13 +31,13 @@ import { startSandboxAgent } from "sandbox-agent/src/agent.ts";
 import { BUNDLE_FACTS } from "../../e2e/bundle-facts/facts.ts";
 import { createPageSession } from "../page/persistence.ts";
 import { initialState } from "../page/state.ts";
+import { relayTarget } from "claude-runtime/host/relay.ts";
 import {
   DEFAULT_RELAY_POLICY,
   handleRelay,
   isPageRequest,
   isRelayed,
   isServerItself,
-  relayTarget,
 } from "../server/proxy.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");

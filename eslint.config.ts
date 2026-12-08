@@ -42,6 +42,7 @@ export default defineConfig([
       "**/node_modules",
       "**/coverage",
       "**/test-results",
+      "**/.wrangler",
       "pnpm-lock.yaml",
     ],
   },
