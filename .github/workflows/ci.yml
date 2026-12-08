@@ -343,35 +343,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.sha }}
-        run: |
-          commit=$(git rev-parse --short HEAD)
-          built_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          {
-            echo "APP_COMMIT=$commit"
-            echo "APP_BUILT_AT=$built_at"
-          } >> "$GITHUB_ENV"
-          release_tsv=$(gh release view --repo "$GH_REPO" --json tagName,url,publishedAt --jq '[.tagName, .url, .publishedAt] | @tsv' 2>/dev/null || true)
-          if [ -n "$release_tsv" ]; then
-            IFS=$'\t' read -r tag url published <<< "$release_tsv"
-            if [ -n "$tag" ]; then
-              obj_type=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.type' 2>/dev/null || true)
-              target_sha=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha' 2>/dev/null || true)
-              if [ "$obj_type" = "tag" ] && [ -n "$target_sha" ]; then
-                target_sha=$(gh api "repos/$GH_REPO/git/tags/$target_sha" --jq '.object.sha' 2>/dev/null || true)
-              fi
-              if [ "$target_sha" = "$HEAD_SHA" ]; then
-                version="$tag"
-              else
-                version="${tag}+${commit}"
-              fi
-              {
-                echo "APP_VERSION=$version"
-                echo "APP_TAG=$tag"
-                echo "APP_RELEASE_URL=$url"
-                echo "APP_RELEASED_AT=$published"
-              } >> "$GITHUB_ENV"
-            fi
-          fi
+        run: .github/scripts/resolve-release-metadata.sh
       - run: pnpm run build:pages
         env:
           # A project site is served from /<repository>/; a fork sets this to its own repository name.
@@ -398,6 +370,50 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Builds and deploys the Cloudflare Pages bundle and same-origin Anthropic relay Worker (apps/browser/dist/cf-pages) on pushes to main once CLOUDFLARE_API_TOKEN is configured.
+  cloudflare-pages-deploy:
+    name: Deploy Cloudflare Pages
+    needs: [release]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: cloudflare-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    environment:
+      name: cloudflare-pages
+      url: https://isomorphic-claude.pages.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Resolve release metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: .github/scripts/resolve-release-metadata.sh
+      - run: pnpm run build:cf-pages
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_ACCOUNT_ID: b4f39c6169bd174f910c6c52da3b5985
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN secret is not configured; skipping Cloudflare Pages deploy."
+            exit 0
+          fi
+          npx --yes wrangler@4.169.1 pages deploy apps/browser/dist/cf-pages --project-name isomorphic-claude --branch main
 
   # A single stable target aggregating every job that runs on every pull request, so a job can be added, renamed or split without changing the repository's settings. if: always() so it still runs and fails when a needed job failed or was cancelled.
   required-checks:

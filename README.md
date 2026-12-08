@@ -47,6 +47,8 @@ wrangler pages deploy apps/browser/dist/cf-pages --project-name isomorphic-claud
 
 Cloudflare Pages sets `x-claude-relay: remote` alongside cross-origin isolation headers: same-origin requests under `/relay/https/<anthropic-host>` proxy to Anthropic hosts (`anthropic.com`, `claude.ai`, `claude.com`) over HTTPS, while loopback `/gw` gateways and `/loopback` bridges remain disabled (use the local server or configure a custom **relay url** in **Advanced** for those). By contrast, purely static hosts such as GitHub Pages omit `x-claude-relay` and send direct browser requests unless a custom **relay url** is configured.
 
+When a `CLOUDFLARE_API_TOKEN` repository secret (`Account > Cloudflare Pages: Edit` on the target Cloudflare account) is configured, [.github/workflows/ci.yml](.github/workflows/ci.yml) automatically builds and deploys `apps/browser/dist/cf-pages` to Cloudflare Pages on pushes to `main`.
+
 ## Terms and sharing
 
 Anthropic's terms bar reverse engineering, decompiling, or duplicating its services and require the Claude Code binary to be unmodified and run as published when offered in a product (the consumer and commercial terms and the Claude Code legal and compliance page). Turning a published release into a browser bundle sits inside that restriction, so:
