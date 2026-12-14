@@ -508,6 +508,11 @@
       "status": "unsupported",
       "test": "apps/browser/e2e/bundle-facts/facts.ts"
     },
+    "CLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
+    },
     "CLAUDE_CODE_DEBUG_LOGS_DIR": {
       "evidence": "observed",
       "note": "The log file is written to the in-browser fs provider (packages/node-shims/src fs shim).",
@@ -533,6 +538,11 @@
       "evidence": "observed",
       "status": "passthrough",
       "test": "apps/browser/e2e/effect-cases/exact-mode.ts"
+    },
+    "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES": {
+      "evidence": "observed",
+      "status": "passthrough",
+      "test": "apps/browser/e2e/terminal-cases/cases.ts"
     },
     "CLAUDE_CODE_DISABLE_AGENT_VIEW": {
       "evidence": "observed",
@@ -2202,6 +2212,11 @@
       "evidence": "observed",
       "status": "settable",
       "test": "apps/browser/e2e/effect-cases/batch-3.ts"
+    },
+    "--allow-account-switch": {
+      "evidence": "observed",
+      "status": "settable",
+      "test": "apps/browser/e2e/effect-cases/sign-in.ts"
     },
     "--allow-dangerously-skip-permissions": {
       "evidence": "observed",

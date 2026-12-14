@@ -14,6 +14,10 @@ const SUBAGENT_HELD_MS = 75_000;
 const GOAL_SETTLE_MS = 10_000;
 /** How long the terminal is left out of focus: past the three minutes after which the CLI writes a recap. */
 const AWAY_MS = 200_000;
+/** How long the background subagent waits before finishing, past the 30 s progress-summary timer. */
+const SUMMARY_SUBAGENT_SLEEP_S = 35;
+/** How long the terminal waits for the background subagent to complete past the 30 s summary timer. */
+const AGENT_SUMMARY_WAIT_MS = 50_000;
 
 /** How many lines the long reply has: several screens of them. */
 const LONG_REPLY_LINES = 120;
@@ -805,6 +809,58 @@ export const TERMINAL_CASES: readonly TerminalCase[] = [
       screens["away"]?.includes("recap:") === true
         ? "a recap was written while the terminal was out of focus"
         : undefined,
+  },
+  {
+    kind: "effect",
+    covers: ["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"],
+    // A background subagent completes a fast step so its transcript reaches three messages and then sleeps past the 30 s summary timer; without the variable the CLI asks for a 3-5 word summary, and with it set to 1 the subagent finishes without any summary request.
+    env: "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES=1",
+    plan: ({ toolNames, results }: Readonly<StepContext>): Step | undefined => {
+      if (toolNames.includes("Agent")) {
+        return results.length === 0
+          ? {
+              tool: "Agent",
+              input: {
+                description: "probe",
+                prompt: "run two bash steps",
+                subagent_type: "general-purpose",
+                run_in_background: true,
+              },
+            }
+          : undefined;
+      }
+      if (results.length === 0) {
+        return {
+          tool: "Bash",
+          input: { command: "echo subagent-step-1", description: "first step" },
+        };
+      }
+      if (results.length === 1) {
+        return {
+          tool: "Bash",
+          // Run a command first so Claude Code does not reject a standalone `sleep` before sending waits to Monitor.
+          input: {
+            command: `echo subagent-wait-start; sleep ${String(SUMMARY_SUBAGENT_SLEEP_S)} && echo subagent-step-2`,
+            description: "wait past summary timer",
+          },
+        };
+      }
+
+      return undefined;
+    },
+    steps: [MESSAGE, { kind: "pause", ms: AGENT_SUMMARY_WAIT_MS }],
+    stops: true,
+    shows: ({ requests }: Readonly<TerminalView>): string | undefined => {
+      const finished = requests.some(
+        (request) =>
+          request.resultIsError !== true && request.result?.includes("subagent-step-2") === true,
+      );
+      const summarized = requests.some((request) => request.messageText.includes("3-5 words"));
+
+      return finished && !summarized
+        ? "the background subagent finished without a progress-summary request"
+        : undefined;
+    },
   },
   ...SIGN_IN_TERMINAL_CASES,
 ];

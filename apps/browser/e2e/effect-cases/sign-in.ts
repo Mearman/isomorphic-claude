@@ -26,6 +26,11 @@ const FEDERATION =
 /** The Anthropic configuration directory the profile limit writes, under the working directory the page keeps. */
 export const PROFILE_DIR = "/work/probe-anthropic";
 
+/** An isolated config directory and counter file for testing `customHeadersHelper` TTL refresh without affecting other runs' settings. */
+const CUSTOM_HEADERS_CONFIG_DIR = "/work/probe-custom-headers-config";
+const CUSTOM_HEADERS_STATE = "/work/probe-custom-headers-count";
+const COUNTING_HEADERS_HELPER = `n=$(cat ${CUSTOM_HEADERS_STATE} 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${CUSTOM_HEADERS_STATE}; printf '{"x-probe-run":"run-%d"}\\n' "$n"`;
+
 /** A federation profile, as the Workload Identity Federation reference lays one out (`configs/<profile>.json`), whose identity token is a file beside it. */
 const PROFILE = JSON.stringify({
   version: "1.0",
@@ -263,6 +268,61 @@ export const SIGN_IN_CASES: readonly EffectCase[] = [
         request.body.system.includes("cc_project=claude_proj_01AGywKHzK4dLWfJb3YPgiup"),
       )
         ? "the signed-in model request carried the named attribution project"
+        : undefined,
+  },
+  {
+    covers: ["CLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS"],
+    since: "2.1.341",
+    // Without the TTL override, customHeadersHelper caches headers for five minutes; setting the TTL to 1 ms refreshes them in the background once stale so later model requests carry a new header value.
+    setup: {
+      plan: ({ results }: Readonly<StepContext>): Step | undefined =>
+        results.length === 0
+          ? {
+              tool: "Write",
+              input: {
+                file_path: `${CUSTOM_HEADERS_CONFIG_DIR}/settings.json`,
+                content: JSON.stringify({ customHeadersHelper: COUNTING_HEADERS_HELPER }),
+              },
+            }
+          : undefined,
+    },
+    env: `CLAUDE_CONFIG_DIR=${CUSTOM_HEADERS_CONFIG_DIR}\nCLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS=1`,
+    plan: ({ results }: Readonly<StepContext>): Step | undefined =>
+      results.length === 0
+        ? {
+            tool: "Bash",
+            input: { command: "echo step; sleep 1", description: "wait past 1 ms TTL" },
+          }
+        : results.length === 1
+          ? { tool: "Bash", input: { command: "echo step", description: "next request" } }
+          : undefined,
+    shows: (view: Readonly<RunView>): string | undefined => {
+      const seen = new Set(
+        messages(view)
+          .map((request) => request.headers["x-probe-run"])
+          .filter((value): value is string => value !== undefined),
+      );
+
+      return seen.size > 1 && [...seen].every((value) => value.startsWith("run-"))
+        ? "the customHeadersHelper ran again once its headers had expired"
+        : undefined;
+    },
+  },
+  {
+    covers: ["--allow-account-switch"],
+    since: "2.1.341",
+    signedIn: true,
+    signIn: true,
+    firstParty: true,
+    exact: true,
+    flags: "-p --output-format stream-json --verbose --continue --allow-account-switch",
+    features: { tengu_gleaming_frog: true },
+    // The setup run starts a conversation with an API key while the rollout flag is enabled, recording `ANTHROPIC_API_KEY` as its owner; continuing as the signed-in claude.ai account succeeds only when `--allow-account-switch` is present.
+    setup: { onCaseMock: true, flags: "-p" },
+    shows: (view: Readonly<RunView>): string | undefined =>
+      view.status === "exit 0" &&
+      bearing(view, SIGNED_IN_TOKEN).some((request) => request.messageCount > 1)
+        ? "the claude.ai sign-in continued the API-key session with --allow-account-switch"
         : undefined,
   },
 ];
