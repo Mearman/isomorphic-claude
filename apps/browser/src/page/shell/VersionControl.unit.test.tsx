@@ -70,6 +70,13 @@ describe("VersionControl", () => {
     expect(document.getElementById("version-compat")?.getAttribute("data-compat")).toBe(
       "untested-older",
     );
+    cleanup();
+
+    renderControl({ code: { ...defaultCode, version: "2.1.346" } });
+    expect(document.getElementById("version-compat")?.getAttribute("data-compat")).toBe(
+      "known-broken",
+    );
+    expect(document.getElementById("version-compat")?.textContent).toContain("known incompatible");
   });
 
   it("still shows a chosen version the registry has not listed", async () => {

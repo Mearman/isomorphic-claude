@@ -23,6 +23,14 @@ describe("CLAUDE_VERSIONS", () => {
       compareSemver(CLAUDE_VERSIONS.minTested, CLAUDE_VERSIONS.latestTested),
     ).toBeLessThanOrEqual(0);
   });
+
+  it("records AOT-compiled releases 2.1.339 through 2.1.346 as known-broken while keeping 2.1.337 latestTested", () => {
+    expect(CLAUDE_VERSIONS.latestTested).toBe("2.1.337");
+    for (const version of ["2.1.339", "2.1.340", "2.1.341", "2.1.345", "2.1.346"]) {
+      expect(classifyClaudeVersion(version)).toMatchObject({ status: "known-broken" });
+      expect(describeVersionCompatibility(version)).toContain("known incompatible");
+    }
+  });
 });
 
 describe("parseSemver and compareSemver", () => {
