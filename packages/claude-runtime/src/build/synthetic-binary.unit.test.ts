@@ -247,5 +247,98 @@ describe("buildSyntheticBinary and extractBunModules", () => {
       expect(graph.modules.map((m) => m.name)).toEqual(["/$bunfs/root/legacy.js"]);
       expect(new TextDecoder().decode(graph.modules[0]?.bytes)).toBe("export const legacy = true;");
     });
+
+    it("rejects an executable whose entry module has zero bytes of embedded JavaScript", () => {
+      const zeroEntry = buildSyntheticBinary({
+        layout: "elf-section",
+        modules: [
+          { name: "/$bunfs/root/cli", contents: "" },
+          { name: "/$bunfs/root/readme.md", contents: "# doc", loader: 5, format: "none" },
+        ],
+      });
+      const message = failure(zeroEntry);
+      expect(message).toContain("/$bunfs/root/cli");
+      expect(message).toContain("zero bytes of embedded JavaScript");
+    });
+
+    it.each(["elf-section", "macho-arm64"] as const)(
+      "rejects a %s executable carrying a BUNAOT01 AOT payload",
+      (layout) => {
+        const encoder = new TextEncoder();
+        const pad = new Uint8Array(16_376);
+        const aot = encoder.encode("BUNAOT01nativecode");
+        const cliName = encoder.encode("/$bunfs/root/cli");
+        const nameOffset = pad.length + aot.length;
+        const contentsOffset = nameOffset + cliName.length + 1;
+        const tableOffset = contentsOffset + 1;
+        const recordBytes = 52;
+        const byteCount = tableOffset + recordBytes;
+        const payload = new Uint8Array(byteCount + OFFSETS_BYTES + TRAILER_BYTES);
+        payload.set(pad, 0);
+        payload.set(aot, pad.length);
+        payload.set(cliName, nameOffset);
+        const view = new DataView(payload.buffer);
+        view.setUint32(tableOffset, nameOffset, true);
+        view.setUint32(tableOffset + 4, cliName.length, true);
+        view.setUint32(tableOffset + 8, contentsOffset, true);
+        view.setUint32(tableOffset + 12, 0, true);
+        payload[tableOffset + 48] = 1;
+        payload[tableOffset + 49] = 1;
+        payload[tableOffset + 50] = 1;
+        view.setBigUint64(byteCount, BigInt(byteCount), true);
+        view.setUint32(byteCount + MODULES_OFFSET_FIELD, tableOffset, true);
+        view.setUint32(byteCount + MODULES_LENGTH_FIELD, recordBytes, true);
+        view.setUint32(byteCount + ENTRY_FIELD, 0, true);
+        payload.set(encoder.encode(BUN_TRAILER), byteCount + OFFSETS_BYTES);
+
+        const base = buildSyntheticBinary({ layout, modules: [] });
+        const trailerPos = base.lastIndexOf(10);
+        const sectionPrefixEnd = trailerPos + 1 - TRAILER_BYTES - OFFSETS_BYTES;
+        const wrapped = new Uint8Array(
+          sectionPrefixEnd + payload.length + (base.length - trailerPos - 1),
+        );
+        wrapped.set(base.subarray(0, sectionPrefixEnd), 0);
+        wrapped.set(payload, sectionPrefixEnd);
+        wrapped.set(base.subarray(trailerPos + 1), sectionPrefixEnd + payload.length);
+
+        const wrappedView = new DataView(wrapped.buffer);
+        if (layout === "macho-arm64") {
+          const bunSectionSize = 8 + payload.length;
+          const cmdStart = 32 + (72 + 80);
+          wrappedView.setBigUint64(cmdStart + 24, BigInt(bunSectionSize), true);
+          wrappedView.setBigUint64(cmdStart + 40, BigInt(bunSectionSize), true);
+          wrappedView.setBigUint64(cmdStart + 72 + 40, BigInt(bunSectionSize), true);
+          wrappedView.setBigUint64(sectionPrefixEnd - 8, BigInt(payload.length), true);
+        } else {
+          const shoff = Number(wrappedView.getBigUint64(40, true));
+          const delta = payload.length - (OFFSETS_BYTES + TRAILER_BYTES);
+          wrappedView.setBigUint64(40, BigInt(shoff + delta), true);
+          const bunHeader = shoff + delta + 64;
+          const strHeader = bunHeader + 64;
+          wrappedView.setBigUint64(bunHeader + 32, BigInt(8 + payload.length), true);
+          wrappedView.setBigUint64(
+            strHeader + 24,
+            BigInt(Number(wrappedView.getBigUint64(strHeader + 24, true)) + delta),
+            true,
+          );
+          wrappedView.setBigUint64(sectionPrefixEnd - 8, BigInt(payload.length), true);
+        }
+
+        expect(failure(wrapped)).toContain("BUNAOT01");
+
+        // Also ensure an AOT section without a valid trailer still fails with the BUNAOT01 message.
+        wrapped[sectionPrefixEnd + payload.length - 2] = 0x21;
+        expect(failure(wrapped)).toContain("BUNAOT01");
+      },
+    );
+
+    it("does not falsely reject a JavaScript module whose source mentions BUNAOT01", () => {
+      const binary = buildSyntheticBinary({
+        layout: "elf-section",
+        modules: [{ name: "/$bunfs/root/cli", contents: 'export const tag = "BUNAOT01";' }],
+      });
+      const graph = extractBunGraph(binary);
+      expect(new TextDecoder().decode(graph.modules[0]?.bytes)).toContain("BUNAOT01");
+    });
   });
 });

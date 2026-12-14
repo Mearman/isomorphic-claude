@@ -89,6 +89,11 @@ const U64_BYTES = 8;
 const TRAILER_BYTES = new TextEncoder().encode(BUN_TRAILER);
 const FORMATS: readonly BunModuleFormat[] = ["none", "esm", "cjs"];
 const BUNFS_PREFIX = "/$bunfs/";
+const BUN_AOT_MAGIC = "BUNAOT01";
+const BUN_AOT_BYTES = new TextEncoder().encode(BUN_AOT_MAGIC);
+const AOT_HEADER_SCAN_LIMIT = 262_144;
+const BUN_AOT_ERROR =
+  "this release uses Bun AOT native compilation (BUNAOT01) with zero embedded JavaScript, so it cannot run in the browser on node-shims";
 
 const MACHO_MAGIC_64 = 0xfeedfacf;
 const MACHO_HEADER_BYTES = 32;
@@ -183,12 +188,36 @@ function hasTrailerEndingAt(bytes: Uint8Array, end: number): boolean {
   return TRAILER_BYTES.every((byte, index) => bytes[start + index] === byte);
 }
 
+/** Decoded graph together with the payload bounds needed for AOT checks. */
+interface DecodedGraph {
+  readonly graph: BunGraph;
+  readonly base: number;
+  readonly tableOffset: number;
+}
+
+/** Whether the first non-zero bytes in `[start, end)` start with Bun's AOT image magic (`BUNAOT01`). */
+function hasBunAotHeader(bytes: Uint8Array, start: number, end: number): boolean {
+  if (start < 0 || start >= end || end > bytes.length) {
+    return false;
+  }
+  const scanLimit = Math.min(end, start + AOT_HEADER_SCAN_LIMIT);
+  let cursor = start;
+  while (cursor < scanLimit && bytes[cursor] === 0) {
+    cursor += 1;
+  }
+  if (cursor + BUN_AOT_BYTES.length > end) {
+    return false;
+  }
+
+  return BUN_AOT_BYTES.every((byte, index) => bytes[cursor + index] === byte);
+}
+
 /** Reads a module graph out of `bytes` under one candidate `layout`. */
 function tryReadGraphWithLayout(
   bytes: Uint8Array,
   trailerEnd: number,
   layout: Readonly<BunLayout>,
-): BunGraph {
+): DecodedGraph {
   const offsetsStart = trailerEnd - TRAILER_BYTES.length - layout.offsetsBytes;
   requireRange(bytes.length, offsetsStart, layout.offsetsBytes, "the Offsets struct");
   const view = viewOf(bytes);
@@ -243,32 +272,57 @@ function tryReadGraphWithLayout(
     );
   }
 
-  return { modules, entryPointId };
+  return { graph: { modules, entryPointId }, base, tableOffset };
 }
 
-/** Reads a module graph out of `bytes`, trying each layout in {@link BUN_LAYOUTS} while preserving the primary layout's diagnostics when none match. */
-function readGraph(bytes: Uint8Array, trailerEnd: number): BunGraph {
+/** Throws {@link BunExtractError} when a section payload begins with the `BUNAOT01` header. */
+function throwIfSectionAot(bytes: Uint8Array, trailerEnd: number, sectionStart?: number): void {
+  if (sectionStart !== undefined && hasBunAotHeader(bytes, sectionStart + U64_BYTES, trailerEnd)) {
+    throw new BunExtractError(BUN_AOT_ERROR);
+  }
+}
+
+/** Decodes the module graph out of `bytes`, trying each layout in {@link BUN_LAYOUTS} while preserving the primary layout's diagnostics when none match. */
+function decodeGraph(bytes: Uint8Array, trailerEnd: number, sectionStart?: number): DecodedGraph {
   if (!hasTrailerEndingAt(bytes, trailerEnd)) {
+    throwIfSectionAot(bytes, trailerEnd, sectionStart);
     throw new BunExtractError("the Bun trailer is missing where the payload should end");
   }
   let primaryError: unknown;
   for (const [index, layout] of BUN_LAYOUTS.entries()) {
     try {
-      const graph = tryReadGraphWithLayout(bytes, trailerEnd, layout);
+      const decoded = tryReadGraphWithLayout(bytes, trailerEnd, layout);
       if (
         index > 0 &&
-        graph.modules.length > 0 &&
-        !graph.modules.some((module) => module.name.startsWith(BUNFS_PREFIX))
+        decoded.graph.modules.length > 0 &&
+        !decoded.graph.modules.some((module) => module.name.startsWith(BUNFS_PREFIX))
       ) {
         continue;
       }
 
-      return graph;
+      return decoded;
     } catch (error) {
       primaryError ??= error;
     }
   }
+  throwIfSectionAot(bytes, trailerEnd, sectionStart);
   throw primaryError;
+}
+
+/** Reads a module graph out of `bytes` and ensures it embeds JavaScript rather than an AOT-compiled native image or an empty entry module. */
+function readGraph(bytes: Uint8Array, trailerEnd: number, sectionStart?: number): BunGraph {
+  const decoded = decodeGraph(bytes, trailerEnd, sectionStart);
+  if (hasBunAotHeader(bytes, decoded.base, decoded.base + decoded.tableOffset)) {
+    throw new BunExtractError(BUN_AOT_ERROR);
+  }
+  const entry = decoded.graph.modules[decoded.graph.entryPointId];
+  if (decoded.graph.modules.length > 0 && entry?.bytes.length === 0) {
+    throw new BunExtractError(
+      `the entry module ${entry.name} has zero bytes of embedded JavaScript (compiled or bytecode-only executables cannot run in the browser on node-shims)`,
+    );
+  }
+
+  return decoded.graph;
 }
 
 /** The graph of one thin Mach-O image, found through its load commands to the `__BUN` segment's section. */
@@ -302,7 +356,7 @@ function readMachO(image: Uint8Array): BunGraph {
           const length = readU64(view, at + SECTION_SIZE, "the __BUN section size");
           requireRange(image.length, offset, length, "the __BUN section");
 
-          return readGraph(image, offset + length);
+          return readGraph(image, offset + length, offset);
         }
       }
     }
@@ -334,8 +388,8 @@ function fatImages(binary: Uint8Array, wide: boolean): readonly Uint8Array[] {
   return images;
 }
 
-/** The end of the payload in an ELF file's `.bun` section, or `undefined` when the file has no such section. */
-function elfSectionEnd(binary: Uint8Array): number | undefined {
+/** The `.bun` section bounds in an ELF file, or `undefined` when the file has no such section. */
+function elfSection(binary: Uint8Array): { offset: number; size: number } | undefined {
   const view = viewOf(binary);
   const sectionTable = readU64(view, ELF_SHOFF, "the ELF section header table offset");
   const entrySize = view.getUint16(ELF_SHENTSIZE, true);
@@ -370,7 +424,7 @@ function elfSectionEnd(binary: Uint8Array): number | undefined {
       const size = readU64(view, header + SECTION_HEADER_SIZE, "the .bun section size");
       requireRange(binary.length, offset, size, "the .bun section");
 
-      return offset + size;
+      return { offset, size };
     }
   }
 
@@ -383,9 +437,9 @@ function readElf(binary: Uint8Array): BunGraph {
     throw new BunExtractError("only 64-bit little-endian ELF files are supported");
   }
   requireRange(binary.length, 0, ELF_HEADER_BYTES, "the ELF header");
-  const sectionEnd = elfSectionEnd(binary);
-  if (sectionEnd !== undefined) {
-    return readGraph(binary, sectionEnd);
+  const section = elfSection(binary);
+  if (section !== undefined) {
+    return readGraph(binary, section.offset + section.size, section.offset);
   }
   if (hasTrailerEndingAt(binary, binary.length)) {
     return readGraph(binary, binary.length);
@@ -406,7 +460,7 @@ function isElf(binary: Uint8Array): boolean {
  * Reads the embedded module graph of a Bun standalone executable.
  * @param binary - The whole executable: a thin or fat 64-bit Mach-O, or a 64-bit little-endian ELF file.
  * @returns The modules in table order and the entry point's index. A module's bytes are views onto `binary`.
- * @throws BunExtractError when the file is not one of those formats, holds no Bun payload, ends it with an unknown trailer, uses a module table layout other than 52-byte records, or has any offset outside the file.
+ * @throws BunExtractError when the file is not one of those formats, holds no Bun payload, ends it with an unknown trailer, uses a module table layout other than 52-byte or 36-byte records, has any offset outside the file, uses Bun AOT native compilation (`BUNAOT01`), or has a zero-byte entry module.
  */
 export function extractBunGraph(binary: Uint8Array): BunGraph {
   if (binary.length < FAT_HEADER_BYTES) {

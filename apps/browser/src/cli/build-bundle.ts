@@ -47,7 +47,7 @@ function extractFirst(): { graph: BunGraph; executable: string; source: string }
       failures.push(`${candidate.path} (${candidate.source}): ${error.message}`);
     }
   }
-  throw new Error(`no Claude Code executable has a recognised layout:\n${failures.join("\n")}`);
+  throw new Error(`no usable Claude Code executable found:\n${failures.join("\n")}`);
 }
 
 /** Runs the build and prints its report. */

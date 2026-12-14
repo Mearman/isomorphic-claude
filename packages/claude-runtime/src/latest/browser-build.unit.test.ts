@@ -105,6 +105,20 @@ describe("buildInBrowser", () => {
     expect(failure).toMatchObject({ name: "StageError", stage: "bundle" });
   });
 
+  it("fails with an extract StageError when the entry module has zero bytes even with expectedVersion", async () => {
+    const failure = await buildInBrowser({
+      binary: binary(""),
+      esbuild: build,
+      layout: fixture.layout,
+      expectedVersion: "2.1.346",
+    }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(StageError);
+    expect(failure).toMatchObject({ name: "StageError", stage: "extract" });
+    expect(failure instanceof Error ? failure.message : "").toContain(
+      "zero bytes of embedded JavaScript",
+    );
+  });
+
   it("fails with a bundle StageError when esbuild itself fails", async () => {
     const failure = await buildInBrowser({
       binary: binary('const b = { VERSION:"1.0.0" };'),
