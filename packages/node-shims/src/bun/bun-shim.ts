@@ -40,6 +40,12 @@ export interface SpawnOptions {
   readonly stdin?: StdioMode;
   readonly stdout?: StdioMode;
   readonly stderr?: StdioMode;
+  /** Kills the process with `killSignal` once it has run this long, in milliseconds. */
+  readonly timeout?: number;
+  /** The signal a timeout or an abort sends. Default SIGTERM. */
+  readonly killSignal?: NodeJS.Signals | number;
+  /** Kills the process with `killSignal` when it aborts. */
+  readonly signal?: AbortSignal;
 }
 
 /** A standard stream of a process `Bun.spawn` started: a web stream with Bun's way of reading it whole. */
@@ -52,6 +58,8 @@ export interface Subprocess {
   readonly exited: Promise<number>;
   /** The exit code, or null while the process runs. */
   readonly exitCode: number | null;
+  /** The signal that ended the process, or null while it runs or when it exited by itself. */
+  readonly signalCode: string | null;
   kill: (signal?: NodeJS.Signals | number) => boolean;
   readonly stdout: SubprocessOutput | null;
   readonly stderr: SubprocessOutput | null;
@@ -213,7 +221,16 @@ function spawn(command: readonly string[] | SpawnOptions, options: SpawnOptions 
     env: merged.env,
     ...(merged.argv0 === undefined ? {} : { argv0: merged.argv0 }),
     stdio: [stdio(merged.stdin), stdio(merged.stdout), stdio(merged.stderr)],
+    timeout: merged.timeout,
+    killSignal: merged.killSignal,
+    signal: merged.signal,
   });
+  // Node's spawn emits an AbortError when its signal fires, where Bun reports only the exit; any other error stays as uncaught as it is with no listener.
+  if (merged.signal !== undefined) {
+    child.on("error", (error: Error) => {
+      if (error.name !== "AbortError") throw error;
+    });
+  }
   const exited = new Promise<number>((resolve) => {
     child.on("close", (code: number | null) => {
       resolve(code ?? 1);
@@ -238,6 +255,9 @@ function spawn(command: readonly string[] | SpawnOptions, options: SpawnOptions 
           },
     get exitCode() {
       return child.exitCode;
+    },
+    get signalCode() {
+      return child.signalCode;
     },
   };
 }

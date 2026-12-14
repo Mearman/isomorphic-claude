@@ -97,6 +97,27 @@ describe("the Bun global", () => {
     expect(text).toBe("hi");
   });
 
+  it("kills a spawned process with killSignal once its timeout passes, as Bun does", async () => {
+    const child = bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 30000)"], {
+      timeout: 200,
+      killSignal: "SIGINT",
+    });
+    await child.exited;
+
+    expect(child.signalCode).toBe("SIGINT");
+  });
+
+  it("kills a spawned process when its abort signal fires, as Bun does", async () => {
+    const controller = new AbortController();
+    const child = bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 30000)"], {
+      signal: controller.signal,
+    });
+    controller.abort();
+    await child.exited;
+
+    expect(child.signalCode).toBe("SIGTERM");
+  });
+
   it("defaults isStandaloneExecutable to false and ant to absent until BunInit provides them", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (input: unknown, init?: RequestInit) => {

@@ -30,6 +30,12 @@ export interface SpawnOptions extends RunOptions {
   argv0?: string | undefined;
   /** Runs the command line through a shell, as Node does: `true` is `/bin/sh`, a string names the shell, and the command and its arguments are joined with spaces into the one line it is given with `-c`. Claude Code starts its hook commands this way. */
   shell?: boolean | string | undefined;
+  /** Kills the program with `killSignal` once it has run this long, in milliseconds, as Node's `spawn` does. Zero or unset: never. */
+  timeout?: number | undefined;
+  /** The signal a timeout, an abort or an exceeded `maxBuffer` of `execFile` sends. Default SIGTERM. */
+  killSignal?: string | number | undefined;
+  /** Kills the program with `killSignal` when it aborts, and emits an `AbortError` as Node's `spawn` does; one already aborted stops the program before it starts. */
+  signal?: AbortSignal | undefined;
 }
 
 /** The result of `spawnSync`. When the program could not be started, `status` is null and `error` is set. */
@@ -213,6 +219,16 @@ function isArgumentList(value: unknown): value is readonly string[] {
   return Array.isArray(value);
 }
 
+/** What Node's `spawn` emits when its abort signal fires: an error named `AbortError` with the code `ABORT_ERR`. */
+class AbortError extends Error {
+  readonly code = "ABORT_ERR";
+
+  constructor() {
+    super("The operation was aborted");
+    this.name = "AbortError";
+  }
+}
+
 /** The shell Node runs a command line through when `shell` is `true`. */
 const DEFAULT_SHELL = "/bin/sh";
 
@@ -324,6 +340,22 @@ export function spawn(
     },
   );
   registerChild(pid, (name) => child.kill(name));
+  const killSignal = options.killSignal ?? "SIGTERM";
+  const timer =
+    options.timeout !== undefined && options.timeout > 0
+      ? setTimeout(() => {
+          child.kill(killSignal);
+        }, options.timeout)
+      : undefined;
+  const abort = options.signal;
+  const onAbort = (): void => {
+    child.kill(killSignal);
+    child.emit("error", new AbortError());
+  };
+  if (abort !== undefined) {
+    if (abort.aborted) globalThis.process.nextTick(onAbort);
+    else abort.addEventListener("abort", onAbort, { once: true });
+  }
   // The parent may close its descriptors as soon as the spawn call returns, while the program runs later: the child keeps its own copy of each, as on a real system.
   const outFd = descriptorOf(options.stdio, 1);
   const errFd = descriptorOf(options.stdio, 2);
@@ -331,6 +363,8 @@ export function spawn(
   const errFile = errFd === undefined ? undefined : fdDuplicateWriter(errFd);
   const end = (code: number | null, signal: string | null): void => {
     finished = true;
+    clearTimeout(timer);
+    abort?.removeEventListener("abort", onAbort);
     forgetChild(pid);
     child.stdout?.push(null);
     child.stderr?.push(null);
@@ -536,10 +570,6 @@ class Capture {
 
 /** The options of `execFile` and `exec` beyond those of `spawn`. */
 export interface ExecOptions extends SpawnOptions {
-  /** Kills the program with `killSignal` once it has run this long, in milliseconds. Zero or unset: never. */
-  timeout?: number | undefined;
-  /** The signal a timeout or an exceeded `maxBuffer` sends. Default SIGTERM. */
-  killSignal?: string | number | undefined;
   /** The most bytes of either output channel kept; the program is killed past it. Default one mebibyte. */
   maxBuffer?: number | undefined;
 }
@@ -573,7 +603,8 @@ export function execFile(
   const callback = [second, third, fourth].find(
     (value): value is ExecCallback => typeof value === "function",
   );
-  const child = spawn(command, args, options);
+  // The timeout is this function's own, so that it knows the program was killed for it.
+  const child = spawn(command, args, { ...options, timeout: undefined });
   const out = new Capture();
   const err = new Capture();
   const maxBuffer = options.maxBuffer ?? DEFAULT_MAX_BUFFER;

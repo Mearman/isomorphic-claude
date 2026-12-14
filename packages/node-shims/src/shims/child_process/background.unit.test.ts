@@ -183,6 +183,46 @@ describe("a program that runs on its own", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it("kills a program with killSignal once its timeout passes, as Node's spawn does", async () => {
+    const child = spawn("sleep", ["30"], { cwd: root, timeout: 200, killSignal: "SIGINT" });
+
+    expect(await exited(child)).toEqual([null, "SIGINT"]);
+  });
+
+  it("leaves a program that ends within its timeout alone", async () => {
+    const child = spawn("true", [], { cwd: root, timeout: 30_000 });
+
+    expect(await exited(child)).toEqual([0, null]);
+  });
+
+  it("kills a program when its abort signal fires and reports an AbortError, as Node's spawn does", async () => {
+    const controller = new AbortController();
+    const child = spawn("sleep", ["30"], { cwd: root, signal: controller.signal });
+    const failure = new Promise<unknown>((resolve) => {
+      child.once("error", resolve);
+    });
+    const ended = exited(child);
+    controller.abort();
+
+    expect(await failure).toMatchObject({ name: "AbortError" });
+    expect(await ended).toEqual([null, "SIGTERM"]);
+  });
+
+  it("never starts a program whose abort signal has already fired", async () => {
+    const marker = path.join(root, "aborted-never-written");
+    const child = spawn("sh", ["-c", `touch ${marker}`], {
+      cwd: root,
+      signal: AbortSignal.abort(),
+    });
+    const failure = new Promise<unknown>((resolve) => {
+      child.once("error", resolve);
+    });
+
+    expect(await failure).toMatchObject({ name: "AbortError" });
+    expect(await exited(child)).toEqual([null, "SIGTERM"]);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it("rejects a signal the provider does not carry", () => {
     const child = spawn("true", [], { cwd: root });
 
